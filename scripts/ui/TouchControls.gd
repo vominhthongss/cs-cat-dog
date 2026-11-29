@@ -19,12 +19,18 @@ signal pickup_pressed()
 signal bomb_hold_changed(held: bool)
 signal touch_input_detected()
 signal safe_insets_changed()
+signal edit_selection_changed(control_id: String, scale_val: float, alpha_val: float)
 
 const DEADZONE_RATIO: float = 0.12
 const BASE_JOYSTICK_RADIUS: float = 108.0
 const BASE_KNOB_RADIUS: float = 44.0
 const MAX_LOOK_STEP_PX: float = 180.0
 const MOUSE_FINGER_ID: int = -100
+const MIN_CONTROL_SCALE: float = 0.60
+const MAX_CONTROL_SCALE: float = 1.60
+const MIN_CONTROL_ALPHA: float = 0.25
+const MAX_CONTROL_ALPHA: float = 1.00
+const EDIT_ORDER: Array[String] = ["joystick", "fire", "jump", "crouch", "reload", "scope", "pickup", "bomb", "he", "flash"]
 
 var _font_bold: Font
 var _active: bool = false
@@ -64,11 +70,20 @@ var _scale_factor: float = 1.0
 var _joy_home: Vector2 = Vector2(158.0, 564.0)
 var _joy_radius: float = BASE_JOYSTICK_RADIUS
 var _knob_radius: float = BASE_KNOB_RADIUS
+var _joy_scale_mult: float = 1.0
+var _joy_alpha: float = 1.0
 var _left_zone_max_x: float = 614.0
 var _left_zone_min_y: float = 172.0
 var _right_zone_min_x: float = 614.0
 var _right_zone_min_y: float = 100.0
-var _buttons: Dictionary = {} # id -> {"center": Vector2, "radius": float}
+var _buttons: Dictionary = {} # id -> {"center": Vector2, "radius": float, "base_radius": float, "scale": float, "alpha": float}
+var _custom_layout: Dictionary = {} # id -> {"x": float, "y": float, "scale": float, "alpha": float}
+var _edit_mode: bool = false
+var _edit_selected_id: String = "fire"
+var _edit_drag_finger: int = -1
+var _edit_drag_id: String = ""
+var _edit_drag_offset: Vector2 = Vector2.ZERO
+var _edit_excluded_controls: Array[Control] = []
 var _safe_insets_override: Dictionary = {}
 var _last_safe_rect: Rect2i = Rect2i()
 var _safe_poll_accum: float = 0.0
@@ -118,6 +133,7 @@ func _ready() -> void:
 	)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_custom_layout = Localization.get_touch_layout()
 	resized.connect(_recompute_layout)
 	set_process(_is_mobile_os and DisplayServer.get_name() != "headless")
 	_recompute_layout()
@@ -161,16 +177,145 @@ func set_fonts(bold_font: Font) -> void:
 func set_excluded_controls(controls: Array[Control]) -> void:
 	_excluded_controls = controls
 
+func set_edit_excluded_controls(controls: Array[Control]) -> void:
+	_edit_excluded_controls = controls
+
+func load_custom_layout(layout: Dictionary) -> void:
+	_custom_layout = {}
+	for cid in layout.keys():
+		if cid in EDIT_ORDER and layout[cid] is Dictionary:
+			var e: Dictionary = layout[cid]
+			_custom_layout[cid] = {
+				"x": clampf(float(e.get("x", 0.5)), 0.0, 1.0),
+				"y": clampf(float(e.get("y", 0.5)), 0.0, 1.0),
+				"scale": clampf(float(e.get("scale", 1.0)), MIN_CONTROL_SCALE, MAX_CONTROL_SCALE),
+				"alpha": clampf(float(e.get("alpha", 1.0)), MIN_CONTROL_ALPHA, MAX_CONTROL_ALPHA),
+			}
+	_recompute_layout()
+	if _edit_mode:
+		_emit_edit_selection()
+
+func get_custom_layout() -> Dictionary:
+	return _custom_layout.duplicate(true)
+
+func reset_custom_layout() -> void:
+	_custom_layout.clear()
+	_recompute_layout()
+	if _edit_mode:
+		_emit_edit_selection()
+
+func set_edit_mode(enabled: bool) -> void:
+	if _edit_mode == enabled:
+		visible = _edit_mode or _active
+		return
+	_edit_mode = enabled
+	_edit_drag_finger = -1
+	_edit_drag_id = ""
+	if enabled:
+		reset_state()
+		visible = true
+		if not (_edit_selected_id in EDIT_ORDER):
+			_edit_selected_id = "fire"
+		_recompute_layout()
+		_emit_edit_selection()
+		queue_redraw()
+	else:
+		visible = _active
+		queue_redraw()
+
+func is_edit_mode() -> bool:
+	return _edit_mode
+
+func get_selected_edit_control() -> String:
+	return _edit_selected_id
+
+func select_edit_control(control_id: String) -> void:
+	if not (control_id in EDIT_ORDER):
+		return
+	_edit_selected_id = control_id
+	_emit_edit_selection()
+	queue_redraw()
+
+func set_selected_control_scale(scale_val: float) -> void:
+	if not (_edit_selected_id in EDIT_ORDER):
+		return
+	var entry: Dictionary = _ensure_custom_entry(_edit_selected_id)
+	entry["scale"] = clampf(scale_val, MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
+	_custom_layout[_edit_selected_id] = entry
+	_recompute_layout()
+	_emit_edit_selection()
+
+func set_selected_control_alpha(alpha_val: float) -> void:
+	if not (_edit_selected_id in EDIT_ORDER):
+		return
+	var entry: Dictionary = _ensure_custom_entry(_edit_selected_id)
+	entry["alpha"] = clampf(alpha_val, MIN_CONTROL_ALPHA, MAX_CONTROL_ALPHA)
+	_custom_layout[_edit_selected_id] = entry
+	_recompute_layout()
+	_emit_edit_selection()
+
+func set_control_position(control_id: String, screen_pos: Vector2) -> void:
+	if not (control_id in EDIT_ORDER):
+		return
+	var entry: Dictionary = _ensure_custom_entry(control_id)
+	var radius: float = _joy_radius if control_id == "joystick" else float(_buttons.get(control_id, {}).get("radius", 44.0 * _scale_factor))
+	var clamped: Vector2 = _clamp_control_center(screen_pos, radius)
+	var norm: Vector2 = _pos_to_norm(clamped)
+	entry["x"] = norm.x
+	entry["y"] = norm.y
+	_custom_layout[control_id] = entry
+	_recompute_layout()
+
+func get_control_rect_info(control_id: String) -> Dictionary:
+	if control_id == "joystick":
+		return {
+			"center": _joy_home,
+			"radius": _joy_radius,
+			"scale": _joy_scale_mult,
+			"alpha": _joy_alpha,
+		}
+	if _buttons.has(control_id):
+		var b: Dictionary = _buttons[control_id]
+		return {
+			"center": b["center"],
+			"radius": float(b["radius"]),
+			"scale": float(b.get("scale", 1.0)),
+			"alpha": float(b.get("alpha", 1.0)),
+		}
+	return {}
+
+func _ensure_custom_entry(control_id: String) -> Dictionary:
+	if _custom_layout.has(control_id):
+		return (_custom_layout[control_id] as Dictionary).duplicate()
+	var info: Dictionary = get_control_rect_info(control_id)
+	var c: Vector2 = info.get("center", Vector2(640.0, 360.0))
+	var norm: Vector2 = _pos_to_norm(c)
+	return {
+		"x": norm.x,
+		"y": norm.y,
+		"scale": float(info.get("scale", 1.0)),
+		"alpha": float(info.get("alpha", 1.0)),
+	}
+
+func _emit_edit_selection() -> void:
+	var info: Dictionary = get_control_rect_info(_edit_selected_id)
+	emit_signal(
+		"edit_selection_changed",
+		_edit_selected_id,
+		float(info.get("scale", 1.0)),
+		float(info.get("alpha", 1.0))
+	)
+
 func set_labels(_fire_lbl: String, _jump_lbl: String, _crouch_lbl: String, _reload_lbl: String, _scope_lbl: String, _he_lbl: String, _flash_lbl: String) -> void:
 	# Buttons use language-independent vector tactical icons; keep signature for compatibility.
 	queue_redraw()
 
 func set_controls_active(active: bool) -> void:
 	if _active == active:
-		visible = active
+		visible = active or _edit_mode
 		return
 	_active = active
-	visible = active
+	visible = active or _edit_mode
 	if not active:
 		reset_state()
 	else:
@@ -286,13 +431,51 @@ func get_safe_insets() -> Dictionary:
 		"bottom": clampf(bottom_in, 0.0, vp_size.y * 0.14),
 	}
 
-func _recompute_layout() -> void:
+func _get_viewport_size_safe() -> Vector2:
 	var vp: Vector2 = size
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		vp = get_viewport_rect().size
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		vp = Vector2(1280.0, 720.0)
+	return vp
 
+func _get_usable_rect() -> Rect2:
+	var vp: Vector2 = _get_viewport_size_safe()
+	var insets: Dictionary = get_safe_insets()
+	var safe_l: float = float(insets["left"])
+	var safe_r: float = float(insets["right"])
+	var safe_t: float = float(insets["top"])
+	var safe_b: float = float(insets["bottom"])
+	return Rect2(
+		Vector2(safe_l, safe_t),
+		Vector2(maxf(1.0, vp.x - safe_l - safe_r), maxf(1.0, vp.y - safe_t - safe_b))
+	)
+
+func _pos_to_norm(pos: Vector2) -> Vector2:
+	var rect: Rect2 = _get_usable_rect()
+	return Vector2(
+		clampf((pos.x - rect.position.x) / rect.size.x, 0.0, 1.0),
+		clampf((pos.y - rect.position.y) / rect.size.y, 0.0, 1.0)
+	)
+
+func _norm_to_pos(nx: float, ny: float) -> Vector2:
+	var rect: Rect2 = _get_usable_rect()
+	return Vector2(
+		rect.position.x + clampf(nx, 0.0, 1.0) * rect.size.x,
+		rect.position.y + clampf(ny, 0.0, 1.0) * rect.size.y
+	)
+
+func _clamp_control_center(pos: Vector2, radius: float) -> Vector2:
+	var rect: Rect2 = _get_usable_rect()
+	var pad_x: float = minf(radius + 8.0 * _scale_factor, rect.size.x * 0.45)
+	var pad_y: float = minf(radius + 8.0 * _scale_factor, rect.size.y * 0.45)
+	return Vector2(
+		clampf(pos.x, rect.position.x + pad_x, rect.end.x - pad_x),
+		clampf(pos.y, rect.position.y + pad_y, rect.end.y - pad_y)
+	)
+
+func _recompute_layout() -> void:
+	var vp: Vector2 = _get_viewport_size_safe()
 	var insets: Dictionary = get_safe_insets()
 	var safe_l: float = float(insets["left"])
 	var safe_r: float = float(insets["right"])
@@ -300,10 +483,25 @@ func _recompute_layout() -> void:
 
 	var s: float = clampf(minf(vp.x / 1280.0, vp.y / 720.0), 0.85, 1.45)
 	_scale_factor = s
-	_joy_radius = BASE_JOYSTICK_RADIUS * s
-	_knob_radius = BASE_KNOB_RADIUS * s
 
-	_joy_home = Vector2(safe_l + 158.0 * s, vp.y - safe_b - 156.0 * s)
+	var joy_scale: float = 1.0
+	var joy_alpha: float = 1.0
+	if _custom_layout.has("joystick") and _custom_layout["joystick"] is Dictionary:
+		var je: Dictionary = _custom_layout["joystick"]
+		joy_scale = clampf(float(je.get("scale", 1.0)), MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
+		joy_alpha = clampf(float(je.get("alpha", 1.0)), MIN_CONTROL_ALPHA, MAX_CONTROL_ALPHA)
+	_joy_scale_mult = joy_scale
+	_joy_alpha = joy_alpha
+	_joy_radius = BASE_JOYSTICK_RADIUS * s * joy_scale
+	_knob_radius = BASE_KNOB_RADIUS * s * joy_scale
+
+	var default_joy_home := Vector2(safe_l + 158.0 * s, vp.y - safe_b - 156.0 * s)
+	if _custom_layout.has("joystick") and _custom_layout["joystick"] is Dictionary:
+		var je_pos: Dictionary = _custom_layout["joystick"]
+		var raw_joy: Vector2 = _norm_to_pos(float(je_pos.get("x", 0.14)), float(je_pos.get("y", 0.78)))
+		_joy_home = _clamp_control_center(raw_joy, _joy_radius)
+	else:
+		_joy_home = default_joy_home
 	if _move_finger == -1:
 		_move_origin = _joy_home
 
@@ -314,17 +512,36 @@ func _recompute_layout() -> void:
 	_right_zone_min_y = 0.0
 
 	var fire_center := Vector2(vp.x - safe_r - 134.0 * s, vp.y - safe_b - 172.0 * s)
-	_buttons = {
-		"fire": {"center": fire_center, "radius": 72.0 * s},
-		"jump": {"center": fire_center + Vector2(36.0 * s, -148.0 * s), "radius": 46.0 * s},
-		"scope": {"center": fire_center + Vector2(-84.0 * s, -138.0 * s), "radius": 44.0 * s},
-		"reload": {"center": fire_center + Vector2(-150.0 * s, -40.0 * s), "radius": 44.0 * s},
-		"crouch": {"center": fire_center + Vector2(-132.0 * s, 74.0 * s), "radius": 44.0 * s},
-		"pickup": {"center": fire_center + Vector2(-194.0 * s, -144.0 * s), "radius": 42.0 * s},
-		"bomb": {"center": fire_center + Vector2(-248.0 * s, -38.0 * s), "radius": 46.0 * s},
-		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 332.0 * s), "radius": 38.0 * s},
-		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 332.0 * s), "radius": 38.0 * s},
+	var default_buttons: Dictionary = {
+		"fire": {"center": fire_center, "base_radius": 72.0 * s},
+		"jump": {"center": fire_center + Vector2(36.0 * s, -148.0 * s), "base_radius": 46.0 * s},
+		"scope": {"center": fire_center + Vector2(-84.0 * s, -138.0 * s), "base_radius": 44.0 * s},
+		"reload": {"center": fire_center + Vector2(-150.0 * s, -40.0 * s), "base_radius": 44.0 * s},
+		"crouch": {"center": fire_center + Vector2(-132.0 * s, 74.0 * s), "base_radius": 44.0 * s},
+		"pickup": {"center": fire_center + Vector2(-194.0 * s, -144.0 * s), "base_radius": 42.0 * s},
+		"bomb": {"center": fire_center + Vector2(-248.0 * s, -38.0 * s), "base_radius": 46.0 * s},
+		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
+		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
 	}
+	_buttons = {}
+	for btn_id in default_buttons.keys():
+		var def_b: Dictionary = default_buttons[btn_id]
+		var base_r: float = float(def_b["base_radius"])
+		var b_scale: float = 1.0
+		var b_alpha: float = 1.0
+		var b_center: Vector2 = def_b["center"]
+		if _custom_layout.has(btn_id) and _custom_layout[btn_id] is Dictionary:
+			var ce: Dictionary = _custom_layout[btn_id]
+			b_scale = clampf(float(ce.get("scale", 1.0)), MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
+			b_alpha = clampf(float(ce.get("alpha", 1.0)), MIN_CONTROL_ALPHA, MAX_CONTROL_ALPHA)
+			b_center = _clamp_control_center(_norm_to_pos(float(ce.get("x", 0.5)), float(ce.get("y", 0.5))), base_r * b_scale)
+		_buttons[btn_id] = {
+			"center": b_center,
+			"radius": base_r * b_scale,
+			"base_radius": base_r,
+			"scale": b_scale,
+			"alpha": b_alpha,
+		}
 	queue_redraw()
 
 func _is_button_visible(btn_id: String) -> bool:
@@ -361,6 +578,60 @@ func _is_over_excluded_hud(pos: Vector2) -> bool:
 				return true
 	return false
 
+func _is_over_edit_excluded(pos: Vector2) -> bool:
+	for ctrl in _edit_excluded_controls:
+		if ctrl != null and is_instance_valid(ctrl) and ctrl.is_visible_in_tree():
+			if ctrl.get_global_rect().grow(4.0).has_point(pos):
+				return true
+	return false
+
+func _hit_test_edit_control(pos: Vector2) -> String:
+	var best_id: String = ""
+	var best_dist: float = 1e9
+	for btn_id in _buttons.keys():
+		var b: Dictionary = _buttons[btn_id]
+		var hit_r: float = float(b["radius"]) * 1.15
+		var d: float = pos.distance_to(b["center"])
+		if d <= hit_r and d < best_dist:
+			best_dist = d
+			best_id = btn_id
+	var joy_d: float = pos.distance_to(_joy_home)
+	if joy_d <= _joy_radius * 1.10 and (best_id.is_empty() or joy_d < best_dist):
+		best_id = "joystick"
+	return best_id
+
+func _handle_edit_touch(finger_id: int, pos: Vector2, pressed: bool) -> bool:
+	if pressed:
+		if _is_over_edit_excluded(pos):
+			return false
+		if _edit_drag_finger != -1 and _edit_drag_finger != finger_id:
+			return true
+		var hit_id: String = _hit_test_edit_control(pos)
+		if not hit_id.is_empty():
+			_edit_selected_id = hit_id
+			_edit_drag_finger = finger_id
+			_edit_drag_id = hit_id
+			var info: Dictionary = get_control_rect_info(hit_id)
+			var c: Vector2 = info.get("center", pos)
+			_edit_drag_offset = c - pos
+			_emit_edit_selection()
+			queue_redraw()
+			return true
+		return true
+	else:
+		if finger_id == _edit_drag_finger:
+			_edit_drag_finger = -1
+			_edit_drag_id = ""
+			queue_redraw()
+			return true
+		return false
+
+func _handle_edit_drag(finger_id: int, pos: Vector2) -> bool:
+	if finger_id != _edit_drag_finger or _edit_drag_id.is_empty():
+		return false
+	set_control_position(_edit_drag_id, pos + _edit_drag_offset)
+	return true
+
 func _to_local_pos(event_pos: Vector2) -> Vector2:
 	if is_inside_tree():
 		return get_global_transform().affine_inverse() * event_pos
@@ -380,6 +651,11 @@ func _input(event: InputEvent) -> void:
 		_seen_real_touch = true
 		if event.pressed:
 			emit_signal("touch_input_detected")
+		if _edit_mode and is_visible_in_tree():
+			var is_pressed_ed: bool = event.pressed and not event.canceled
+			if _handle_edit_touch(event.index, _to_local_pos(event.position), is_pressed_ed):
+				get_viewport().set_input_as_handled()
+			return
 		if not _active or not is_visible_in_tree():
 			return
 		var is_pressed: bool = event.pressed and not event.canceled
@@ -390,11 +666,31 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventScreenDrag:
 		_seen_real_touch = true
+		if _edit_mode and is_visible_in_tree():
+			if _handle_edit_drag(event.index, _to_local_pos(event.position)):
+				get_viewport().set_input_as_handled()
+			return
 		if not _active or not is_visible_in_tree():
 			return
 		var handled: bool = _handle_pointer_drag(event.index, _to_local_pos(event.position))
 		if handled:
 			get_viewport().set_input_as_handled()
+		return
+
+	if _edit_mode and is_visible_in_tree():
+		if _seen_real_touch or _is_mobile_os:
+			return
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.device == InputEvent.DEVICE_ID_EMULATION:
+				return
+			if _handle_edit_touch(MOUSE_FINGER_ID, _to_local_pos(event.position), event.pressed):
+				get_viewport().set_input_as_handled()
+		elif event is InputEventMouseMotion:
+			if event.device == InputEvent.DEVICE_ID_EMULATION:
+				return
+			if _edit_drag_finger == MOUSE_FINGER_ID:
+				if _handle_edit_drag(MOUSE_FINGER_ID, _to_local_pos(event.position)):
+					get_viewport().set_input_as_handled()
 		return
 
 	if not _active or not is_visible_in_tree():
@@ -486,16 +782,18 @@ func _handle_pointer_touch(finger_id: int, pos: Vector2, pressed: bool, widgets_
 			queue_redraw()
 			return true
 
-		# Left zone: strictly reserved for Movement Joystick (never falls through to look pad).
+		# Direct hit on Joystick (supports custom user-repositioned joystick anywhere on screen)
+		# or Left zone floating movement joystick (never falls through to look pad).
+		var direct_joy_hit: bool = pos.distance_to(_joy_home) <= _joy_radius * 1.18
 		var in_left_zone: bool = (
-			pos.distance_to(_joy_home) <= _joy_radius * 1.18
+			direct_joy_hit
 			if widgets_only
-			else (pos.x < _left_zone_max_x and pos.y >= _left_zone_min_y)
+			else (direct_joy_hit or (pos.x < _left_zone_max_x and pos.y >= _left_zone_min_y))
 		)
 		if in_left_zone:
 			if _move_finger == -1:
 				_move_finger = finger_id
-				_move_origin = _joy_home if widgets_only else _clamp_joystick_origin(pos)
+				_move_origin = _joy_home if (widgets_only or direct_joy_hit) else _clamp_joystick_origin(pos)
 				_update_joystick(pos)
 				queue_redraw()
 				return true
@@ -555,21 +853,25 @@ func _update_joystick(pos: Vector2) -> void:
 		emit_signal("move_changed", _move_vector)
 
 func _draw() -> void:
-	if not _active:
+	if not _active and not _edit_mode:
 		return
 
 	var s: float = _scale_factor
+	if _edit_mode:
+		_draw_edit_backdrop()
+
 	# 1. Left Analog Joystick
-	var joy_center: Vector2 = _move_origin if _move_finger != -1 else _joy_home
-	var ring_alpha: float = 0.78 if _move_finger != -1 else 0.48
-	draw_circle(joy_center, _joy_radius, Color(0.06, 0.055, 0.048, 0.44 if _move_finger != -1 else 0.28))
+	var joy_center: Vector2 = _joy_home if _edit_mode else (_move_origin if _move_finger != -1 else _joy_home)
+	var ja: float = _joy_alpha
+	var ring_alpha: float = (0.78 if _move_finger != -1 else 0.48) * ja
+	draw_circle(joy_center, _joy_radius, Color(0.06, 0.055, 0.048, (0.44 if _move_finger != -1 else 0.28) * ja))
 	draw_arc(joy_center, _joy_radius, 0.0, TAU, 56, Color(0.96, 0.62, 0.04, ring_alpha), 2.8 * s, true)
-	draw_arc(joy_center, _joy_radius * 0.48, 0.0, TAU, 36, Color(0.96, 0.62, 0.04, 0.20), 1.4 * s, true)
+	draw_arc(joy_center, _joy_radius * 0.48, 0.0, TAU, 36, Color(0.96, 0.62, 0.04, 0.20 * ja), 1.4 * s, true)
 
 	# 4-way subtle directional chevrons inside joystick ring
-	var chev_dist: float = _joy_radius - 17.0 * s
-	var chev_size: float = 7.0 * s
-	var chev_col := Color(0.98, 0.75, 0.14, 0.50)
+	var chev_dist: float = _joy_radius - 17.0 * s * _joy_scale_mult
+	var chev_size: float = 7.0 * s * _joy_scale_mult
+	var chev_col := Color(0.98, 0.75, 0.14, 0.50 * ja)
 	for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
 		var fwd := Vector2(cos(angle), sin(angle))
 		var perp := Vector2(-fwd.y, fwd.x)
@@ -583,24 +885,27 @@ func _draw() -> void:
 		)
 
 	# Thumb knob
-	var knob_pos: Vector2 = joy_center + _move_knob_offset
-	var knob_col: Color = Color(0.96, 0.62, 0.04, 0.90) if _move_finger != -1 else Color(0.85, 0.47, 0.02, 0.62)
+	var knob_pos: Vector2 = joy_center if _edit_mode else (joy_center + _move_knob_offset)
+	var knob_col: Color = Color(0.96, 0.62, 0.04, 0.90 * ja) if _move_finger != -1 else Color(0.85, 0.47, 0.02, 0.62 * ja)
 	draw_circle(knob_pos, _knob_radius, knob_col)
-	draw_arc(knob_pos, _knob_radius, 0.0, TAU, 36, Color(0.99, 0.90, 0.54, 0.92), 2.4 * s, true)
-	draw_arc(knob_pos, _knob_radius * 0.56, 0.0, TAU, 28, Color(1.0, 0.96, 0.85, 0.35), 1.4 * s, true)
+	draw_arc(knob_pos, _knob_radius, 0.0, TAU, 36, Color(0.99, 0.90, 0.54, 0.92 * ja), 2.4 * s, true)
+	draw_arc(knob_pos, _knob_radius * 0.56, 0.0, TAU, 28, Color(1.0, 0.96, 0.85, 0.35 * ja), 1.4 * s, true)
 
-	# 2. Vector-Icon Tactical Action Buttons (no text words)
+	if _edit_mode:
+		_draw_edit_control_chrome("joystick", joy_center, _joy_radius)
+
+	# 2. Vector-Icon Tactical Action Buttons (no text words during gameplay; tagged in edit mode)
 	_draw_action_button("fire", Color(0.84, 0.24, 0.10, 0.58), Color(0.98, 0.65, 0.14, 0.94), true, -1)
 	_draw_action_button("jump", Color(0.08, 0.075, 0.065, 0.58), Color(0.85, 0.60, 0.20, 0.78), false, -1)
 	_draw_action_button(
 		"crouch",
-		Color(0.85, 0.47, 0.02, 0.72) if _crouch_active else Color(0.08, 0.075, 0.065, 0.58),
-		Color(0.99, 0.85, 0.35, 0.96) if _crouch_active else Color(0.85, 0.60, 0.20, 0.78),
-		_crouch_active,
+		Color(0.85, 0.47, 0.02, 0.72) if (_crouch_active and not _edit_mode) else Color(0.08, 0.075, 0.065, 0.58),
+		Color(0.99, 0.85, 0.35, 0.96) if (_crouch_active and not _edit_mode) else Color(0.85, 0.60, 0.20, 0.78),
+		_crouch_active and not _edit_mode,
 		-1
 	)
 	_draw_action_button("reload", Color(0.08, 0.075, 0.065, 0.58), Color(0.85, 0.60, 0.20, 0.78), false, -1)
-	if _is_reloading and _buttons.has("reload"):
+	if not _edit_mode and _is_reloading and _buttons.has("reload"):
 		var rb: Dictionary = _buttons["reload"]
 		draw_arc(
 			rb["center"],
@@ -613,24 +918,24 @@ func _draw() -> void:
 			true
 		)
 
-	if _can_scope:
+	if _can_scope or _edit_mode:
 		_draw_action_button(
 			"scope",
-			Color(0.06, 0.36, 0.46, 0.76) if _is_scoped else Color(0.08, 0.075, 0.065, 0.58),
-			Color("#38bdf8") if _is_scoped else Color(0.49, 0.83, 0.99, 0.84),
-			_is_scoped,
+			Color(0.06, 0.36, 0.46, 0.76) if (_is_scoped and not _edit_mode) else Color(0.08, 0.075, 0.065, 0.58),
+			Color("#38bdf8") if (_is_scoped and not _edit_mode) else Color(0.49, 0.83, 0.99, 0.84),
+			_is_scoped and not _edit_mode,
 			-1
 		)
 
-	if not _nearby_pickup_weapon_id.is_empty():
+	if not _nearby_pickup_weapon_id.is_empty() or _edit_mode:
 		_draw_action_button("pickup", Color(0.06, 0.30, 0.20, 0.78), Color("#34d399"), true, -1)
 
-	if not _bomb_prompt_action.is_empty():
-		var is_def: bool = (_bomb_prompt_action == "defuse")
+	if not _bomb_prompt_action.is_empty() or _edit_mode:
+		var is_def: bool = (_bomb_prompt_action == "defuse") and not _edit_mode
 		var b_fill: Color = Color(0.06, 0.28, 0.42, 0.84) if is_def else Color(0.42, 0.10, 0.08, 0.84)
 		var b_edge: Color = Color("#38bdf8") if is_def else Color("#f87171")
 		_draw_action_button("bomb", b_fill, b_edge, true, -1)
-		if _bomb_action_progress > 0.01 and _buttons.has("bomb"):
+		if not _edit_mode and _bomb_action_progress > 0.01 and _buttons.has("bomb"):
 			var bb: Dictionary = _buttons["bomb"]
 			draw_arc(
 				bb["center"],
@@ -643,12 +948,14 @@ func _draw() -> void:
 				true
 			)
 
-	if _he_count > 0:
-		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), Color("#f59e0b"), _grenade_charging and _grenade_charge_kind == "he_grenade", _he_count)
-	if _flash_count > 0:
-		_draw_action_button("flash", Color(0.06, 0.20, 0.30, 0.64), Color("#38bdf8"), _grenade_charging and _grenade_charge_kind == "flashbang", _flash_count)
+	if _he_count > 0 or _edit_mode:
+		var he_badge: int = 1 if _edit_mode else _he_count
+		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), Color("#f59e0b"), (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "he_grenade", he_badge)
+	if _flash_count > 0 or _edit_mode:
+		var fl_badge: int = 1 if _edit_mode else _flash_count
+		_draw_action_button("flash", Color(0.06, 0.20, 0.30, 0.64), Color("#38bdf8"), (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "flashbang", fl_badge)
 
-	if _grenade_charging:
+	if not _edit_mode and _grenade_charging:
 		var chg_btn_id: String = "he" if _grenade_charge_kind == "he_grenade" else "flash"
 		if bool(_pressed_buttons.get("fire", false)):
 			chg_btn_id = "fire"
@@ -666,28 +973,87 @@ func _draw() -> void:
 				true
 			)
 
+func _draw_edit_backdrop() -> void:
+	var vp: Vector2 = _get_viewport_size_safe()
+	var usable: Rect2 = _get_usable_rect()
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.028, 0.024, 0.56), true)
+	var step: float = 64.0 * _scale_factor
+	var grid_col := Color(0.96, 0.62, 0.04, 0.09)
+	var x: float = usable.position.x + step
+	while x < usable.end.x:
+		draw_line(Vector2(x, usable.position.y), Vector2(x, usable.end.y), grid_col, 1.0)
+		x += step
+	var y: float = usable.position.y + step
+	while y < usable.end.y:
+		draw_line(Vector2(usable.position.x, y), Vector2(usable.end.x, y), grid_col, 1.0)
+		y += step
+	# Center vertical guide & safe area border
+	var mid_x: float = usable.position.x + usable.size.x * 0.5
+	draw_line(Vector2(mid_x, usable.position.y), Vector2(mid_x, usable.end.y), Color(0.96, 0.62, 0.04, 0.22), 1.5)
+	draw_rect(usable, Color(0.96, 0.62, 0.04, 0.35), false, 1.5)
+
+func _draw_edit_control_chrome(ctrl_id: String, center: Vector2, radius: float) -> void:
+	var is_sel: bool = (ctrl_id == _edit_selected_id)
+	var s: float = _scale_factor
+	if is_sel:
+		var sel_col := Color("#38bdf8")
+		var outer_r: float = radius + 7.0 * s
+		draw_arc(center, outer_r, 0.0, TAU, 48, sel_col, 2.8 * s, true)
+		var b_half: float = outer_r + 4.0 * s
+		var tick: float = 10.0 * s
+		var corners: Array[Vector2] = [
+			Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)
+		]
+		for cdir in corners:
+			var cp: Vector2 = center + Vector2(cdir.x * b_half, cdir.y * b_half)
+			draw_line(cp, cp + Vector2(-cdir.x * tick, 0.0), Color("#fde047"), 2.4 * s)
+			draw_line(cp, cp + Vector2(0.0, -cdir.y * tick), Color("#fde047"), 2.4 * s)
+
+	var font: Font = _font_bold if _font_bold != null else ThemeDB.fallback_font
+	if font != null:
+		var lbl: String = Localization.tr_key("joycon_item_" + ctrl_id)
+		var fsize: int = maxi(10, int(round(11.0 * s)))
+		var tsize: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
+		var tag_y: float = center.y + radius + 16.0 * s
+		var tag_rect := Rect2(center.x - tsize.x * 0.5 - 5.0, tag_y - tsize.y * 0.78 - 2.0, tsize.x + 10.0, tsize.y + 4.0)
+		draw_rect(tag_rect, Color(0.05, 0.045, 0.04, 0.88), true)
+		draw_rect(tag_rect, Color("#38bdf8") if is_sel else Color(0.96, 0.62, 0.04, 0.45), false, 1.0)
+		draw_string(
+			font,
+			Vector2(center.x - tsize.x * 0.5, tag_y),
+			lbl,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			fsize,
+			Color("#e0f2fe") if is_sel else Color("#fde68a")
+		)
+
 func _draw_action_button(btn_id: String, fill_col: Color, border_col: Color, emphasized: bool, badge_count: int) -> void:
 	if not _buttons.has(btn_id):
 		return
 	var b: Dictionary = _buttons[btn_id]
 	var center: Vector2 = b["center"]
 	var r: float = float(b["radius"])
-	var is_down: bool = bool(_pressed_buttons.get(btn_id, false))
+	var b_alpha: float = float(b.get("alpha", 1.0))
+	var is_down: bool = (not _edit_mode) and bool(_pressed_buttons.get(btn_id, false))
 	var draw_fill: Color = fill_col.lightened(0.22) if is_down else fill_col
 	if is_down:
 		draw_fill.a = minf(0.92, draw_fill.a + 0.24)
+	draw_fill.a *= b_alpha
 	var draw_border: Color = border_col.lightened(0.18) if is_down else border_col
+	draw_border.a *= b_alpha
 
 	draw_circle(center, r, draw_fill)
 	draw_arc(center, r, 0.0, TAU, 44, draw_border, (3.4 if (emphasized or is_down) else 2.4) * _scale_factor, true)
 
-	var icon_col := Color("#faf5eb")
+	var icon_col := Color(0.98, 0.96, 0.92, b_alpha)
 	_draw_button_icon(btn_id, center, r, icon_col, draw_border)
 
 	if badge_count > 0:
-		var badge_r: float = 12.0 * _scale_factor
+		var b_scale: float = float(b.get("scale", 1.0))
+		var badge_r: float = 12.0 * _scale_factor * clampf(b_scale, 0.75, 1.35)
 		var badge_pos := center + Vector2(r * 0.68, r * 0.64)
-		draw_circle(badge_pos, badge_r, Color(0.07, 0.06, 0.05, 0.94))
+		draw_circle(badge_pos, badge_r, Color(0.07, 0.06, 0.05, 0.94 * b_alpha))
 		draw_arc(badge_pos, badge_r, 0.0, TAU, 24, draw_border, 1.8 * _scale_factor, true)
 		var font: Font = _font_bold if _font_bold != null else ThemeDB.fallback_font
 		if font != null:
@@ -696,15 +1062,18 @@ func _draw_action_button(btn_id: String, fill_col: Color, border_col: Color, emp
 			var tsize: Vector2 = font.get_string_size(btxt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
 			draw_string(font, Vector2(badge_pos.x - tsize.x * 0.5, badge_pos.y + tsize.y * 0.28), btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, icon_col)
 
+	if _edit_mode:
+		_draw_edit_control_chrome(btn_id, center, r)
+
 func _draw_button_icon(btn_id: String, c: Vector2, r: float, col: Color, accent: Color) -> void:
 	var lw: float = maxf(2.0, 2.8 * _scale_factor)
 	match btn_id:
 		"fire":
 			# Inner reticle ring + 4 tactical notches + stylized diagonal bullet silhouette
-			draw_arc(c, r * 0.72, 0.0, TAU, 36, Color(1.0, 0.92, 0.75, 0.34), 1.6 * _scale_factor, true)
+			draw_arc(c, r * 0.72, 0.0, TAU, 36, Color(1.0, 0.92, 0.75, 0.34 * col.a), 1.6 * _scale_factor, true)
 			for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
 				var dir := Vector2(cos(angle), sin(angle))
-				draw_line(c + dir * (r * 0.58), c + dir * (r * 0.80), Color(1.0, 0.92, 0.75, 0.68), 2.2 * _scale_factor, true)
+				draw_line(c + dir * (r * 0.58), c + dir * (r * 0.80), Color(1.0, 0.92, 0.75, 0.68 * col.a), 2.2 * _scale_factor, true)
 			# Angled bullet (top-right nose, bottom-left casing)
 			var u := Vector2(0.7071, -0.7071)
 			var v := Vector2(0.7071, 0.7071)

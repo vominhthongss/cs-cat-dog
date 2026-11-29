@@ -10,7 +10,12 @@ static var touch_mode: String = "auto"
 static var camera_sensitivity: float = 1.0
 static var invert_mouse_y: bool = false
 static var invert_mouse_x: bool = false
+static var touch_layout: Dictionary = {}
 static var _loaded: bool = false
+
+const TOUCH_CONTROL_IDS: Array[String] = [
+	"joystick", "fire", "jump", "crouch", "reload", "scope", "pickup", "bomb", "he", "flash"
+]
 
 const STRINGS: Dictionary = {
 	"en": {
@@ -161,6 +166,26 @@ const STRINGS: Dictionary = {
 		"touch_he": "HE",
 		"touch_flash": "FLASH",
 		"controls_hint_touch": "Left Joycon Move · Right Drag Aim · Hold Fire & Drag to Track · Tap Weapon Slots to Switch",
+		"edit_joycon_btn": "EDIT JOYCON",
+		"joycon_editor_title": "JOYCON LAYOUT",
+		"joycon_editor_hint": "Drag controls to move · Adjust size & opacity",
+		"joycon_size_label": "SIZE",
+		"joycon_alpha_label": "OPACITY",
+		"joycon_reset_btn": "RESET",
+		"joycon_cancel_btn": "CANCEL",
+		"joycon_save_btn": "SAVE",
+		"joycon_saved_toast": "JOYCON LAYOUT SAVED",
+		"joycon_reset_toast": "JOYCON LAYOUT RESET TO DEFAULT",
+		"joycon_item_joystick": "JOYSTICK",
+		"joycon_item_fire": "FIRE",
+		"joycon_item_jump": "JUMP",
+		"joycon_item_crouch": "CROUCH",
+		"joycon_item_reload": "RELOAD",
+		"joycon_item_scope": "SCOPE",
+		"joycon_item_pickup": "PICKUP",
+		"joycon_item_bomb": "C4 BOMB",
+		"joycon_item_he": "HE GRENADE",
+		"joycon_item_flash": "FLASHBANG",
 	},
 	"vi": {
 		"title_sub": "KHU VỰC SA MẠC // TÁC CHIẾN BOT · BẢN GODOT 4",
@@ -310,6 +335,26 @@ const STRINGS: Dictionary = {
 		"touch_he": "NỔ",
 		"touch_flash": "CHÓI",
 		"controls_hint_touch": "Joycon trái Di chuyển · Vuốt phải Xoay góc nhìn · Giữ nút Bắn + Kéo để lia tâm · Chạm ô vũ khí để đổi súng",
+		"edit_joycon_btn": "SỬA JOYCON",
+		"joycon_editor_title": "TÙY CHỈNH JOYCON",
+		"joycon_editor_hint": "Chạm & kéo nút để đổi vị trí · Chỉnh cỡ & độ mờ",
+		"joycon_size_label": "CỠ",
+		"joycon_alpha_label": "ĐỘ MỜ",
+		"joycon_reset_btn": "MẶC ĐỊNH",
+		"joycon_cancel_btn": "HỦY",
+		"joycon_save_btn": "LƯU",
+		"joycon_saved_toast": "ĐÃ LƯU BỐ CỤC JOYCON",
+		"joycon_reset_toast": "ĐÃ ĐẶT LẠI JOYCON MẶC ĐỊNH",
+		"joycon_item_joystick": "JOYSTICK",
+		"joycon_item_fire": "BẮN",
+		"joycon_item_jump": "NHẢY",
+		"joycon_item_crouch": "NGỒI",
+		"joycon_item_reload": "NẠP ĐẠN",
+		"joycon_item_scope": "ỐNG NGẮM",
+		"joycon_item_pickup": "NHẶT SÚNG",
+		"joycon_item_bomb": "BOM C4",
+		"joycon_item_he": "LỰU NỔ",
+		"joycon_item_flash": "LỰU CHOÁNG",
 	},
 }
 
@@ -328,6 +373,21 @@ static func ensure_loaded() -> void:
 		camera_sensitivity = clampf(float(cfg.get_value("input", "camera_sensitivity", camera_sensitivity)), 0.25, 3.0)
 		invert_mouse_y = bool(cfg.get_value("input", "invert_mouse_y", invert_mouse_y))
 		invert_mouse_x = bool(cfg.get_value("input", "invert_mouse_x", invert_mouse_x))
+		touch_layout.clear()
+		if cfg.has_section("touch_layout"):
+			for cid in TOUCH_CONTROL_IDS:
+				if cfg.has_section_key("touch_layout", cid):
+					var raw = cfg.get_value("touch_layout", cid, null)
+					if raw is Dictionary:
+						touch_layout[cid] = _sanitize_touch_entry(raw)
+
+static func _sanitize_touch_entry(raw: Dictionary) -> Dictionary:
+	return {
+		"x": clampf(float(raw.get("x", 0.5)), 0.0, 1.0),
+		"y": clampf(float(raw.get("y", 0.5)), 0.0, 1.0),
+		"scale": clampf(float(raw.get("scale", 1.0)), 0.60, 1.60),
+		"alpha": clampf(float(raw.get("alpha", 1.0)), 0.25, 1.00),
+	}
 
 static func _save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -337,6 +397,11 @@ static func _save_settings() -> void:
 	cfg.set_value("input", "camera_sensitivity", camera_sensitivity)
 	cfg.set_value("input", "invert_mouse_y", invert_mouse_y)
 	cfg.set_value("input", "invert_mouse_x", invert_mouse_x)
+	if cfg.has_section("touch_layout"):
+		cfg.erase_section("touch_layout")
+	for cid in touch_layout.keys():
+		if cid in TOUCH_CONTROL_IDS and touch_layout[cid] is Dictionary:
+			cfg.set_value("touch_layout", cid, _sanitize_touch_entry(touch_layout[cid]))
 	cfg.save(SETTINGS_PATH)
 
 static func set_language(lang: String) -> void:
@@ -387,6 +452,24 @@ static func set_invert_mouse_x(val: bool) -> void:
 static func get_invert_mouse_x() -> bool:
 	ensure_loaded()
 	return invert_mouse_x
+
+static func get_touch_layout() -> Dictionary:
+	ensure_loaded()
+	return touch_layout.duplicate(true)
+
+static func set_touch_layout(layout: Dictionary) -> void:
+	ensure_loaded()
+	var clean: Dictionary = {}
+	for cid in layout.keys():
+		if cid in TOUCH_CONTROL_IDS and layout[cid] is Dictionary:
+			clean[cid] = _sanitize_touch_entry(layout[cid])
+	touch_layout = clean
+	_save_settings()
+
+static func reset_touch_layout() -> void:
+	ensure_loaded()
+	touch_layout.clear()
+	_save_settings()
 
 static func tr_key(key: String) -> String:
 	ensure_loaded()

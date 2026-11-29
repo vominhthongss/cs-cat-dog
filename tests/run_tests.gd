@@ -1047,6 +1047,79 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(_count_box_meshes(s_rig["root"]) == 0, "Seamless Dog/Cat rig has 0 raw BoxMesh primitives")
 		s_rig["root"].free()
 
+	# 13) Mobile-Only Pre-Match Joycon Layout Customization Mode
+	if ui != null:
+		var saved_touch_mode_before: String = Localization.get_touch_mode()
+		var saved_layout_before: Dictionary = Localization.get_touch_layout()
+		Localization.reset_touch_layout()
+		ui._touch_controls.reset_custom_layout()
+
+		main_node.set_phase(GameTypes.GamePhase.TITLE)
+		ui.set_touch_mode("off")
+		_assert(ui._title_edit_joycon_btn != null and ui._title_edit_joycon_btn.visible == false, "Edit Joycon button is hidden on Title Screen when NOT in mobile/touch mode")
+		_assert(ui._settings_edit_joycon_btn != null and ui._settings_edit_joycon_btn.visible == false, "Edit Joycon button is hidden in Settings when NOT in mobile/touch mode")
+		_assert(ui.open_joycon_editor(false) == false and ui.joycon_editor_open == false, "Joycon Editor cannot open when NOT in mobile/touch mode")
+
+		# Enable mobile/touch mode -> Edit Joycon appears on Title & Settings
+		ui.set_touch_mode("on")
+		_assert(ui._title_edit_joycon_btn.visible == true, "Edit Joycon button is visible on Title Screen in mobile/touch mode")
+		_assert(ui._settings_edit_joycon_btn.visible == true, "Edit Joycon button is visible in Settings in mobile/touch mode")
+
+		var default_fire_info: Dictionary = ui._touch_controls.get_control_rect_info("fire")
+		var default_fire_center: Vector2 = default_fire_info["center"]
+		var default_fire_r: float = float(default_fire_info["radius"])
+
+		# Open Joycon Editor before match
+		_assert(ui.open_joycon_editor(false) == true and ui.joycon_editor_open == true, "Joycon Editor opens cleanly before match in mobile mode")
+		_assert(ui._joycon_editor_root.visible == true and ui._title_root.visible == false, "Joycon Editor hides Title Screen and shows editor toolbar")
+		_assert(ui._touch_controls.is_edit_mode() == true and ui._touch_controls.visible == true, "TouchControls enters full interactive edit_mode")
+
+		# Modify fire button and verify Cancel restores default layout
+		ui._touch_controls.select_edit_control("fire")
+		ui._touch_controls.set_control_position("fire", Vector2(900.0, 420.0))
+		ui._touch_controls.set_selected_control_scale(1.35)
+		ui._touch_controls.set_selected_control_alpha(0.65)
+		var edited_fire_info: Dictionary = ui._touch_controls.get_control_rect_info("fire")
+		_assert(edited_fire_info["center"].distance_to(Vector2(900.0, 420.0)) < 2.0, "Dragging/moving Fire button updates its center position")
+		_assert(absf(float(edited_fire_info["radius"]) - default_fire_r * 1.35) < 1.5, "Resizing Fire button scales its radius accurately")
+		_assert(absf(float(edited_fire_info["alpha"]) - 0.65) < 0.01, "Adjusting Fire opacity updates its alpha value")
+
+		ui.close_joycon_editor(false)
+		_assert(ui.joycon_editor_open == false and ui._title_root.visible == true and ui._touch_controls.is_edit_mode() == false, "Cancel closes Joycon Editor and returns to Title Screen")
+		var restored_fire_info: Dictionary = ui._touch_controls.get_control_rect_info("fire")
+		_assert(restored_fire_info["center"].distance_to(default_fire_center) < 1.5 and absf(float(restored_fire_info["scale"]) - 1.0) < 0.01, "Cancel restores previous Joycon layout without saving")
+
+		# Re-open, customize Fire & Joystick, Save, and verify persistence into PLAYING phase
+		_assert(ui.open_joycon_editor(false) == true, "Joycon Editor re-opens cleanly")
+		ui._touch_controls.select_edit_control("fire")
+		ui._touch_controls.set_control_position("fire", Vector2(960.0, 460.0))
+		ui._touch_controls.set_selected_control_scale(1.25)
+		ui._touch_controls.set_selected_control_alpha(0.70)
+		ui._touch_controls.select_edit_control("joystick")
+		ui._touch_controls.set_control_position("joystick", Vector2(240.0, 500.0))
+		ui._touch_controls.set_selected_control_scale(0.85)
+		ui._touch_controls.set_selected_control_alpha(0.80)
+		ui.close_joycon_editor(true)
+
+		var saved_lay: Dictionary = Localization.get_touch_layout()
+		_assert(saved_lay.has("fire") and saved_lay.has("joystick"), "Saving Joycon Editor persists custom Fire and Joystick layout")
+		_assert(absf(float(saved_lay["fire"]["scale"]) - 1.25) < 0.01 and absf(float(saved_lay["joystick"]["alpha"]) - 0.80) < 0.01, "Saved layout preserves per-control scale and opacity")
+
+		# Enter match -> custom layout stays active & editor cannot open mid-match
+		main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 2, "killhouse", GameTypes.Team.CT)
+		_assert(ui.open_joycon_editor(false) == false, "Pre-match Joycon Editor cannot be opened during active match")
+		var live_fire_info: Dictionary = ui._touch_controls.get_control_rect_info("fire")
+		var live_joy_info: Dictionary = ui._touch_controls.get_control_rect_info("joystick")
+		_assert(live_fire_info["center"].distance_to(Vector2(960.0, 460.0)) < 2.0 and absf(float(live_fire_info["scale"]) - 1.25) < 0.01, "Custom Fire button layout applies in live gameplay")
+		_assert(live_joy_info["center"].distance_to(Vector2(240.0, 500.0)) < 2.0 and absf(float(live_joy_info["scale"]) - 0.85) < 0.01, "Custom Joystick layout applies in live gameplay")
+
+		# Reset restores defaults cleanly & restore prior user settings
+		ui._touch_controls.reset_custom_layout()
+		_assert(ui._touch_controls.get_control_rect_info("fire")["center"].distance_to(default_fire_center) < 1.5, "Reset restores default Joycon coordinates")
+		Localization.set_touch_layout(saved_layout_before)
+		ui._touch_controls.load_custom_layout(saved_layout_before)
+		ui.set_touch_mode(saved_touch_mode_before)
+
 	main_node.free()
 	ad_mgr.free()
 	audio_mgr.set_muted(true)

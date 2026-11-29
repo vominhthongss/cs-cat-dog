@@ -11,8 +11,11 @@ var selected_map_id: String = MapData.DEFAULT_MAP_ID
 var selected_team: GameTypes.Team = GameTypes.Team.CT
 var buy_open: bool = false
 var settings_open: bool = false
+var joycon_editor_open: bool = false
 var muted: bool = false
 var _last_hud: Dictionary = {}
+var _joycon_editor_backup_layout: Dictionary = {}
+var _joycon_editor_return_settings: bool = false
 
 var _font_regular: Font
 var _font_bold: Font
@@ -39,6 +42,7 @@ var _title_lang_lbl: Label
 var _title_touch_lbl: Label
 var _title_deploy_btn: Button
 var _title_settings_btn: Button
+var _title_edit_joycon_btn: Button
 var _title_info_lbl: Label
 var _title_privacy_btn: Button
 var _title_ad_privacy_btn: Button
@@ -65,7 +69,24 @@ var _settings_inv_y_lbl: Label
 var _settings_inv_y_btn: Button
 var _settings_inv_x_lbl: Label
 var _settings_inv_x_btn: Button
+var _settings_edit_joycon_btn: Button
 var _settings_close_btn: Button
+
+# Pre-match Mobile Joycon Layout Editor controls
+var _joycon_editor_root: Control
+var _joycon_editor_bar: PanelContainer
+var _joycon_editor_title_lbl: Label
+var _joycon_editor_hint_lbl: Label
+var _joycon_editor_item_lbl: Label
+var _joycon_editor_size_lbl: Label
+var _joycon_editor_size_slider: HSlider
+var _joycon_editor_size_val: Label
+var _joycon_editor_alpha_lbl: Label
+var _joycon_editor_alpha_slider: HSlider
+var _joycon_editor_alpha_val: Label
+var _joycon_editor_reset_btn: Button
+var _joycon_editor_cancel_btn: Button
+var _joycon_editor_save_btn: Button
 
 var _pause_sens_lbl: Label
 var _pause_sens_val: Label
@@ -213,6 +234,7 @@ func _ready() -> void:
 	_build_title_screen()
 	_build_settings_modal()
 	_build_hud()
+	_build_joycon_editor()
 	_build_buy_menu()
 	_build_pause_modal()
 	_build_gameover_modal()
@@ -325,6 +347,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc: Key = event.physical_keycode
 		if game.phase == GameTypes.GamePhase.TITLE:
+			if joycon_editor_open:
+				if kc == KEY_ESCAPE:
+					close_joycon_editor(false)
+					get_viewport().set_input_as_handled()
+				return
 			if settings_open and kc == KEY_ESCAPE:
 				_set_settings_open(false)
 				get_viewport().set_input_as_handled()
@@ -514,6 +541,10 @@ func _wire_touch_controls() -> void:
 	)
 	_touch_controls.touch_input_detected.connect(_on_touch_input_detected)
 	_touch_controls.safe_insets_changed.connect(_apply_hud_layout)
+	_touch_controls.edit_selection_changed.connect(_on_joycon_edit_selection_changed)
+	if _joycon_editor_bar != null:
+		var edit_excl: Array[Control] = [_joycon_editor_bar]
+		_touch_controls.set_edit_excluded_controls(edit_excl)
 
 func _on_touch_input_detected() -> void:
 	if _touch_device_detected:
@@ -536,8 +567,16 @@ func _update_touch_controls_state() -> void:
 	if game != null:
 		game.set_touch_controls_enabled(want_touch)
 
+	if _title_edit_joycon_btn != null:
+		_title_edit_joycon_btn.visible = want_touch
+	if _settings_edit_joycon_btn != null:
+		_settings_edit_joycon_btn.visible = want_touch
+	if not want_touch and joycon_editor_open:
+		close_joycon_editor(false)
+
 	var show_overlay: bool = (
 		want_touch
+		and not joycon_editor_open
 		and game != null
 		and game.phase == GameTypes.GamePhase.PLAYING
 		and not buy_open
@@ -582,6 +621,9 @@ func _apply_hud_layout() -> void:
 	if _toast_panel != null:
 		_toast_panel.offset_top = 68.0 + safe_t
 		_toast_panel.offset_bottom = 104.0 + safe_t
+	if _joycon_editor_bar != null:
+		_joycon_editor_bar.offset_top = 12.0 + safe_t
+		_joycon_editor_bar.offset_bottom = 112.0 + safe_t
 	_top_right_box.offset_left = -340.0 - safe_r
 	_top_right_box.offset_right = -16.0 - safe_r
 	_top_right_box.offset_top = 16.0 + safe_t
@@ -692,6 +734,61 @@ func _set_settings_open(open_state: bool) -> void:
 	settings_open = open_state
 	if _settings_root != null:
 		_settings_root.visible = open_state
+
+func open_joycon_editor(from_settings: bool = false) -> bool:
+	# Strictly available only in mobile/touch mode and before entering a match (TITLE phase).
+	if not _touch_active or _touch_controls == null:
+		return false
+	if game != null and game.phase != GameTypes.GamePhase.TITLE:
+		return false
+	_joycon_editor_return_settings = from_settings
+	_joycon_editor_backup_layout = _touch_controls.get_custom_layout()
+	joycon_editor_open = true
+	if _title_root != null:
+		_title_root.visible = false
+	if _settings_root != null:
+		_settings_root.visible = false
+	if _joycon_editor_root != null:
+		_joycon_editor_root.visible = true
+	_touch_controls.set_edit_mode(true)
+	_apply_hud_layout()
+	return true
+
+func close_joycon_editor(save_changes: bool) -> void:
+	if not joycon_editor_open:
+		return
+	joycon_editor_open = false
+	if _touch_controls != null:
+		if save_changes:
+			Localization.set_touch_layout(_touch_controls.get_custom_layout())
+		else:
+			_touch_controls.load_custom_layout(_joycon_editor_backup_layout)
+		_touch_controls.set_edit_mode(false)
+	if _joycon_editor_root != null:
+		_joycon_editor_root.visible = false
+	var on_title: bool = (game == null or game.phase == GameTypes.GamePhase.TITLE)
+	if _title_root != null:
+		_title_root.visible = on_title
+	if _settings_root != null:
+		settings_open = _joycon_editor_return_settings and on_title
+		_settings_root.visible = settings_open
+	_joycon_editor_return_settings = false
+	if save_changes:
+		_show_toast(Localization.tr_key("joycon_saved_toast"))
+
+func _on_joycon_edit_selection_changed(control_id: String, scale_val: float, alpha_val: float) -> void:
+	if _joycon_editor_item_lbl != null:
+		_joycon_editor_item_lbl.text = Localization.tr_key("joycon_item_" + control_id)
+	_syncing_sliders = true
+	if _joycon_editor_size_slider != null:
+		_joycon_editor_size_slider.value = scale_val
+	if _joycon_editor_size_val != null:
+		_joycon_editor_size_val.text = "%d%%" % int(round(scale_val * 100.0))
+	if _joycon_editor_alpha_slider != null:
+		_joycon_editor_alpha_slider.value = alpha_val
+	if _joycon_editor_alpha_val != null:
+		_joycon_editor_alpha_val.text = "%d%%" % int(round(alpha_val * 100.0))
+	_syncing_sliders = false
 
 func _set_camera_sensitivity_ui(val: float) -> void:
 	Localization.set_camera_sensitivity(val)
@@ -955,6 +1052,14 @@ func _build_title_screen() -> void:
 	_title_settings_btn.pressed.connect(func(): _set_settings_open(true))
 	action_row.add_child(_title_settings_btn)
 
+	_title_edit_joycon_btn = Button.new()
+	_title_edit_joycon_btn.custom_minimum_size = Vector2(144, 46)
+	_title_edit_joycon_btn.add_theme_font_size_override("font_size", 13)
+	_style_button(_title_edit_joycon_btn, Color(0.06, 0.24, 0.34, 0.95), Color(0.08, 0.34, 0.46, 0.98), Color("#38bdf8"), Color("#e0f2fe"))
+	_title_edit_joycon_btn.pressed.connect(func(): open_joycon_editor(false))
+	_title_edit_joycon_btn.visible = false
+	action_row.add_child(_title_edit_joycon_btn)
+
 	_title_info_lbl = _make_label("", 12, Color("#d6d3d1"))
 	outer.add_child(_title_info_lbl)
 
@@ -1093,6 +1198,13 @@ func _build_settings_modal() -> void:
 	_settings_inv_x_btn.pressed.connect(_toggle_invert_mouse_x)
 	inv_x_row.add_child(_settings_inv_x_btn)
 
+	_settings_edit_joycon_btn = Button.new()
+	_settings_edit_joycon_btn.custom_minimum_size.y = 38
+	_style_button(_settings_edit_joycon_btn, Color(0.06, 0.24, 0.34, 0.95), Color(0.08, 0.34, 0.46, 0.98), Color("#38bdf8"), Color("#e0f2fe"))
+	_settings_edit_joycon_btn.pressed.connect(func(): open_joycon_editor(true))
+	_settings_edit_joycon_btn.visible = false
+	v.add_child(_settings_edit_joycon_btn)
+
 	_settings_close_btn = Button.new()
 	_settings_close_btn.custom_minimum_size.y = 40
 	_style_button(_settings_close_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
@@ -1176,6 +1288,9 @@ func _refresh_title_buttons() -> void:
 	_sync_settings_controls()
 
 func _build_hud() -> void:
+	_touch_controls = TouchControls.new()
+	add_child(_touch_controls)
+
 	_hud_root = Control.new()
 	_hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1183,9 +1298,6 @@ func _build_hud() -> void:
 
 	_crosshair = CrosshairControl.new()
 	_hud_root.add_child(_crosshair)
-
-	_touch_controls = TouchControls.new()
-	_hud_root.add_child(_touch_controls)
 
 	# TOP-LEFT: Radar
 	_radar_panel = PanelContainer.new()
@@ -1549,6 +1661,119 @@ func _build_hud() -> void:
 	_hud_root.add_child(_kill_badge)
 
 	_killfeed_panel_style = _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 0, 1, 8, 3)
+
+func _build_joycon_editor() -> void:
+	_joycon_editor_root = Control.new()
+	_joycon_editor_root.name = "JoyconEditorRoot"
+	_joycon_editor_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_joycon_editor_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_joycon_editor_root.visible = false
+	add_child(_joycon_editor_root)
+
+	_joycon_editor_bar = PanelContainer.new()
+	_joycon_editor_bar.anchor_left = 0.5
+	_joycon_editor_bar.anchor_right = 0.5
+	_joycon_editor_bar.anchor_top = 0.0
+	_joycon_editor_bar.anchor_bottom = 0.0
+	_joycon_editor_bar.offset_left = -310
+	_joycon_editor_bar.offset_right = 310
+	_joycon_editor_bar.offset_top = 12
+	_joycon_editor_bar.offset_bottom = 112
+	_joycon_editor_bar.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.94), Color("#38bdf8"), 0, 1, 12, 8))
+	_joycon_editor_root.add_child(_joycon_editor_bar)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_joycon_editor_bar.add_child(v)
+
+	# Row 1: Title + Selected Item Badge + Reset / Cancel / Save
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 6)
+	v.add_child(top_row)
+
+	_joycon_editor_title_lbl = _make_label("", 12, Color("#fde68a"), true)
+	top_row.add_child(_joycon_editor_title_lbl)
+
+	var sep_dot := _make_label("·", 12, Color("#78716c"), true)
+	top_row.add_child(sep_dot)
+
+	_joycon_editor_item_lbl = _make_label("FIRE", 12, Color("#38bdf8"), true)
+	_joycon_editor_item_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(_joycon_editor_item_lbl)
+
+	_joycon_editor_reset_btn = Button.new()
+	_joycon_editor_reset_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_joycon_editor_reset_btn, Color("#1c1917"), Color("#292524"), Color("#57534e"), Color("#fde68a"))
+	_joycon_editor_reset_btn.pressed.connect(func():
+		if _touch_controls != null:
+			_touch_controls.reset_custom_layout()
+			_show_toast(Localization.tr_key("joycon_reset_toast"))
+	)
+	top_row.add_child(_joycon_editor_reset_btn)
+
+	_joycon_editor_cancel_btn = Button.new()
+	_joycon_editor_cancel_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_joycon_editor_cancel_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	_joycon_editor_cancel_btn.pressed.connect(func(): close_joycon_editor(false))
+	top_row.add_child(_joycon_editor_cancel_btn)
+
+	_joycon_editor_save_btn = Button.new()
+	_joycon_editor_save_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_joycon_editor_save_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_joycon_editor_save_btn.pressed.connect(func(): close_joycon_editor(true))
+	top_row.add_child(_joycon_editor_save_btn)
+
+	# Row 2: Size Slider + Opacity Slider
+	var sliders_row := HBoxContainer.new()
+	sliders_row.add_theme_constant_override("separation", 8)
+	v.add_child(sliders_row)
+
+	_joycon_editor_size_lbl = _make_label("", 11, Color("#e7e5e4"), true)
+	sliders_row.add_child(_joycon_editor_size_lbl)
+
+	_joycon_editor_size_slider = HSlider.new()
+	_joycon_editor_size_slider.min_value = TouchControls.MIN_CONTROL_SCALE
+	_joycon_editor_size_slider.max_value = TouchControls.MAX_CONTROL_SCALE
+	_joycon_editor_size_slider.step = 0.05
+	_joycon_editor_size_slider.value = 1.0
+	_joycon_editor_size_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_slider(_joycon_editor_size_slider)
+	_joycon_editor_size_slider.value_changed.connect(func(val: float):
+		if not _syncing_sliders and _touch_controls != null:
+			_touch_controls.set_selected_control_scale(val)
+	)
+	sliders_row.add_child(_joycon_editor_size_slider)
+
+	_joycon_editor_size_val = _make_label("100%", 11, Color("#34d399"), true)
+	_joycon_editor_size_val.custom_minimum_size = Vector2(40, 0)
+	_joycon_editor_size_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sliders_row.add_child(_joycon_editor_size_val)
+
+	_joycon_editor_alpha_lbl = _make_label("", 11, Color("#e7e5e4"), true)
+	sliders_row.add_child(_joycon_editor_alpha_lbl)
+
+	_joycon_editor_alpha_slider = HSlider.new()
+	_joycon_editor_alpha_slider.min_value = TouchControls.MIN_CONTROL_ALPHA
+	_joycon_editor_alpha_slider.max_value = TouchControls.MAX_CONTROL_ALPHA
+	_joycon_editor_alpha_slider.step = 0.05
+	_joycon_editor_alpha_slider.value = 1.0
+	_joycon_editor_alpha_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_slider(_joycon_editor_alpha_slider)
+	_joycon_editor_alpha_slider.value_changed.connect(func(val: float):
+		if not _syncing_sliders and _touch_controls != null:
+			_touch_controls.set_selected_control_alpha(val)
+	)
+	sliders_row.add_child(_joycon_editor_alpha_slider)
+
+	_joycon_editor_alpha_val = _make_label("100%", 11, Color("#38bdf8"), true)
+	_joycon_editor_alpha_val.custom_minimum_size = Vector2(40, 0)
+	_joycon_editor_alpha_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sliders_row.add_child(_joycon_editor_alpha_val)
+
+	# Row 3: Hint
+	_joycon_editor_hint_lbl = _make_label("", 10, Color("#a8a29e"))
+	_joycon_editor_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_joycon_editor_hint_lbl)
 
 func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	var btn := Button.new()
@@ -1950,6 +2175,8 @@ func _apply_localization() -> void:
 	_title_touch_lbl.text = Localization.tr_key("touch_controls_label")
 	_title_deploy_btn.text = Localization.tr_key("deploy_match")
 	_title_settings_btn.text = Localization.tr_key("settings_btn")
+	if _title_edit_joycon_btn != null:
+		_title_edit_joycon_btn.text = Localization.tr_key("edit_joycon_btn")
 	_title_info_lbl.text = Localization.tr_key("title_features")
 	_title_privacy_btn.text = Localization.tr_key("privacy_policy_btn")
 	_title_ad_privacy_btn.text = Localization.tr_key("ad_privacy_btn")
@@ -1959,7 +2186,20 @@ func _apply_localization() -> void:
 	_settings_sens_lbl.text = Localization.tr_key("camera_sens_label")
 	_settings_inv_y_lbl.text = Localization.tr_key("invert_y_label")
 	_settings_inv_x_lbl.text = Localization.tr_key("invert_x_label")
+	if _settings_edit_joycon_btn != null:
+		_settings_edit_joycon_btn.text = Localization.tr_key("edit_joycon_btn")
 	_settings_close_btn.text = Localization.tr_key("settings_close")
+
+	if _joycon_editor_title_lbl != null:
+		_joycon_editor_title_lbl.text = Localization.tr_key("joycon_editor_title")
+		_joycon_editor_hint_lbl.text = Localization.tr_key("joycon_editor_hint")
+		_joycon_editor_size_lbl.text = Localization.tr_key("joycon_size_label")
+		_joycon_editor_alpha_lbl.text = Localization.tr_key("joycon_alpha_label")
+		_joycon_editor_reset_btn.text = Localization.tr_key("joycon_reset_btn")
+		_joycon_editor_cancel_btn.text = Localization.tr_key("joycon_cancel_btn")
+		_joycon_editor_save_btn.text = Localization.tr_key("joycon_save_btn")
+		if _touch_controls != null:
+			_joycon_editor_item_lbl.text = Localization.tr_key("joycon_item_" + _touch_controls.get_selected_edit_control())
 
 	if _touch_controls != null:
 		_touch_controls.set_labels(
@@ -2039,6 +2279,8 @@ func _localize_token(tok: String) -> String:
 	return tok
 
 func _start_match() -> void:
+	if joycon_editor_open:
+		close_joycon_editor(false)
 	buy_open = false
 	settings_open = false
 	_buy_root.visible = false
@@ -2065,7 +2307,9 @@ func _toggle_mute() -> void:
 	_mute_btn.text = Localization.tr_key("muted") if muted else Localization.tr_key("sfx_on")
 
 func _on_phase_changed(p: GameTypes.GamePhase) -> void:
-	_title_root.visible = (p == GameTypes.GamePhase.TITLE)
+	if p != GameTypes.GamePhase.TITLE and joycon_editor_open:
+		close_joycon_editor(false)
+	_title_root.visible = (p == GameTypes.GamePhase.TITLE) and not joycon_editor_open
 	if p != GameTypes.GamePhase.TITLE:
 		settings_open = false
 		if _settings_root != null:
