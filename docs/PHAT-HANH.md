@@ -14,7 +14,7 @@
 ## 1. Điền ID thật trước khi phát hành
 
 - [ ] App ID Android & iOS thật → `project.godot`, mục `[admob]`.
-- [ ] 6 Ad Unit ID thật (có dấu `/`) → `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
+- [ ] 4 Ad Unit ID thật (có dấu `/`: Android & iOS `interstitial`, `rewarded` — đã loại bỏ hoàn toàn Banner) → `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
 - [ ] Kiểm tra `FORCE_TEST_IDS := false` trong `scripts/autoload/ad_manager.gd`.
 
 ---
@@ -35,7 +35,7 @@
 Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - Kiến trúc `armeabi-v7a` + `arm64-v8a`, `package/unique_name="com.vominhthongss.csprotocol"`
-- `package/app_category=2` (Game), `screen/immersive_mode=false` (banner nằm trên thanh điều hướng)
+- `package/app_category=2` (Game), `screen/immersive_mode=true` (toàn màn hình FPS, không dùng Banner)
 - Quyền: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Đủ bộ Launcher Icon 192×192 và Adaptive Icon 432×432 (`assets/icons/`)
 
@@ -43,7 +43,7 @@ Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 - [ ] Trong Godot: **Editor → Manage Export Templates** (bản 4.7.2) và khai **Android SDK Path** + **Java SDK Path (JDK 17)** trong Editor Settings.
 - [ ] Trong Godot: **Project → Install Android Build Template…** (tạo `android/build/`, đã được `.gitignore`).
 - [ ] Tạo release keystore ngoài thư mục repo (vd `~/keystores/csprotocol-release.keystore`) và khai trong **Project → Export → Android → Keystore → Release**.
-- [ ] Thử nghiệm trên máy thật bằng bản Debug `.apk` (kiểm tra Banner, Rewarded `+$1500`, Interstitial đều hiện nhãn **Test Ad**).
+- [ ] Thử nghiệm trên máy thật bằng bản Debug `.apk` (kiểm tra Rewarded `+$1500` ở Kho Vũ Khí / Game Over và Interstitial đều hiện nhãn **Test Ad**).
 - [ ] Export `.aab` (bỏ tick *Export With Debug*) → `build/android/CSProtocol.aab`.
 - [ ] Upload lên **Google Play Console**:
   - Icon 512×512: `store/play_store_icon_512.png`
@@ -57,17 +57,20 @@ Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 ## 4. iOS / App Store (`build/ios/CSProtocol.ipa`)
 
 Preset `iOS` trong `export_presets.cfg` đã cấu hình sẵn:
-- Kiến trúc `arm64`, `min_ios_version=14.0`, `bundle_identifier="com.vominhthongss.csprotocol"`
-- `NSUserTrackingUsageDescription` song ngữ Việt–Anh trong `additional_plist_content`
-- Đầy đủ khai báo **App Privacy (`PrivacyInfo.xcprivacy`)** cho AdMob (tracking, device_id, coarse_location, product_interaction, advertising_data, crash_data, performance_data)
-- Icon App Store 1024×1024 không alpha (`assets/icons/ios_appstore_1024.png`)
+- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp AdMob SPM), `bundle_identifier="com.vominhthongss.csprotocol"`
+- `CFBundleDisplayName="CS-PROTOCOL"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, `NSUserTrackingUsageDescription` song ngữ trong `additional_plist_content`
+- `display/window/ios/suppress_ui_gesture=true` (tránh vuốt nhầm thanh Home khi bắn FPS) và UI tự tôn trọng Safe Area (Dynamic Island + Home Indicator) ở tất cả màn hình (Title, HUD, Buy Menu, Pause, Game Over)
+- Tự động chuyển `PAUSED` khi app bị ẩn / có cuộc gọi đến (`NOTIFICATION_APPLICATION_PAUSED` / `NOTIFICATION_APPLICATION_FOCUS_OUT`)
+- Đầy đủ khai báo **App Privacy (`PrivacyInfo.xcprivacy`)** cho AdMob và `SKAdNetworkItems` (tự chèn bởi plugin)
+- Icon App Store 1024×1024 không alpha (`assets/icons/ios_appstore_1024.png`) và Launch Storyboard dùng `assets/icons/logo_splash.png`
 
 ### Các bước thực hiện
 - [ ] Điền **App Store Team ID** (10 ký tự) trong **Project → Export → iOS**.
+- [ ] Đảm bảo máy build cài **Xcode 26+ / iOS 26 SDK** (bắt buộc của Apple App Store từ 28/04/2026).
 - [ ] Export Xcode project từ Godot → mở `.xcodeproj` trong **Xcode** → bật **Automatically manage signing** với Team của bạn.
-- [ ] Test trên iPhone thật (chạy từ Xcode là bản debug → hiện **Test Ad** + hộp xin quyền ATT).
+- [ ] Test trên iPhone thật ở cả 2 chiều xoay ngang (Landscape Left & Right): kiểm tra Dynamic Island không che UI, Home Indicator không đè nút, **Test Ad** + hộp xin quyền ATT/IDFA hiện đúng.
 - [ ] Chọn đích **Any iOS Device (arm64)** → **Product → Archive** → **Distribute App → App Store Connect**.
-- [ ] Tạo app trên **App Store Connect**, điền **App Privacy** theo hướng dẫn AdMob, kiểm thử qua **TestFlight** rồi bấm **Submit for Review**.
+- [ ] Tạo app trên **App Store Connect**, chụp screenshot iPhone 6.9" (+ iPad 13" nếu giữ `targeted_device_family=2`), điền **Age Rating (12+)** và **App Privacy** theo hướng dẫn AdMob, kiểm thử qua **TestFlight** rồi bấm **Submit for Review**.
 
 ---
 

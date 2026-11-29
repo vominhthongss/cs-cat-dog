@@ -17,6 +17,7 @@ signal grenade_charge_started(kind: String)
 signal grenade_charge_released(kind: String)
 signal pickup_pressed()
 signal touch_input_detected()
+signal safe_insets_changed()
 
 const DEADZONE_RATIO: float = 0.12
 const BASE_JOYSTICK_RADIUS: float = 108.0
@@ -65,6 +66,9 @@ var _left_zone_min_y: float = 172.0
 var _right_zone_min_x: float = 614.0
 var _right_zone_min_y: float = 100.0
 var _buttons: Dictionary = {} # id -> {"center": Vector2, "radius": float}
+var _safe_insets_override: Dictionary = {}
+var _last_safe_rect: Rect2i = Rect2i()
+var _safe_poll_accum: float = 0.0
 
 static func detect_touch_device() -> bool:
 	if OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile"):
@@ -112,11 +116,40 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_recompute_layout)
+	set_process(_is_mobile_os and DisplayServer.get_name() != "headless")
 	_recompute_layout()
 
+func _process(delta: float) -> void:
+	# Detect 180-degree landscape flips (Landscape Left <-> Right) where viewport size does not change
+	# but iOS/Android display safe area insets may shift.
+	_safe_poll_accum += delta
+	if _safe_poll_accum < 0.40:
+		return
+	_safe_poll_accum = 0.0
+	refresh_safe_area(false)
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		reset_state()
+	elif what == NOTIFICATION_WM_SIZE_CHANGED or what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		refresh_safe_area(true)
+
+func set_safe_insets_override(insets: Dictionary) -> void:
+	_safe_insets_override = insets.duplicate()
+	_recompute_layout()
+	emit_signal("safe_insets_changed")
+
+func refresh_safe_area(force: bool = false) -> void:
+	if DisplayServer.get_name() == "headless":
+		if force:
+			_recompute_layout()
+			emit_signal("safe_insets_changed")
+		return
+	var cur_safe: Rect2i = DisplayServer.get_display_safe_area()
+	if force or cur_safe != _last_safe_rect:
+		_last_safe_rect = cur_safe
+		_recompute_layout()
+		emit_signal("safe_insets_changed")
 
 func set_fonts(bold_font: Font) -> void:
 	_font_bold = bold_font
@@ -217,9 +250,15 @@ func get_safe_insets() -> Dictionary:
 	var top_in: float = 0.0
 	var bottom_in: float = 0.0
 
-	if DisplayServer.get_name() != "headless":
+	if not _safe_insets_override.is_empty():
+		left_in = maxf(0.0, float(_safe_insets_override.get("left", 0.0)))
+		right_in = maxf(0.0, float(_safe_insets_override.get("right", 0.0)))
+		top_in = maxf(0.0, float(_safe_insets_override.get("top", 0.0)))
+		bottom_in = maxf(0.0, float(_safe_insets_override.get("bottom", 0.0)))
+	elif DisplayServer.get_name() != "headless":
 		var win_size: Vector2i = DisplayServer.window_get_size()
 		var safe: Rect2i = DisplayServer.get_display_safe_area()
+		_last_safe_rect = safe
 		if win_size.x > 0 and win_size.y > 0 and safe.size.x > 0 and safe.size.y > 0:
 			var sx: float = vp_size.x / float(win_size.x)
 			var sy: float = vp_size.y / float(win_size.y)
@@ -229,10 +268,10 @@ func get_safe_insets() -> Dictionary:
 			bottom_in = maxf(0.0, float(win_size.y - safe.end.y) * sy)
 
 	return {
-		"left": clampf(left_in, 0.0, vp_size.x * 0.12),
-		"right": clampf(right_in, 0.0, vp_size.x * 0.12),
-		"top": clampf(top_in, 0.0, vp_size.y * 0.12),
-		"bottom": clampf(bottom_in, 0.0, vp_size.y * 0.12),
+		"left": clampf(left_in, 0.0, vp_size.x * 0.14),
+		"right": clampf(right_in, 0.0, vp_size.x * 0.14),
+		"top": clampf(top_in, 0.0, vp_size.y * 0.14),
+		"bottom": clampf(bottom_in, 0.0, vp_size.y * 0.14),
 	}
 
 func _recompute_layout() -> void:

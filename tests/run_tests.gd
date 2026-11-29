@@ -621,6 +621,48 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(main_node.player_cash == 5000, "Queued GameOver rewarded ad bonus grants +$1500 on next match start")
 		_assert(main_node._dropped_weapons.is_empty(), "New match clears all dropped weapons from previous round")
 
+		# --- Verify App Store iOS Safe Area (Dynamic Island + Home Indicator) & Auto-Pause ---
+		var tc_sa: TouchControls = ui._touch_controls
+		tc_sa.size = Vector2(1560.0, 720.0) # iPhone 15/16 Pro landscape logical viewport
+		ui.set_touch_mode("on")
+		tc_sa.set_safe_insets_override({"left": 108.0, "right": 108.0, "top": 12.0, "bottom": 39.0})
+		_assert(ui._title_margin.get_theme_constant("margin_left") >= 108, "Title Screen left margin clears iPhone Dynamic Island")
+		_assert(ui._title_margin.get_theme_constant("margin_bottom") >= 39, "Title Screen bottom margin clears iPhone Home Indicator")
+		_assert(ui._buy_margin.get_theme_constant("margin_left") >= 108 and ui._buy_margin.get_theme_constant("margin_bottom") >= 39, "Buy Menu margins respect Dynamic Island and Home Indicator")
+		_assert(ui._buy_card.get_combined_minimum_size().y <= 720.0 - 39.0 - 20.0, "Buy Menu height fits inside iPhone landscape Safe Area without clipping Home Indicator")
+		_assert(ui._pause_margin.get_theme_constant("margin_left") >= 108 and ui._gameover_margin.get_theme_constant("margin_bottom") >= 39, "Pause and GameOver modals respect iOS Safe Area")
+		_assert(ui._radar_panel.position.x >= 108.0 + 16.0 and ui._radar_panel.position.y >= 12.0 + 16.0, "HUD Radar clears Dynamic Island and top safe inset")
+		_assert(ui._top_center_box.offset_top >= 12.0 + 16.0 and ui._toast_panel.offset_top >= 12.0 + 68.0, "HUD Top-Center score strip and Toast respect top safe inset")
+		_assert(ui._br_box.offset_bottom <= -39.0 - 12.0, "HUD Slots/Ammo bar clears iPhone Home Indicator")
+		var joy_left_edge: float = tc_sa._joy_home.x - tc_sa._joy_radius
+		var joy_bottom_edge: float = tc_sa._joy_home.y + tc_sa._joy_radius
+		var fire_right_edge: float = float(tc_sa._buttons["fire"]["center"].x) + float(tc_sa._buttons["fire"]["radius"])
+		var crouch_bottom_edge: float = float(tc_sa._buttons["crouch"]["center"].y) + float(tc_sa._buttons["crouch"]["radius"])
+		_assert(joy_left_edge >= 108.0 and joy_bottom_edge <= 720.0 - 39.0, "Touch Joystick stays strictly inside iPhone Safe Area")
+		_assert(fire_right_edge <= 1560.0 - 108.0 and crouch_bottom_edge <= 720.0 - 39.0, "Touch Fire and Crouch buttons stay strictly inside iPhone Safe Area")
+		tc_sa.set_safe_insets_override({})
+		ui.set_touch_mode("auto")
+
+	# Auto-pause when iOS/mobile app is backgrounded or loses focus during active combat
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	_assert(main_node.start_grenade_charge("he_grenade", "key_g") == true, "Start grenade charge before focus loss")
+	main_node._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_assert(main_node.phase == GameTypes.GamePhase.PAUSED and main_node._grenade_charging == false, "App backgrounding auto-pauses active match and cancels grenade charge")
+
+	# Focus loss while Buy Menu is open (e.g. Rewarded Ad) must NOT kick user out of Buy Menu
+	main_node.set_phase(GameTypes.GamePhase.PLAYING)
+	main_node.set_buy_menu_open(true)
+	main_node._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_assert(main_node.phase == GameTypes.GamePhase.PLAYING and main_node.buy_menu_open == true, "Focus loss inside Buy Menu preserves Buy Menu state for Rewarded Ad return")
+	main_node.set_buy_menu_open(false)
+
+	# Verify iOS App Store export compliance settings
+	var presets_txt: String = FileAccess.get_file_as_string("res://export_presets.cfg")
+	_assert(presets_txt.find('application/min_ios_version="15.0"') >= 0, "iOS export preset targets min_ios_version 15.0 to match AdMob SPM")
+	_assert(presets_txt.find("ITSAppUsesNonExemptEncryption") >= 0, "iOS plist declares ITSAppUsesNonExemptEncryption")
+	_assert(presets_txt.find("CFBundleDisplayName") >= 0 and presets_txt.find("UIRequiresFullScreen") >= 0, "iOS plist declares CFBundleDisplayName and UIRequiresFullScreen")
+	_assert(presets_txt.find('storyboard/custom_image@2x="res://assets/icons/logo_splash.png"') >= 0, "iOS Launch Storyboard uses custom branded splash image")
+
 	main_node.free()
 	ad_mgr.free()
 	audio_mgr.set_muted(true)

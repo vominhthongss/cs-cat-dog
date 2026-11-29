@@ -22,21 +22,21 @@ Tạo lại toàn bộ bộ icon:
 **Tên:** CS-PROTOCOL: Đấu Súng Bot 3D
 
 **Mô tả ngắn (≤ 80 ký tự):**
-Game bắn súng chiến thuật 3D đấu Bot AI thông minh. 10 vũ khí chuẩn CS, chơi mượt offline.
+Game bắn súng chiến thuật 3D đấu Bot AI. 10 vũ khí, độ giật thực, chơi offline.
 
 **Mô tả đầy đủ:**
 Bước vào chiến trường Dust Sector và làm chủ từng pha đấu súng chiến thuật trong **CS-PROTOCOL**.
 
-• Kho 10 vũ khí chuẩn FPS chiến thuật: AK-47, M4A1-S giảm thanh, súng bắn tỉa AWP, P90, Shotgun Nova, Desert Eagle, USP-S, dao Karambit, lựu đạn nổ HE và lựu đạn choáng Flashbang
-• Cơ chế giật súng thực tế theo từng loại vũ khí, bắn xuyên tường theo vật liệu gỗ/kim loại/bê tông và hệ thống giáp + mũ Kevlar
+• Kho 10 vũ khí FPS chiến thuật: AK-47, M4A1-S giảm thanh, súng bắn tỉa AWP, P90, Shotgun Nova, Desert Eagle, USP-S, dao Karambit, lựu đạn nổ HE (giữ để ném xa) và lựu đạn choáng Flashbang
+• Cơ chế giật súng thực tế theo từng loại vũ khí, bắn xuyên tường theo vật liệu gỗ/kim loại/bê tông, nhặt đổi vũ khí rơi từ Bot và hệ thống giáp + mũ Kevlar
 • Bot AI chiến thuật với 3 cấp độ (Tân binh, Chiến thuật, Tinh nhuệ) biết đi tuần, bọc sườn, ẩn nấp khi thấp máu và bị choáng khi dính Flashbang
 • Hệ thống kinh tế mua súng trực quan có hình minh họa từng khẩu súng ngay trong Kho Vũ Khí
 • Đầy đủ ngôn ngữ Tiếng Việt & Tiếng Anh, chuyển đổi tức thì
 • Đồ họa 3D ánh sáng tự nhiên, tối ưu mượt mà cho di động và trình duyệt
 
-**Từ khóa (Google Play):** fps, bắn súng, chiến thuật, đấu bot, offline, 3d shooter, cs, súng ngắm, ak47, awp
+**Từ khóa (Google Play):** fps, bắn súng, chiến thuật, đấu bot, offline, 3d shooter, súng ngắm, ak47, awp
 
-**App Store, phụ đề (≤ 30 ký tự):** Bắn súng 3D đấu Bot chiến thuật
+**App Store, phụ đề (≤ 30 ký tự):** Bắn súng 3D đấu Bot AI
 
 **App Store, từ khóa (≤ 100 ký tự):** fps,shooter,offline,bot,tactical,ak47,awp,sniper,3d,action,gun,arena
 
@@ -47,13 +47,13 @@ Bước vào chiến trường Dust Sector và làm chủ từng pha đấu sún
 **Name:** CS-PROTOCOL: Tactical Bot FPS
 
 **Short description (≤ 80 chars):**
-3D tactical FPS against smart AI bots. 10 CS-class weapons, recoil & wallbangs.
+3D tactical FPS against smart AI bots. 10 tactical weapons, recoil & wallbangs.
 
 **Full description:**
 Deploy into Dust Sector and master crisp tactical gunplay in **CS-PROTOCOL**.
 
-• Full 10-weapon tactical arsenal: AK-47, suppressed M4A1-S, AWP sniper, P90 SMG, Nova shotgun, Desert Eagle, USP-S, Karambit knife, HE Frag & Flashbang grenades
-• Authentic recoil patterns, dynamic movement spread, material wall penetration, and Kevlar + Helmet armor mechanics
+• Full 10-weapon tactical arsenal: AK-47, suppressed M4A1-S, AWP sniper, P90 SMG, Nova shotgun, Desert Eagle, USP-S, Karambit knife, hold-to-charge HE Frag & Flashbang grenades
+• Authentic recoil patterns, dynamic movement spread, material wall penetration, dropped enemy weapon pickup/swap, and Kevlar + Helmet armor mechanics
 • Smart Utility-AI Bot Squad across 3 tiers (Recruit, Tactical, Elite) that patrol, flank, take cover when wounded, and react to flashbangs
 • Visual Tactical Armory buy menu with illustrated weapon cards and round economy
 • Instant bilingual support (English & Vietnamese)

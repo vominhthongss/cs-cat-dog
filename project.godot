@@ -46,7 +46,7 @@ support_email="contact@vominhthongss.github.io"
 [application]
 
 config/name="CS-PROTOCOL // Tactical Bot FPS"
-config/description="3D CS:GO-inspired tactical FPS with full arsenal physics and smart utility-AI bots."
+config/description="3D tactical bot FPS with full arsenal physics, recoil control, and smart utility-AI bots."
 config/version="1.0.0"
 run/main_scene="res://scenes/Main.tscn"
 config/quit_on_go_back=false

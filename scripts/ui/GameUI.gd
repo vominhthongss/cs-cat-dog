@@ -21,6 +21,7 @@ var _pause_root: Control
 var _gameover_root: Control
 
 # Title controls
+var _title_scrim: ColorRect
 var _title_margin: MarginContainer
 var _title_sub_lbl: Label
 var _title_diff_lbl: Label
@@ -47,6 +48,7 @@ var _radar_panel: PanelContainer
 var _radar: RadarControl
 var _radar_title_lbl: Label
 var _bots_label: Label
+var _top_center_box: VBoxContainer
 var _score_panel: PanelContainer
 var _score_you_tag: Label
 var _score_you_label: Label
@@ -94,6 +96,8 @@ var _last_pickup_key: String = ""
 var _last_hp_low: bool = false
 
 # Buy menu references
+var _buy_margin: MarginContainer
+var _buy_card: PanelContainer
 var _buy_title_lbl: Label
 var _buy_sub_lbl: Label
 var _buy_cash_label: Label
@@ -104,6 +108,8 @@ var _buy_cards: Dictionary = {}
 var _buy_armor_card: Dictionary = {}
 
 # Pause & GameOver references
+var _pause_margin: MarginContainer
+var _gameover_margin: MarginContainer
 var _pause_sub_lbl: Label
 var _pause_title_lbl: Label
 var _pause_lang_lbl: Label
@@ -408,6 +414,7 @@ func _wire_touch_controls() -> void:
 			game.trigger_virtual_pickup()
 	)
 	_touch_controls.touch_input_detected.connect(_on_touch_input_detected)
+	_touch_controls.safe_insets_changed.connect(_apply_hud_layout)
 
 func _on_touch_input_detected() -> void:
 	if _touch_device_detected:
@@ -449,7 +456,33 @@ func _apply_hud_layout() -> void:
 	var safe_t: float = float(insets["top"])
 	var safe_b: float = float(insets["bottom"])
 
+	# Safe Area for Title Screen (prevents Dynamic Island & Home Indicator overlap on iPhone landscape)
+	if _title_margin != null:
+		_title_margin.add_theme_constant_override("margin_left", int(round(maxf(48.0, safe_l + 24.0))))
+		_title_margin.add_theme_constant_override("margin_right", int(round(maxf(48.0, safe_r + 24.0))))
+		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0, safe_t + 16.0))))
+		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(24.0, safe_b + 14.0))))
+	if _title_scrim != null:
+		_title_scrim.offset_right = 590.0 + maxf(0.0, safe_l - 24.0)
+
+	# Safe Area for modal overlays (Buy Menu, Pause, Game Over)
+	var modal_l: int = int(round(maxf(16.0, safe_l + 12.0)))
+	var modal_r: int = int(round(maxf(16.0, safe_r + 12.0)))
+	var modal_t: int = int(round(maxf(12.0, safe_t + 10.0)))
+	var modal_b: int = int(round(maxf(12.0, safe_b + 12.0)))
+	for m_cont in [_buy_margin, _pause_margin, _gameover_margin]:
+		if m_cont != null:
+			m_cont.add_theme_constant_override("margin_left", modal_l)
+			m_cont.add_theme_constant_override("margin_right", modal_r)
+			m_cont.add_theme_constant_override("margin_top", modal_t)
+			m_cont.add_theme_constant_override("margin_bottom", modal_b)
+
 	_radar_panel.position = Vector2(16.0 + safe_l, 16.0 + safe_t)
+	if _top_center_box != null:
+		_top_center_box.offset_top = 16.0 + safe_t
+	if _toast_panel != null:
+		_toast_panel.offset_top = 68.0 + safe_t
+		_toast_panel.offset_bottom = 104.0 + safe_t
 	_top_right_box.offset_left = -340.0 - safe_r
 	_top_right_box.offset_right = -16.0 - safe_r
 	_top_right_box.offset_top = 16.0 + safe_t
@@ -470,12 +503,13 @@ func _apply_hud_layout() -> void:
 		_br_box.anchor_right = 0.5
 		_br_box.anchor_top = 1.0
 		_br_box.anchor_bottom = 1.0
-		_br_box.offset_left = -230.0
-		_br_box.offset_right = 230.0
-		_br_box.offset_top = -114.0 - safe_b
+		_br_box.offset_left = -215.0
+		_br_box.offset_right = 215.0
+		_br_box.offset_top = -110.0 - safe_b
 		_br_box.offset_bottom = -12.0 - safe_b
 		if _slots_row != null:
 			_slots_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			_slots_row.add_theme_constant_override("separation", 4)
 		if _ammo_panel != null:
 			_ammo_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	else:
@@ -484,49 +518,51 @@ func _apply_hud_layout() -> void:
 		_vit_panel.anchor_right = 0.0
 		_vit_panel.anchor_top = 1.0
 		_vit_panel.anchor_bottom = 1.0
-		_vit_panel.offset_left = 16.0
-		_vit_panel.offset_right = 216.0
-		_vit_panel.offset_top = -72.0
-		_vit_panel.offset_bottom = -16.0
+		_vit_panel.offset_left = 16.0 + safe_l
+		_vit_panel.offset_right = 216.0 + safe_l
+		_vit_panel.offset_top = -72.0 - safe_b
+		_vit_panel.offset_bottom = -16.0 - safe_b
 
 		_br_box.anchor_left = 1.0
 		_br_box.anchor_right = 1.0
 		_br_box.anchor_top = 1.0
 		_br_box.anchor_bottom = 1.0
-		_br_box.offset_left = -460.0
-		_br_box.offset_right = -16.0
-		_br_box.offset_top = -114.0
-		_br_box.offset_bottom = -16.0
+		_br_box.offset_left = -460.0 - safe_r
+		_br_box.offset_right = -16.0 - safe_r
+		_br_box.offset_top = -114.0 - safe_b
+		_br_box.offset_bottom = -16.0 - safe_b
 		if _slots_row != null:
 			_slots_row.alignment = BoxContainer.ALIGNMENT_END
+			_slots_row.add_theme_constant_override("separation", 6)
 		if _ammo_panel != null:
 			_ammo_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 
 	for s in _slot_buttons.keys():
 		var sb: Button = _slot_buttons[s]
-		sb.custom_minimum_size = Vector2(0, 34) if _touch_active else Vector2.ZERO
+		sb.custom_minimum_size = Vector2(0, 32) if _touch_active else Vector2.ZERO
+		sb.add_theme_font_size_override("font_size", 10 if _touch_active else 11)
 
 	if _pickup_prompt_panel != null:
-		_pickup_prompt_panel.offset_top = (-168.0 - safe_b) if _touch_active else (-136.0)
-		_pickup_prompt_panel.offset_bottom = (-132.0 - safe_b) if _touch_active else (-100.0)
+		_pickup_prompt_panel.offset_top = (-162.0 - safe_b) if _touch_active else (-136.0 - safe_b)
+		_pickup_prompt_panel.offset_bottom = (-126.0 - safe_b) if _touch_active else (-100.0 - safe_b)
 
 func _build_title_screen() -> void:
 	_title_root = Control.new()
 	_title_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_title_root)
 
-	var scrim := ColorRect.new()
-	scrim.color = Color(0.06, 0.055, 0.047, 0.74)
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	scrim.offset_right = 590
-	_title_root.add_child(scrim)
+	_title_scrim = ColorRect.new()
+	_title_scrim.color = Color(0.06, 0.055, 0.047, 0.74)
+	_title_scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	_title_scrim.offset_right = 590
+	_title_root.add_child(_title_scrim)
 
 	_title_margin = MarginContainer.new()
 	_title_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_margin.add_theme_constant_override("margin_left", 48)
-	_title_margin.add_theme_constant_override("margin_top", 44)
+	_title_margin.add_theme_constant_override("margin_top", 32)
 	_title_margin.add_theme_constant_override("margin_right", 48)
-	_title_margin.add_theme_constant_override("margin_bottom", 30)
+	_title_margin.add_theme_constant_override("margin_bottom", 24)
 	_title_root.add_child(_title_margin)
 
 	var outer := VBoxContainer.new()
@@ -550,7 +586,7 @@ func _build_title_screen() -> void:
 	header_box.add_child(_title_sub_lbl)
 
 	var spacer1 := Control.new()
-	spacer1.custom_minimum_size.y = 20
+	spacer1.custom_minimum_size.y = 14
 	outer.add_child(spacer1)
 
 	var setup_panel := PanelContainer.new()
@@ -631,7 +667,7 @@ func _build_title_screen() -> void:
 		_touch_buttons_title[mode_val] = tbtn
 
 	var spacer2 := Control.new()
-	spacer2.custom_minimum_size.y = 18
+	spacer2.custom_minimum_size.y = 14
 	outer.add_child(spacer2)
 
 	_title_deploy_btn = Button.new()
@@ -756,21 +792,21 @@ func _build_hud() -> void:
 	radar_foot.add_child(_bots_label)
 
 	# TOP-CENTER: Score Strip + Round Banner
-	var top_center := VBoxContainer.new()
-	top_center.anchor_left = 0.5
-	top_center.anchor_right = 0.5
-	top_center.offset_left = -250
-	top_center.offset_right = 250
-	top_center.offset_top = 16
-	top_center.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_center.add_theme_constant_override("separation", 8)
-	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_root.add_child(top_center)
+	_top_center_box = VBoxContainer.new()
+	_top_center_box.anchor_left = 0.5
+	_top_center_box.anchor_right = 0.5
+	_top_center_box.offset_left = -250
+	_top_center_box.offset_right = 250
+	_top_center_box.offset_top = 16
+	_top_center_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_top_center_box.add_theme_constant_override("separation", 8)
+	_top_center_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_top_center_box)
 
 	_score_panel = PanelContainer.new()
 	_score_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_score_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 4, 1, 16, 6))
-	top_center.add_child(_score_panel)
+	_top_center_box.add_child(_score_panel)
 
 	var score_h := HBoxContainer.new()
 	score_h.add_theme_constant_override("separation", 14)
@@ -797,7 +833,7 @@ func _build_hud() -> void:
 	_banner_label = _make_label("", 13, Color("#fde68a"), true)
 	_banner_panel.add_child(_banner_label)
 	_banner_panel.visible = false
-	top_center.add_child(_banner_panel)
+	_top_center_box.add_child(_banner_panel)
 
 	# TOP-RIGHT: Utility buttons + Killfeed
 	_top_right_box = VBoxContainer.new()
@@ -954,22 +990,22 @@ func _build_hud() -> void:
 
 func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(262, 134)
+	btn.custom_minimum_size = Vector2(256, 114)
 	btn.pressed.connect(on_click)
 	btn.focus_mode = Control.FOCUS_NONE
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_theme_constant_override("margin_left", 9)
+	margin.add_theme_constant_override("margin_right", 9)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
 	btn.add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 3)
 	margin.add_child(vbox)
 
 	# Header: Weapon Name + Price/Status
@@ -977,24 +1013,24 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(head)
 
-	var name_lbl := _make_label(item_id.to_upper(), 13, Color("#f5f5f4"), true)
+	var name_lbl := _make_label(item_id.to_upper(), 12, Color("#f5f5f4"), true)
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(name_lbl)
 
-	var price_lbl := _make_label("$0", 13, Color("#34d399"), true)
+	var price_lbl := _make_label("$0", 12, Color("#34d399"), true)
 	price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(price_lbl)
 
 	# Weapon Thumbnail showcase strip
 	var icon_bg := PanelContainer.new()
 	icon_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_bg.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.045, 0.04, 0.72), Color(0.28, 0.25, 0.22, 0.55), 4, 1, 6, 4))
+	icon_bg.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.045, 0.04, 0.72), Color(0.28, 0.25, 0.22, 0.55), 4, 1, 5, 3))
 	vbox.add_child(icon_bg)
 
 	var tex_rect := TextureRect.new()
 	tex_rect.texture = WeaponIcons.get_icon(item_id)
-	tex_rect.custom_minimum_size = Vector2(0, 56)
+	tex_rect.custom_minimum_size = Vector2(0, 44)
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1026,35 +1062,44 @@ func _build_buy_menu() -> void:
 	_buy_root.visible = false
 	add_child(_buy_root)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_buy_root.add_child(center)
+	_buy_margin = MarginContainer.new()
+	_buy_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_buy_margin.add_theme_constant_override("margin_left", 16)
+	_buy_margin.add_theme_constant_override("margin_right", 16)
+	_buy_margin.add_theme_constant_override("margin_top", 12)
+	_buy_margin.add_theme_constant_override("margin_bottom", 12)
+	_buy_root.add_child(_buy_margin)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(856, 560)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.09, 0.075, 0.06, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 22, 18))
-	center.add_child(card)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_buy_margin.add_child(center)
+
+	_buy_card = PanelContainer.new()
+	_buy_card.custom_minimum_size = Vector2(820, 0)
+	_buy_card.add_theme_stylebox_override("panel", _style_box(Color(0.09, 0.075, 0.06, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 16, 12))
+	center.add_child(_buy_card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	card.add_child(v)
+	v.add_theme_constant_override("separation", 8)
+	_buy_card.add_child(v)
 
 	var top := HBoxContainer.new()
 	v.add_child(top)
 	var title_v := VBoxContainer.new()
 	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_buy_title_lbl = _make_label("", 22, Color("#f5f5f4"), true)
+	_buy_title_lbl = _make_label("", 20, Color("#f5f5f4"), true)
 	title_v.add_child(_buy_title_lbl)
-	_buy_sub_lbl = _make_label("", 12, Color("#a8a29e"))
+	_buy_sub_lbl = _make_label("", 11, Color("#a8a29e"))
 	title_v.add_child(_buy_sub_lbl)
 	top.add_child(title_v)
-	_buy_cash_label = _make_label("$3500", 24, Color("#34d399"), true)
+	_buy_cash_label = _make_label("$3500", 22, Color("#34d399"), true)
 	top.add_child(_buy_cash_label)
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
 	v.add_child(grid)
 
 	for wid in GameTypes.BUYABLE_WEAPON_IDS:
@@ -1090,9 +1135,18 @@ func _build_pause_modal() -> void:
 	_pause_root.visible = false
 	add_child(_pause_root)
 
+	_pause_margin = MarginContainer.new()
+	_pause_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_margin.add_theme_constant_override("margin_left", 16)
+	_pause_margin.add_theme_constant_override("margin_right", 16)
+	_pause_margin.add_theme_constant_override("margin_top", 12)
+	_pause_margin.add_theme_constant_override("margin_bottom", 12)
+	_pause_root.add_child(_pause_margin)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_root.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pause_margin.add_child(center)
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(430, 360)
@@ -1191,9 +1245,18 @@ func _build_gameover_modal() -> void:
 	_gameover_root.visible = false
 	add_child(_gameover_root)
 
+	_gameover_margin = MarginContainer.new()
+	_gameover_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_gameover_margin.add_theme_constant_override("margin_left", 16)
+	_gameover_margin.add_theme_constant_override("margin_right", 16)
+	_gameover_margin.add_theme_constant_override("margin_top", 12)
+	_gameover_margin.add_theme_constant_override("margin_bottom", 12)
+	_gameover_root.add_child(_gameover_margin)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_gameover_root.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_gameover_margin.add_child(center)
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(450, 390)

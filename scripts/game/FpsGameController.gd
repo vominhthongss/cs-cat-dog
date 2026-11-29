@@ -175,6 +175,16 @@ func _ready() -> void:
 	_update_visible_view_model()
 	push_hud_snapshot()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_grenade_charge()
+		reset_virtual_inputs()
+		_mouse_down = false
+		_mouse_just_pressed = false
+		_is_dragging_look = false
+		if phase == GameTypes.GamePhase.PLAYING and not buy_menu_open:
+			set_phase(GameTypes.GamePhase.PAUSED)
+
 func _init_default_loadout() -> void:
 	slots = {
 		1: GameTypes.create_weapon_instance("m4a1s"),
