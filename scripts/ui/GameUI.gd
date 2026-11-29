@@ -123,6 +123,10 @@ var _bomb_progress_bar: ProgressBar
 var _spectator_panel: PanelContainer
 var _spectator_lbl: Label
 var _spectator_skip_btn: Button
+var _freeze_panel: PanelContainer
+var _freeze_num_lbl: Label
+var _freeze_sub_lbl: Label
+var _kill_badge: KillBadgeControl
 
 var _touch_mode: String = "auto"
 var _touch_device_detected: bool = false
@@ -131,12 +135,19 @@ var _touch_active: bool = false
 # UI performance caches (avoid per-tick StyleBox/Control allocation churn)
 var _btn_style_cache: Dictionary = {}
 var _killfeed_panel_style: StyleBoxFlat
+var _slider_track_style: StyleBoxFlat
+var _slider_fill_style: StyleBoxFlat
+var _slider_fill_hi_style: StyleBoxFlat
+var _slider_grabber_tex: ImageTexture
+var _slider_grabber_hi_tex: ImageTexture
 var _last_killfeed_version: int = -1
 var _last_killfeed_lang: String = ""
 var _slot_state_cache: Dictionary = {}
 var _last_buy_key: String = ""
 var _last_pickup_key: String = ""
 var _last_hp_low: bool = false
+var _last_kill_streak_event_id: int = 0
+var _last_kill_round_num: int = -1
 
 # Buy menu references
 var _buy_margin: MarginContainer
@@ -239,7 +250,7 @@ func _build_toast() -> void:
 	_toast_panel.offset_top = 68
 	_toast_panel.offset_bottom = 104
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.065, 0.05, 0.95), Color("#f59e0b"), 6, 1, 16, 8))
+	_toast_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.065, 0.05, 0.95), Color("#f59e0b"), 0, 1, 16, 8))
 	_toast_label = _make_label("", 13, Color("#fde68a"), true)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_panel.add_child(_toast_label)
@@ -341,12 +352,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				game.set_phase(GameTypes.GamePhase.PLAYING)
 				get_viewport().set_input_as_handled()
 
-func _style_box(bg: Color, border: Color, radius: int = 4, border_w: int = 1, pad_h: int = 10, pad_v: int = 6) -> StyleBoxFlat:
+func _style_box(bg: Color, border: Color, _radius: int = 0, border_w: int = 1, pad_h: int = 10, pad_v: int = 6) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
+	sb.set_corner_radius_all(0)
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -361,21 +372,53 @@ func _style_button(btn: Button, bg: Color, hover_bg: Color, border: Color, text_
 		pair = _btn_style_cache[style_key]
 	else:
 		pair = {
-			"normal": _style_box(bg, border, 5, 1, 12, 7),
-			"hover": _style_box(hover_bg, border.lightened(0.22), 5, 1, 12, 7),
-			"pressed": _style_box(hover_bg.darkened(0.1), border, 5, 1, 12, 7),
-			"disabled": _style_box(Color(0.08, 0.07, 0.06, 0.65), Color(0.2, 0.19, 0.18, 0.5), 5, 1, 12, 7),
+			"normal": _style_box(bg, border, 0, 1, 12, 7),
+			"hover": _style_box(hover_bg, border.lightened(0.22), 0, 1, 12, 7),
+			"pressed": _style_box(hover_bg.darkened(0.1), border, 0, 1, 12, 7),
+			"disabled": _style_box(Color(0.08, 0.07, 0.06, 0.65), Color(0.2, 0.19, 0.18, 0.5), 0, 1, 12, 7),
 		}
 		_btn_style_cache[style_key] = pair
 	btn.add_theme_stylebox_override("normal", pair["normal"])
 	btn.add_theme_stylebox_override("hover", pair["hover"])
 	btn.add_theme_stylebox_override("pressed", pair["pressed"])
 	btn.add_theme_stylebox_override("disabled", pair["disabled"])
+	btn.add_theme_stylebox_override("focus", pair["hover"])
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
 	btn.add_theme_color_override("font_disabled_color", Color("#6b7280"))
 	btn.focus_mode = Control.FOCUS_NONE
+
+func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color(0.06, 0.05, 0.04, 0.92), border_col: Color = Color(0.45, 0.36, 0.24, 0.7)) -> void:
+	var bg_sb := _style_box(bg_col, border_col, 0, 1, 0, 0)
+	var fill_sb := _style_box(fill_col, fill_col, 0, 0, 0, 0)
+	bar.add_theme_stylebox_override("background", bg_sb)
+	bar.add_theme_stylebox_override("fill", fill_sb)
+
+func _make_rect_grabber_texture(w: int, h: int, fill_col: Color, border_col: Color) -> ImageTexture:
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(fill_col)
+	for x in range(w):
+		img.set_pixel(x, 0, border_col)
+		img.set_pixel(x, h - 1, border_col)
+	for y in range(h):
+		img.set_pixel(0, y, border_col)
+		img.set_pixel(w - 1, y, border_col)
+	return ImageTexture.create_from_image(img)
+
+func _style_slider(slider: HSlider) -> void:
+	if _slider_track_style == null:
+		_slider_track_style = _style_box(Color(0.14, 0.12, 0.10, 0.95), Color(0.45, 0.38, 0.30, 0.75), 0, 1, 0, 4)
+		_slider_fill_style = _style_box(Color("#d97706"), Color("#f59e0b"), 0, 1, 0, 4)
+		_slider_fill_hi_style = _style_box(Color("#f59e0b"), Color("#fbbf24"), 0, 1, 0, 4)
+		_slider_grabber_tex = _make_rect_grabber_texture(10, 18, Color("#fbbf24"), Color("#0c0a09"))
+		_slider_grabber_hi_tex = _make_rect_grabber_texture(10, 18, Color("#fef3c7"), Color("#f59e0b"))
+	slider.add_theme_stylebox_override("slider", _slider_track_style)
+	slider.add_theme_stylebox_override("grabber_area", _slider_fill_style)
+	slider.add_theme_stylebox_override("grabber_area_highlight", _slider_fill_hi_style)
+	slider.add_theme_icon_override("grabber", _slider_grabber_tex)
+	slider.add_theme_icon_override("grabber_highlight", _slider_grabber_hi_tex)
+	slider.focus_mode = Control.FOCUS_NONE
 
 func _make_label(text: String, size_px: int, col: Color, bold: bool = false) -> Label:
 	var l := Label.new()
@@ -603,6 +646,9 @@ func _apply_hud_layout() -> void:
 	if _spectator_panel != null:
 		_spectator_panel.offset_top = (-78.0 - safe_b)
 		_spectator_panel.offset_bottom = (-28.0 - safe_b)
+	if _kill_badge != null:
+		_kill_badge.offset_top = (-222.0 - safe_b) if _touch_active else (-154.0 - safe_b)
+		_kill_badge.offset_bottom = (-114.0 - safe_b) if _touch_active else (-46.0 - safe_b)
 
 func _set_settings_open(open_state: bool) -> void:
 	settings_open = open_state
@@ -741,7 +787,7 @@ func _build_title_screen() -> void:
 	var setup_panel := PanelContainer.new()
 	setup_panel.custom_minimum_size.x = 560
 	setup_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	setup_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.07, 0.06, 0.92), Color(0.85, 0.47, 0.02, 0.35), 6, 1, 16, 12))
+	setup_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.07, 0.06, 0.92), Color(0.85, 0.47, 0.02, 0.35), 0, 1, 16, 12))
 	outer.add_child(setup_panel)
 
 	var setup_v := VBoxContainer.new()
@@ -923,7 +969,7 @@ func _build_settings_modal() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(490, 0)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 22, 18))
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 22, 18))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -974,6 +1020,7 @@ func _build_settings_modal() -> void:
 	_settings_sens_slider.max_value = 3.0
 	_settings_sens_slider.step = 0.05
 	_settings_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_slider(_settings_sens_slider)
 	_settings_sens_slider.value_changed.connect(func(val: float):
 		if not _syncing_sliders:
 			_set_camera_sensitivity_ui(val)
@@ -1106,7 +1153,7 @@ func _build_hud() -> void:
 	_radar_panel = PanelContainer.new()
 	_radar_panel.position = Vector2(16, 16)
 	_radar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_radar_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.85), Color(0.96, 0.62, 0.04, 0.4), 4, 1, 6, 6))
+	_radar_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.85), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 6, 6))
 	_hud_root.add_child(_radar_panel)
 
 	var radar_v := VBoxContainer.new()
@@ -1136,7 +1183,7 @@ func _build_hud() -> void:
 
 	_score_panel = PanelContainer.new()
 	_score_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_score_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 4, 1, 16, 6))
+	_score_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 16, 6))
 	_top_center_box.add_child(_score_panel)
 
 	var score_h := HBoxContainer.new()
@@ -1160,7 +1207,7 @@ func _build_hud() -> void:
 
 	_banner_panel = PanelContainer.new()
 	_banner_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_banner_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.06, 0.04, 0.92), Color(0.98, 0.75, 0.14, 0.65), 4, 1, 18, 6))
+	_banner_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.06, 0.04, 0.92), Color(0.98, 0.75, 0.14, 0.65), 0, 1, 18, 6))
 	_banner_label = _make_label("", 13, Color("#fde68a"), true)
 	_banner_panel.add_child(_banner_label)
 	_banner_panel.visible = false
@@ -1168,7 +1215,7 @@ func _build_hud() -> void:
 
 	_bomb_timer_panel = PanelContainer.new()
 	_bomb_timer_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_bomb_timer_panel.add_theme_stylebox_override("panel", _style_box(Color(0.28, 0.04, 0.04, 0.94), Color("#ef4444"), 5, 1, 14, 5))
+	_bomb_timer_panel.add_theme_stylebox_override("panel", _style_box(Color(0.28, 0.04, 0.04, 0.94), Color("#ef4444"), 0, 1, 14, 5))
 	_bomb_timer_lbl = _make_label("", 13, Color("#fecaca"), true)
 	_bomb_timer_panel.add_child(_bomb_timer_lbl)
 	_bomb_timer_panel.visible = false
@@ -1219,7 +1266,7 @@ func _build_hud() -> void:
 	_vit_panel.offset_top = -72
 	_vit_panel.offset_bottom = -16
 	_vit_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vit_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 4, 1, 16, 8))
+	_vit_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 16, 8))
 	_hud_root.add_child(_vit_panel)
 
 	var vit_h := HBoxContainer.new()
@@ -1259,6 +1306,7 @@ func _build_hud() -> void:
 		var sb := Button.new()
 		sb.text = "[%d]" % s
 		sb.add_theme_font_size_override("font_size", 11)
+		_style_button(sb, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
 		var slot_idx: int = s
 		sb.pressed.connect(func(): game.select_slot(slot_idx))
 		_slots_row.add_child(sb)
@@ -1267,7 +1315,7 @@ func _build_hud() -> void:
 	_ammo_panel = PanelContainer.new()
 	_ammo_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_ammo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ammo_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 4, 1, 16, 8))
+	_ammo_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 16, 8))
 	_br_box.add_child(_ammo_panel)
 
 	var ammo_h := HBoxContainer.new()
@@ -1284,6 +1332,7 @@ func _build_hud() -> void:
 	_reload_bar.max_value = 100.0
 	_reload_bar.show_percentage = false
 	_reload_bar.custom_minimum_size = Vector2(110, 6)
+	_style_progress_bar(_reload_bar, Color("#fbbf24"), Color(0.06, 0.05, 0.04, 0.92), Color(0.96, 0.62, 0.04, 0.55))
 	_reload_bar.visible = false
 	w_info.add_child(_reload_bar)
 
@@ -1301,7 +1350,7 @@ func _build_hud() -> void:
 	_pointer_hint.offset_top = -44
 	_pointer_hint.offset_bottom = -16
 	_pointer_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pointer_hint.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.82), Color(0.3, 0.28, 0.25, 0.7), 4, 1, 12, 4))
+	_pointer_hint.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.82), Color(0.3, 0.28, 0.25, 0.7), 0, 1, 12, 4))
 	_pointer_hint_lbl = _make_label("", 11, Color("#d6d3d1"))
 	_pointer_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pointer_hint.add_child(_pointer_hint_lbl)
@@ -1318,7 +1367,7 @@ func _build_hud() -> void:
 	_pickup_prompt_panel.offset_top = -136
 	_pickup_prompt_panel.offset_bottom = -100
 	_pickup_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pickup_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.16, 0.11, 0.90), Color("#34d399"), 6, 1, 14, 6))
+	_pickup_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.16, 0.11, 0.90), Color("#34d399"), 0, 1, 14, 6))
 	_pickup_prompt_lbl = _make_label("", 13, Color("#d1fae5"), true)
 	_pickup_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pickup_prompt_panel.add_child(_pickup_prompt_lbl)
@@ -1336,7 +1385,7 @@ func _build_hud() -> void:
 	_bomb_prompt_panel.offset_top = -192
 	_bomb_prompt_panel.offset_bottom = -140
 	_bomb_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bomb_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.18, 0.05, 0.04, 0.92), Color("#f87171"), 6, 1, 14, 6))
+	_bomb_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.18, 0.05, 0.04, 0.92), Color("#f87171"), 0, 1, 14, 6))
 	var bomb_pv := VBoxContainer.new()
 	bomb_pv.add_theme_constant_override("separation", 4)
 	_bomb_prompt_lbl = _make_label("", 13, Color("#fecaca"), true)
@@ -1347,6 +1396,7 @@ func _build_hud() -> void:
 	_bomb_progress_bar.max_value = 100.0
 	_bomb_progress_bar.show_percentage = false
 	_bomb_progress_bar.custom_minimum_size = Vector2(220, 8)
+	_style_progress_bar(_bomb_progress_bar, Color("#ef4444"), Color(0.10, 0.03, 0.03, 0.94), Color("#f87171"))
 	_bomb_progress_bar.visible = false
 	bomb_pv.add_child(_bomb_progress_bar)
 	_bomb_prompt_panel.add_child(bomb_pv)
@@ -1363,7 +1413,7 @@ func _build_hud() -> void:
 	_spectator_panel.offset_right = 260
 	_spectator_panel.offset_top = -78
 	_spectator_panel.offset_bottom = -28
-	_spectator_panel.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.92), Color("#38bdf8"), 6, 1, 14, 6))
+	_spectator_panel.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.92), Color("#38bdf8"), 0, 1, 14, 6))
 	var spec_h := HBoxContainer.new()
 	spec_h.add_theme_constant_override("separation", 12)
 	spec_h.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1381,11 +1431,55 @@ func _build_hud() -> void:
 	_spectator_panel.visible = false
 	_hud_root.add_child(_spectator_panel)
 
-	_killfeed_panel_style = _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 3, 1, 8, 3)
+	# CENTER-TOP: 3-Second Round Start Freeze Countdown & "LET'S GO!" Callout (sharp 0px)
+	_freeze_panel = PanelContainer.new()
+	_freeze_panel.name = "FreezeCountdownPanel"
+	_freeze_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_freeze_panel.anchor_left = 0.5
+	_freeze_panel.anchor_right = 0.5
+	_freeze_panel.anchor_top = 0.30
+	_freeze_panel.anchor_bottom = 0.30
+	_freeze_panel.offset_left = -210
+	_freeze_panel.offset_right = 210
+	_freeze_panel.offset_top = -54
+	_freeze_panel.offset_bottom = 54
+	_freeze_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.05, 0.06, 0.88), Color(0.98, 0.75, 0.14, 0.85), 0, 2, 22, 10))
+	var fz_v := VBoxContainer.new()
+	fz_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fz_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	fz_v.add_theme_constant_override("separation", 2)
+	_freeze_num_lbl = _make_label("3", 44, Color("#fde047"), true)
+	_freeze_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_freeze_num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fz_v.add_child(_freeze_num_lbl)
+	_freeze_sub_lbl = _make_label("", 12, Color("#e7e5e4"), true)
+	_freeze_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_freeze_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fz_v.add_child(_freeze_sub_lbl)
+	_freeze_panel.add_child(fz_v)
+	_freeze_panel.visible = false
+	_hud_root.add_child(_freeze_panel)
+
+	# BOTTOM-CENTER: 5-Point Star Kill Mark & Multi-Kill Badge
+	_kill_badge = KillBadgeControl.new()
+	_kill_badge.name = "KillBadge"
+	_kill_badge.anchor_left = 0.5
+	_kill_badge.anchor_right = 0.5
+	_kill_badge.anchor_top = 1.0
+	_kill_badge.anchor_bottom = 1.0
+	_kill_badge.offset_left = -140
+	_kill_badge.offset_right = 140
+	_kill_badge.offset_top = -154
+	_kill_badge.offset_bottom = -46
+	_kill_badge.set_badge_font(_font_bold if _font_bold != null else _font_regular)
+	_hud_root.add_child(_kill_badge)
+
+	_killfeed_panel_style = _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 0, 1, 8, 3)
 
 func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(256, 114)
+	_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#f5f5f4"))
 	btn.pressed.connect(on_click)
 	btn.focus_mode = Control.FOCUS_NONE
 
@@ -1420,7 +1514,7 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	# Weapon Thumbnail showcase strip
 	var icon_bg := PanelContainer.new()
 	icon_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_bg.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.045, 0.04, 0.72), Color(0.28, 0.25, 0.22, 0.55), 4, 1, 5, 3))
+	icon_bg.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.045, 0.04, 0.72), Color(0.28, 0.25, 0.22, 0.55), 0, 1, 5, 3))
 	vbox.add_child(icon_bg)
 
 	var tex_rect := TextureRect.new()
@@ -1472,7 +1566,7 @@ func _build_buy_menu() -> void:
 
 	_buy_card = PanelContainer.new()
 	_buy_card.custom_minimum_size = Vector2(820, 0)
-	_buy_card.add_theme_stylebox_override("panel", _style_box(Color(0.09, 0.075, 0.06, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 16, 12))
+	_buy_card.add_theme_stylebox_override("panel", _style_box(Color(0.09, 0.075, 0.06, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 16, 12))
 	center.add_child(_buy_card)
 
 	var v := VBoxContainer.new()
@@ -1545,7 +1639,7 @@ func _build_pause_modal() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(460, 0)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 20, 14))
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 20, 14))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -1595,6 +1689,7 @@ func _build_pause_modal() -> void:
 	_pause_sens_slider.max_value = 3.0
 	_pause_sens_slider.step = 0.05
 	_pause_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_slider(_pause_sens_slider)
 	_pause_sens_slider.value_changed.connect(func(val: float):
 		if not _syncing_sliders:
 			_set_camera_sensitivity_ui(val)
@@ -1697,7 +1792,7 @@ func _build_gameover_modal() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(450, 390)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 24, 22))
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 24, 22))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -1760,7 +1855,7 @@ func _build_gameover_modal() -> void:
 func _add_stat_box(parent: Control, title: String, val: String, val_col: Color) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _style_box(Color("#1c1917"), Color("#292524"), 4, 1, 10, 8))
+	panel.add_theme_stylebox_override("panel", _style_box(Color("#1c1917"), Color("#292524"), 0, 1, 10, 8))
 	var v := VBoxContainer.new()
 	var tl := _make_label(title, 10, Color("#a8a29e"), true)
 	v.add_child(tl)
@@ -1875,6 +1970,9 @@ func _start_match() -> void:
 	_buy_root.visible = false
 	if _settings_root != null:
 		_settings_root.visible = false
+	if _kill_badge != null:
+		_kill_badge.clear_badge()
+	_last_kill_round_num = 1
 	game.start_new_match(selected_difficulty, selected_bot_count, selected_map_id, selected_team)
 
 func _set_buy_open(open_state: bool) -> void:
@@ -1904,6 +2002,8 @@ func _on_phase_changed(p: GameTypes.GamePhase) -> void:
 	if p != GameTypes.GamePhase.PLAYING:
 		buy_open = false
 		_buy_root.visible = false
+		if _kill_badge != null:
+			_kill_badge.clear_badge()
 	if p == GameTypes.GamePhase.GAMEOVER:
 		_go_ad_claimed = false
 		if _go_ad_bonus_btn != null:
@@ -1926,6 +2026,17 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_crosshair.update_state(hud)
 	if _touch_controls != null:
 		_touch_controls.update_hud_state(hud)
+	if _kill_badge != null:
+		var cur_round: int = int(hud.get("round", 1))
+		if _last_kill_round_num != -1 and cur_round != _last_kill_round_num:
+			_kill_badge.clear_badge()
+		_last_kill_round_num = cur_round
+		var ks_ev_id: int = int(hud.get("kill_streak_event_id", 0))
+		var ks_count: int = int(hud.get("kill_streak_count", 0))
+		if ks_ev_id != _last_kill_streak_event_id:
+			_last_kill_streak_event_id = ks_ev_id
+			if ks_count > 0 and game != null and game.phase == GameTypes.GamePhase.PLAYING:
+				_kill_badge.trigger_kill(ks_count, bool(hud.get("kill_streak_headshot", false)))
 	var b_state: GameTypes.BombState = hud.get("bomb_state", GameTypes.BombState.IDLE)
 	var bomb_is_planted: bool = (b_state == GameTypes.BombState.PLANTED or b_state == GameTypes.BombState.DEFUSING)
 	var is_spec: bool = bool(hud.get("spectating", false))
@@ -1965,6 +2076,24 @@ func _on_hud_updated(hud: Dictionary) -> void:
 		banner = Localization.format_banner(banner_key, String(hud.get("bomb_site_label", "A")))
 	_banner_panel.visible = not banner.is_empty()
 	_banner_label.text = banner
+
+	if _freeze_panel != null:
+		var fz_t: float = float(hud.get("freeze_timer", 0.0))
+		var go_t: float = float(hud.get("lets_go_timer", 0.0))
+		if fz_t > 0.0 and not buy_open and not is_spec:
+			_freeze_panel.visible = true
+			var sec_left: int = maxi(1, int(ceil(fz_t)))
+			_freeze_num_lbl.text = str(sec_left)
+			_freeze_num_lbl.add_theme_color_override("font_color", Color("#f87171") if sec_left == 1 else Color("#fde047"))
+			_freeze_sub_lbl.text = Localization.tr_key("freeze_countdown_sub")
+			_freeze_sub_lbl.visible = true
+		elif go_t > 0.0 and not buy_open and not is_spec:
+			_freeze_panel.visible = true
+			_freeze_num_lbl.text = Localization.tr_key("lets_go_banner")
+			_freeze_num_lbl.add_theme_color_override("font_color", Color("#34d399"))
+			_freeze_sub_lbl.visible = false
+		else:
+			_freeze_panel.visible = false
 
 	if _bomb_timer_panel != null:
 		_bomb_timer_panel.visible = bomb_is_planted

@@ -10,9 +10,19 @@ const POOL_SIZE: int = 16
 var muted: bool = false
 var _ad_muted: bool = false
 var _players: Array[AudioStreamPlayer] = []
+var _voice_player: AudioStreamPlayer = null
 var _cursor: int = 0
 var _streams: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
+
+const VOICE_KEYS: Array[String] = [
+	"lets_go",
+	"double_kill",
+	"triple_kill",
+	"multi_kill",
+	"ultra_kill",
+	"unstoppable",
+]
 
 func _ready() -> void:
 	_rng.seed = 99123
@@ -21,6 +31,9 @@ func _ready() -> void:
 		p.name = "SfxPlayer_%d" % i
 		add_child(p)
 		_players.append(p)
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.name = "VoiceAnnouncerPlayer"
+	add_child(_voice_player)
 	_build_all_streams()
 
 func set_muted(val: bool) -> void:
@@ -28,12 +41,16 @@ func set_muted(val: bool) -> void:
 	if muted:
 		for p in _players:
 			p.stop()
+		if _voice_player != null:
+			_voice_player.stop()
 
 func set_ad_mute(val: bool) -> void:
 	_ad_muted = val
 	if _ad_muted:
 		for p in _players:
 			p.stop()
+		if _voice_player != null:
+			_voice_player.stop()
 
 func _play_stream(key: String, volume_linear: float = 1.0, pitch_scale: float = 1.0) -> void:
 	if muted or _ad_muted or not _streams.has(key):
@@ -91,6 +108,62 @@ func play_bomb_beep(urgency: float = 0.0) -> void:
 func play_bolt_cycle() -> void:
 	_play_stream("click", 0.72, 0.78)
 
+func _play_voice(key: String, volume_linear: float = 1.15, pitch_scale: float = 1.0) -> void:
+	if muted or _ad_muted or _voice_player == null or not _streams.has(key):
+		return
+	_voice_player.stop()
+	_voice_player.stream = _streams[key]
+	_voice_player.volume_db = linear_to_db(clampf(volume_linear, 0.05, 1.5))
+	_voice_player.pitch_scale = clampf(pitch_scale, 0.5, 2.0)
+	_voice_player.play()
+
+func has_voice_stream(key: String) -> bool:
+	return _streams.has(key) and _streams[key] != null
+
+func _team_voice_prefix(team: GameTypes.Team) -> String:
+	return "voice_ct_" if team == GameTypes.Team.CT else "voice_t_"
+
+func play_countdown_tick(seconds_left: int) -> void:
+	var pitch: float = 0.88 if seconds_left >= 3 else (1.0 if seconds_left == 2 else 1.18)
+	_play_stream("countdown_tick", 0.72, pitch)
+
+func play_lets_go(team: GameTypes.Team = GameTypes.Team.CT) -> void:
+	_play_stream("click", 0.55, 1.35)
+	_play_voice(_team_voice_prefix(team) + "lets_go", 1.25, 1.0)
+
+func play_multikill(streak: int, team: GameTypes.Team = GameTypes.Team.CT) -> void:
+	# Kill 1 stays completely silent (only standard hitmarker); 2+ plays stinger + faction voice announcer.
+	if streak < 2:
+		return
+	var prefix: String = _team_voice_prefix(team)
+	if streak == 2:
+		_play_stream("multikill_2", 0.58, 1.0)
+		_play_voice(prefix + "double_kill", 1.20, 1.0)
+	elif streak == 3:
+		_play_stream("multikill_3", 0.62, 1.0)
+		_play_voice(prefix + "triple_kill", 1.22, 1.0)
+	elif streak == 4:
+		_play_stream("multikill_4", 0.65, 1.0)
+		_play_voice(prefix + "multi_kill", 1.25, 1.0)
+	elif streak == 5:
+		_play_stream("multikill_5", 0.68, 1.0)
+		_play_voice(prefix + "ultra_kill", 1.28, 1.0)
+	else:
+		_play_stream("multikill_5", 0.72, 1.08)
+		_play_voice(prefix + "unstoppable", 1.30, 1.0)
+
+func _load_voice_wav(res_path: String) -> AudioStream:
+	if ResourceLoader.exists(res_path):
+		var loaded = load(res_path)
+		if loaded is AudioStream:
+			return loaded
+	var abs_path: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		var wav := AudioStreamWAV.load_from_file(abs_path)
+		if wav != null:
+			return wav
+	return null
+
 func _build_all_streams() -> void:
 	_streams["karambit"] = _make_karambit_wav()
 	_streams["gun_rifle"] = _make_gunshot_wav(210.0, 0.09, 0.30, 0.28, 0.16, false, false)
@@ -109,6 +182,18 @@ func _build_all_streams() -> void:
 	_streams["sting_win"] = _make_sting_wav([440.0, 554.37, 659.25])
 	_streams["sting_lose"] = _make_sting_wav([330.0, 293.66, 220.0])
 	_streams["bomb_beep"] = _make_sweep_wav(2450.0, 2450.0, 0.065, 0.24, false)
+	_streams["countdown_tick"] = _make_sweep_wav(880.0, 660.0, 0.095, 0.26, false)
+	_streams["multikill_2"] = _make_sting_wav([523.25, 659.25])
+	_streams["multikill_3"] = _make_sting_wav([523.25, 659.25, 783.99])
+	_streams["multikill_4"] = _make_sting_wav([587.33, 739.99, 880.0, 1174.66])
+	_streams["multikill_5"] = _make_sting_wav([659.25, 783.99, 987.77, 1318.51])
+	for team_tag in ["ct", "t"]:
+		for vkey in VOICE_KEYS:
+			var stream_key: String = "voice_%s_%s" % [team_tag, vkey]
+			var path: String = "res://assets/audio/voices/%s_%s.wav" % [team_tag, vkey]
+			var wav: AudioStream = _load_voice_wav(path)
+			if wav != null:
+				_streams[stream_key] = wav
 
 func _pack_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()

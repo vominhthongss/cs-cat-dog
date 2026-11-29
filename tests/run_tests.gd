@@ -383,6 +383,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		tc._input(f1_up)
 		_assert(tc._move_finger == -1 and tc._look_finger == -1 and main_node._virtual_move == Vector2.ZERO, "Releasing multi-touch fingers resets movement and look cleanly")
 
+		main_node._round_freeze_timer = 0.0
 		var start_pos: Vector3 = main_node.player_pos
 		var start_yaw: float = main_node.player_yaw
 		var ammo_before: int = int(main_node.slots[1]["ammo_in_mag"])
@@ -428,6 +429,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# Verify crouching before firing works (including macOS Ctrl+Click remapped to MOUSE_BUTTON_RIGHT)
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node._round_freeze_timer = 0.0
 	main_node.set_touch_controls_enabled(false)
 	main_node._macos_checked = true
 	main_node._is_macos_cached = true
@@ -473,6 +475,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# --- Verify AWP scoped pinpoint accuracy (no pre-shot upward recoil deflection) ---
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node._round_freeze_timer = 0.0
 	main_node.set_touch_controls_enabled(false)
 	main_node.player_cash = 6000
 	main_node.buy_item("awp")
@@ -519,6 +522,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# --- Verify Hold-to-Charge & Far Throw Grenades ---
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node._round_freeze_timer = 0.0
 	main_node.player_cash = 5000
 	main_node.buy_item("he_grenade") # now he_count == 2
 	main_node.player_yaw = 0.0
@@ -654,6 +658,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# Auto-pause when iOS/mobile app is backgrounded or loses focus during active combat
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node._round_freeze_timer = 0.0
 	_assert(main_node.start_grenade_charge("he_grenade", "key_g") == true, "Start grenade charge before focus loss")
 	main_node._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	_assert(main_node.phase == GameTypes.GamePhase.PAUSED and main_node._grenade_charging == false, "App backgrounding auto-pauses active match and cancels grenade charge")
@@ -756,6 +761,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# 7) Bomb Defusal mode: T plants C4 at Site A, CT defuses C4 to win
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "cargo_dock", GameTypes.Team.T)
+	main_node._round_freeze_timer = 0.0
 	var dock_map := MapData.get_map("cargo_dock")
 	var site_a_pos: Vector3 = dock_map["bomb_sites"][0]["pos"]
 	main_node.player_pos = site_a_pos
@@ -770,6 +776,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# Switch to CT on Dust Sector, plant C4 directly, then defuse via virtual bomb hold
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "dust_sector", GameTypes.Team.CT)
+	main_node._round_freeze_timer = 0.0
 	main_node._plant_bomb_at("A", Vector3(-20.0, 0.0, -10.0))
 	main_node.player_pos = Vector3(-20.0, 0.0, -10.0)
 	main_node.set_virtual_bomb_hold(true)
@@ -786,6 +793,186 @@ func _test_scene_lighting_models_and_match() -> void:
 	_assert(main_node._spectating == true and main_node._round_pending_state == "none", "Player enters Spectator mode when eliminated while allies remain alive")
 	main_node.skip_spectator_round()
 	_assert(main_node._round_pending_state != "none", "Skip Round cleanly resolves spectated round")
+
+	# 9) 5-Point Star Kill Mark & Multi-Kill Streak (silent 1-arm star, Double Kill, Triple Kill, window expiry)
+	_assert(KillBadgeControl.get_filled_arms(1) == 1 and KillBadgeControl.get_streak_title(1) == "", "Kill 1 fills 1 star arm with no banner text")
+	_assert(KillBadgeControl.get_filled_arms(2) == 2 and KillBadgeControl.get_streak_title(2) == "DOUBLE KILL", "Kill 2 fills 2 star arms with DOUBLE KILL")
+	_assert(KillBadgeControl.get_filled_arms(3) == 3 and KillBadgeControl.get_streak_title(3) == "TRIPLE KILL", "Kill 3 fills 3 star arms with TRIPLE KILL")
+	_assert(KillBadgeControl.get_filled_arms(4) == 4 and KillBadgeControl.get_streak_title(4) == "MULTI KILL", "Kill 4 fills 4 star arms with MULTI KILL")
+	_assert(KillBadgeControl.get_filled_arms(5) == 5 and KillBadgeControl.get_streak_title(5) == "ULTRA KILL", "Kill 5 fills all 5 star arms with ULTRA KILL")
+	_assert(KillBadgeControl.get_filled_arms(6) == 5 and KillBadgeControl.get_streak_title(6) == "UNSTOPPABLE", "Kill 6+ clamps to 5 star arms with UNSTOPPABLE")
+
+	var ui_badge := GameUI.new()
+	main_node.add_child(ui_badge)
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 6, "killhouse", GameTypes.Team.CT)
+	var enemy_list: Array[Dictionary] = []
+	for b in main_node.bots:
+		if not bool(b["is_ally"]):
+			enemy_list.append(b)
+	_assert(enemy_list.size() == 6, "6v6 Killhouse spawns 6 enemy bots for multi-kill verification")
+
+	# First player kill: 1 star arm, NO text
+	main_node._handle_bot_eliminated(enemy_list[0], "M4A1-S", false, 300, "__YOU__", true)
+	var ks1 := main_node.get_hud_snapshot()
+	_assert(int(ks1["kill_streak_count"]) == 1, "First enemy kill sets kill_streak_count to 1")
+	_assert(ui_badge._kill_badge.visible and ui_badge._kill_badge.filled_arms == 1 and ui_badge._kill_badge.banner_text == "", "First enemy kill shows 1-arm star with silent empty banner")
+
+	# Ally bot kill must NOT advance player's multi-kill streak
+	var ev_before_ally: int = int(ks1["kill_streak_event_id"])
+	main_node._handle_bot_eliminated(enemy_list[1], "M4A1-S", false, 0, "ALLY_1", false)
+	var ks_ally := main_node.get_hud_snapshot()
+	_assert(int(ks_ally["kill_streak_count"]) == 1 and int(ks_ally["kill_streak_event_id"]) == ev_before_ally, "Ally kill does not increment player multi-kill streak")
+
+	# Second consecutive player kill within window: DOUBLE KILL (2 star arms)
+	main_node._handle_bot_eliminated(enemy_list[2], "M4A1-S", true, 300, "__YOU__", true)
+	var ks2 := main_node.get_hud_snapshot()
+	_assert(int(ks2["kill_streak_count"]) == 2, "Second consecutive enemy kill sets kill_streak_count to 2")
+	_assert(ui_badge._kill_badge.filled_arms == 2 and ui_badge._kill_badge.banner_text == "DOUBLE KILL", "Second consecutive kill fills 2 star arms and shows DOUBLE KILL")
+
+	# Third consecutive player kill within window: TRIPLE KILL (3 star arms)
+	main_node._handle_bot_eliminated(enemy_list[3], "M4A1-S", false, 300, "__YOU__", true)
+	var ks3 := main_node.get_hud_snapshot()
+	_assert(int(ks3["kill_streak_count"]) == 3, "Third consecutive enemy kill sets kill_streak_count to 3")
+	_assert(ui_badge._kill_badge.filled_arms == 3 and ui_badge._kill_badge.banner_text == "TRIPLE KILL", "Third consecutive kill fills 3 star arms and shows TRIPLE KILL")
+
+	# Expire streak window -> next kill resets back to 1-arm silent star
+	main_node._update_effects(FpsGameController.MULTI_KILL_WINDOW + 0.5)
+	_assert(main_node._kill_streak_count == 0, "Streak count resets after multi-kill window expires")
+	main_node._handle_bot_eliminated(enemy_list[4], "M4A1-S", false, 300, "__YOU__", true)
+	_assert(ui_badge._kill_badge.filled_arms == 1 and ui_badge._kill_badge.banner_text == "", "Kill after streak window expiry restarts cleanly at 1-arm silent star")
+
+	# Phase change away from PLAYING clears badge
+	main_node.set_phase(GameTypes.GamePhase.PAUSED)
+	_assert(not ui_badge._kill_badge.visible, "Pausing clears KillBadge visibility")
+
+	# 10) Sharp Corner UI: zero corner radius across all panels, buttons, progress bars, and sliders
+	var forced_sb: StyleBoxFlat = ui_badge._style_box(Color.BLACK, Color.WHITE, 12, 1, 8, 4)
+	_assert(
+		forced_sb.corner_radius_top_left == 0 and forced_sb.corner_radius_top_right == 0 and forced_sb.corner_radius_bottom_left == 0 and forced_sb.corner_radius_bottom_right == 0,
+		"_style_box enforces 0px sharp corners even when non-zero radius is passed"
+	)
+	var sharp_stack: Array[Node] = [ui_badge]
+	var checked_panels: int = 0
+	var checked_buttons: int = 0
+	var rounded_panel_found: bool = false
+	var rounded_button_found: bool = false
+	while not sharp_stack.is_empty():
+		var cur: Node = sharp_stack.pop_back()
+		for ch in cur.get_children():
+			sharp_stack.append(ch)
+		if cur is PanelContainer:
+			var psb := (cur as PanelContainer).get_theme_stylebox("panel")
+			if psb is StyleBoxFlat:
+				checked_panels += 1
+				var f := psb as StyleBoxFlat
+				if f.corner_radius_top_left != 0 or f.corner_radius_top_right != 0 or f.corner_radius_bottom_left != 0 or f.corner_radius_bottom_right != 0:
+					rounded_panel_found = true
+		elif cur is Button:
+			var btn_ctrl := cur as Button
+			for st_name in ["normal", "hover", "pressed", "disabled"]:
+				var bsb := btn_ctrl.get_theme_stylebox(st_name)
+				if bsb is StyleBoxFlat:
+					checked_buttons += 1
+					var bf := bsb as StyleBoxFlat
+					if bf.corner_radius_top_left != 0 or bf.corner_radius_top_right != 0 or bf.corner_radius_bottom_left != 0 or bf.corner_radius_bottom_right != 0:
+						rounded_button_found = true
+	_assert(checked_panels >= 12 and not rounded_panel_found, "All GameUI PanelContainers have 0px sharp corners (" + str(checked_panels) + " checked)")
+	_assert(checked_buttons >= 40 and not rounded_button_found, "All GameUI Buttons have 0px sharp corners (" + str(checked_buttons) + " style states checked)")
+	for pb_item in [ui_badge._reload_bar, ui_badge._bomb_progress_bar]:
+		var pbg: StyleBox = pb_item.get_theme_stylebox("background")
+		var pfill: StyleBox = pb_item.get_theme_stylebox("fill")
+		_assert(pbg is StyleBoxFlat and (pbg as StyleBoxFlat).corner_radius_top_left == 0 and (pbg as StyleBoxFlat).corner_radius_bottom_right == 0, "ProgressBar background uses 0px sharp corners")
+		_assert(pfill is StyleBoxFlat and (pfill as StyleBoxFlat).corner_radius_top_left == 0 and (pfill as StyleBoxFlat).corner_radius_bottom_right == 0, "ProgressBar fill uses 0px sharp corners")
+	for sl_item in [ui_badge._settings_sens_slider, ui_badge._pause_sens_slider]:
+		var s_track: StyleBox = sl_item.get_theme_stylebox("slider")
+		var s_area: StyleBox = sl_item.get_theme_stylebox("grabber_area")
+		_assert(s_track is StyleBoxFlat and (s_track as StyleBoxFlat).corner_radius_top_left == 0 and (s_track as StyleBoxFlat).corner_radius_bottom_right == 0, "HSlider track uses 0px sharp corners")
+		_assert(s_area is StyleBoxFlat and (s_area as StyleBoxFlat).corner_radius_top_left == 0 and (s_area as StyleBoxFlat).corner_radius_bottom_right == 0, "HSlider fill uses 0px sharp corners")
+		_assert(sl_item.has_theme_icon_override("grabber") and sl_item.has_theme_icon_override("grabber_highlight"), "HSlider uses sharp rectangular grabber icons")
+
+	ui_badge.free()
+
+	# 11) Auto-Fire Bug Fix, 3s Freeze Countdown, Dog/Cat Rigs, 2-Hand 5-Finger Viewmodels, Smooth Animations & Faction Voices
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "killhouse", GameTypes.Team.CT)
+	_assert(main_node.is_round_frozen() and main_node._round_freeze_timer >= 2.95, "New match begins with 3-second tactical freeze countdown")
+
+	# During 3s freeze: cannot move, cannot fire, cannot charge grenade, bots stay still, BUT player CAN rotate camera!
+	var fz_start_pos: Vector3 = main_node.player_pos
+	var fz_start_yaw: float = main_node.player_yaw
+	var fz_ammo_before: int = int(main_node.slots[1]["ammo_in_mag"])
+	var fz_bot_start: Vector3 = main_node.bots[0]["pos"]
+	main_node.set_virtual_move(Vector2(0.0, 1.0))
+	main_node.set_virtual_fire(true)
+	main_node.apply_virtual_look(Vector2(45.0, -15.0))
+	_assert(main_node.start_grenade_charge("he_grenade", "key_g") == false, "Grenade charge is blocked during 3s freeze countdown")
+	for _fz_step in range(10):
+		main_node.step_simulation(0.05)
+	_assert(Vector2(main_node.player_pos.x - fz_start_pos.x, main_node.player_pos.z - fz_start_pos.z).length() < 0.001, "Player cannot move horizontally during 3s freeze countdown")
+	_assert(int(main_node.slots[1]["ammo_in_mag"]) == fz_ammo_before, "Player cannot fire during 3s freeze countdown")
+	_assert(absf(main_node.player_yaw - fz_start_yaw) > 0.05, "Player CAN still rotate camera during 3s freeze countdown")
+	_assert(Vector2(main_node.bots[0]["pos"].x - fz_bot_start.x, main_node.bots[0]["pos"].z - fz_bot_start.z).length() < 0.001, "Bots stay frozen at spawn during 3s countdown")
+
+	# Finish the remaining freeze countdown -> unfreezes & triggers Let's Go!
+	for _fz_end in range(60):
+		main_node.step_simulation(0.05)
+	_assert(not main_node.is_round_frozen(), "3s freeze countdown completes cleanly")
+	_assert(main_node._lets_go_banner_timer > 0.0, "LET'S GO callout activates immediately when freeze ends")
+
+	# Simulate the exact death-while-firing + Skip Round auto-fire bug!
+	main_node._mouse_down = true
+	main_node._apply_player_damage(500)
+	_assert(main_node._spectating == true and main_node._mouse_down == false, "Player death while holding fire immediately clears _mouse_down")
+	main_node.skip_spectator_round()
+	# Advance past round end delay into Round 2
+	for _skip_step in range(70):
+		main_node.step_simulation(0.05)
+	_assert(main_node.round_num == 2 and main_node.is_round_frozen(), "Skipping spectated round transitions cleanly to Round 2 with 3s freeze")
+	# Advance past Round 2 freeze without pressing fire -> must NOT auto-fire!
+	var r2_ammo_start: int = int(main_node.slots[1]["ammo_in_mag"])
+	for _r2_step in range(80):
+		main_node.step_simulation(0.05)
+	_assert(int(main_node.slots[1]["ammo_in_mag"]) == r2_ammo_start and main_node._mouse_down == false, "No auto-fire occurs after dying, clicking Skip Round, and entering next round")
+
+	# Verify CT Police Dog & T Robber Cat rigs (ears, shoes, knees, torso_pivot, 5-finger hands) + smooth animation
+	var dog_rig: Dictionary = ProceduralModels.build_bot_rig("test_dog", GameTypes.BotArchetype.ENTRY, GameTypes.Team.CT)
+	var cat_rig: Dictionary = ProceduralModels.build_bot_rig("test_cat", GameTypes.BotArchetype.ENTRY, GameTypes.Team.T)
+	_assert(dog_rig["species"] == "dog" and dog_rig["head_group"].find_child("DogEar_L", true, false) != null and dog_rig["head_group"].find_child("DogEar_R", true, false) != null, "CT Police bot rig has Dog ears and species=dog")
+	_assert(cat_rig["species"] == "cat" and cat_rig["head_group"].find_child("CatEar_L", true, false) != null and cat_rig["head_group"].find_child("CatEar_R", true, false) != null, "T Robber bot rig has Cat ears and species=cat")
+	for test_rig in [dog_rig, cat_rig]:
+		_assert(test_rig.has("torso_pivot") and test_rig.has("knee_l") and test_rig.has("knee_r") and test_rig.has("tail_pivot"), "Character rig exposes torso_pivot, knee_l, knee_r, and tail_pivot for smooth animation")
+		_assert(test_rig["knee_l"].find_child("Shoe", true, false) != null and test_rig["knee_r"].find_child("Shoe", true, false) != null, "Character legs wear detailed shoes on both feet")
+		var hr: Node3D = test_rig["hand_r"]
+		var hl: Node3D = test_rig["hand_l"]
+		_assert(hr.find_child("Thumb", true, false) != null and hr.find_child("Finger_3", true, false) != null, "Character right hand has 5 sculpted fingers")
+		_assert(hl.find_child("Thumb", true, false) != null and hl.find_child("Finger_3", true, false) != null, "Character left hand has 5 sculpted fingers")
+	dog_rig["root"].free()
+	cat_rig["root"].free()
+
+	# Verify First-Person Viewmodels have BOTH hands with 5 fingers each
+	for wid_check in GameTypes.ALL_WEAPON_IDS:
+		var vm_c: Dictionary = main_node.view_models[wid_check]
+		var vm_rh: Node3D = vm_c.get("right_hand", null)
+		var vm_lh: Node3D = vm_c.get("left_hand", null)
+		_assert(
+			vm_rh != null and vm_lh != null and vm_rh.find_child("Finger_3", true, false) != null and vm_lh.find_child("Finger_3", true, false) != null and vm_rh.find_child("Thumb", true, false) != null and vm_lh.find_child("Thumb", true, false) != null,
+			"First-person viewmodel " + wid_check + " renders 2 hands with 5 fingers each"
+		)
+
+	# Verify Player Shadow Body adapts to CT Dog vs T Cat
+	main_node.set_player_team(GameTypes.Team.T)
+	_assert(main_node._player_shadow_rig.get("team", null) == GameTypes.Team.T and main_node._player_shadow_rig["head_group"].find_child("CatEar_L", true, false) != null, "Player shadow body switches to Cat silhouette on T team")
+	main_node.set_player_team(GameTypes.Team.CT)
+	_assert(main_node._player_shadow_rig.get("team", null) == GameTypes.Team.CT and main_node._player_shadow_rig["head_group"].find_child("DogEar_L", true, false) != null, "Player shadow body switches to Dog silhouette on CT team")
+
+	# Verify all 12 faction voice announcer streams loaded (deep CT Dog & high female T Cat)
+	for team_tag in ["ct", "t"]:
+		for vkey in TacticalAudioManager.VOICE_KEYS:
+			var skey: String = "voice_%s_%s" % [team_tag, vkey]
+			_assert(audio_mgr.has_voice_stream(skey), "Faction voice announcer loaded: " + skey)
+	audio_mgr.play_lets_go(GameTypes.Team.CT)
+	audio_mgr.play_lets_go(GameTypes.Team.T)
+	audio_mgr.play_multikill(2, GameTypes.Team.CT)
+	audio_mgr.play_multikill(3, GameTypes.Team.T)
 
 	main_node.free()
 	ad_mgr.free()

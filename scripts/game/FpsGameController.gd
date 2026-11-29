@@ -20,6 +20,8 @@ const BOMB_PLANT_TIME: float = 3.0
 const BOMB_DEFUSE_TIME: float = 4.0
 const BOMB_FUSE_TIME: float = 35.0
 const BOMB_DEFUSE_RADIUS: float = 2.8
+const MULTI_KILL_WINDOW: float = 6.0
+const ROUND_FREEZE_TIME: float = 3.0
 
 var phase: GameTypes.GamePhase = GameTypes.GamePhase.TITLE
 var difficulty: GameTypes.BotDifficulty = GameTypes.BotDifficulty.TACTICAL
@@ -100,9 +102,16 @@ var shots_hit: int = 0
 var damage_dealt: int = 0
 var _round_end_delay: float = 0.0
 var _round_pending_state: String = "none"
+var _round_freeze_timer: float = 0.0
+var _freeze_last_sec: int = 0
+var _lets_go_banner_timer: float = 0.0
 var killfeed: Array[Dictionary] = []
 var _next_kill_id: int = 1
 var _killfeed_version: int = 0
+var _kill_streak_count: int = 0
+var _kill_streak_window_timer: float = 0.0
+var _kill_streak_event_id: int = 0
+var _kill_streak_headshot: bool = false
 
 # Input state
 var _mouse_down: bool = false
@@ -208,10 +217,23 @@ func _ready() -> void:
 	push_hud_snapshot()
 
 func _setup_player_shadow() -> void:
-	_player_shadow_rig = ProceduralModels.build_player_shadow_body()
+	if not _player_shadow_rig.is_empty():
+		var old_root: Node3D = _player_shadow_rig.get("root", null)
+		if old_root != null and is_instance_valid(old_root):
+			old_root.queue_free()
+		_player_shadow_rig.clear()
+	_player_shadow_rig = ProceduralModels.build_player_shadow_body(player_team)
 	var s_root: Node3D = _player_shadow_rig["root"]
 	s_root.visible = false
 	add_child(s_root)
+
+func _ensure_player_shadow_matches_team() -> void:
+	if _player_shadow_rig.is_empty() or _player_shadow_rig.get("team", null) != player_team:
+		_setup_player_shadow()
+	ProceduralModels.apply_viewmodel_team_theme(player_team)
+
+func is_round_frozen() -> bool:
+	return phase == GameTypes.GamePhase.PLAYING and _round_freeze_timer > 0.0
 
 func _load_map_geometry(map_id: String) -> void:
 	var m: Dictionary = MapData.get_map(map_id)
@@ -240,6 +262,7 @@ func select_map(map_id: String) -> void:
 
 func set_player_team(team: GameTypes.Team) -> void:
 	player_team = team
+	_ensure_player_shadow_matches_team()
 	if phase == GameTypes.GamePhase.TITLE:
 		_spawn_round_bots()
 	push_hud_snapshot()
@@ -399,6 +422,13 @@ func _create_bot_entry(
 		"pos": spawn_pos,
 		"vel": Vector3.ZERO,
 		"yaw": initial_yaw,
+		"lower_yaw": initial_yaw,
+		"torso_twist": 0.24,
+		"head_yaw": 0.0,
+		"head_pitch": 0.0,
+		"recoil_kick": 0.0,
+		"strafe_tilt": 0.0,
+		"anim_phase": float(slot_index) * 1.13,
 		"hp": float(tuning["bot_hp"]),
 		"max_hp": float(tuning["bot_hp"]),
 		"armor": 35.0 if difficulty == GameTypes.BotDifficulty.RECRUIT else 85.0,
@@ -548,6 +578,12 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_damage_flash_alpha = 0.0
 	_round_pending_state = "none"
 	_round_end_delay = 0.0
+	_round_freeze_timer = ROUND_FREEZE_TIME
+	_freeze_last_sec = int(ceil(ROUND_FREEZE_TIME)) + 1
+	_lets_go_banner_timer = 0.0
+	_kill_streak_count = 0
+	_kill_streak_window_timer = 0.0
+	_kill_streak_headshot = false
 
 	# Reset bomb defusal state
 	bomb_state = GameTypes.BombState.IDLE
@@ -562,8 +598,13 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_virtual_bomb_hold = false
 	_clear_c4_visual()
 
+	# Clear ALL mouse & touch fire/look latches so a death or Skip Round click never auto-fires next round
+	_mouse_down = false
+	_mouse_just_pressed = false
+	_is_dragging_look = false
 	cancel_grenade_charge()
 	reset_virtual_inputs()
+	_ensure_player_shadow_matches_team()
 
 	for s in [1, 2]:
 		var w = slots.get(s, null)
@@ -671,6 +712,10 @@ func set_virtual_bomb_hold(held: bool) -> void:
 func skip_spectator_round() -> void:
 	if not _spectating or phase != GameTypes.GamePhase.PLAYING or _round_pending_state != "none":
 		return
+	_mouse_down = false
+	_mouse_just_pressed = false
+	_is_dragging_look = false
+	reset_virtual_inputs()
 	var enemy_team: GameTypes.Team = GameTypes.opposite_team(player_team)
 	var allies_alive: int = _count_alive_on_team(player_team)
 	var enemies_alive: int = _count_alive_on_team(enemy_team)
@@ -684,7 +729,7 @@ func skip_spectator_round() -> void:
 	_finish_round(winner, "banner_ct_won" if winner == GameTypes.Team.CT else "banner_t_won")
 
 func set_virtual_fire(pressed: bool) -> void:
-	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
+	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open or is_round_frozen():
 		_virtual_fire_down = false
 		_virtual_fire_just_pressed = false
 		return
@@ -718,7 +763,7 @@ func trigger_virtual_scope() -> void:
 		_toggle_scope()
 
 func start_grenade_charge(kind: String, source: String = "touch") -> bool:
-	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
+	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open or is_round_frozen():
 		return false
 	if kind == "he_grenade":
 		if he_count <= 0:
@@ -920,11 +965,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif kc == KEY_5:
 				select_slot(5)
 			elif kc == KEY_G:
-				start_grenade_charge("he_grenade", "key_g")
+				if not is_round_frozen():
+					start_grenade_charge("he_grenade", "key_g")
 			elif kc == KEY_F:
-				start_grenade_charge("flashbang", "key_f")
+				if not is_round_frozen():
+					start_grenade_charge("flashbang", "key_f")
 			elif kc == KEY_E:
-				if bomb_prompt_action.is_empty():
+				if not is_round_frozen() and bomb_prompt_action.is_empty():
 					try_pickup_nearby_weapon()
 			elif kc == KEY_R:
 				_try_start_reload()
@@ -934,6 +981,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif kc == KEY_F:
 				release_grenade_charge("key_f")
 	elif event is InputEventMouseButton:
+		# Always allow button release to clear fire/drag latches even while dead, spectating, or frozen
+		if not event.pressed:
+			var rel_fire: bool = (event.button_index == MOUSE_BUTTON_LEFT) or _is_macos_ctrl_fire_click(event)
+			if rel_fire:
+				if _grenade_charging and _grenade_charge_source == "fire":
+					release_grenade_charge("fire")
+				_mouse_down = false
+				_is_dragging_look = false
+			elif event.button_index == MOUSE_BUTTON_RIGHT and _mouse_down and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				_mouse_down = false
+				_is_dragging_look = false
+			return
 		if _spectating or player_hp <= 0.0:
 			return
 		# Ignore emulated or synthetic mouse events when touch controls are active so screen taps never fire or jerk aim.
@@ -941,32 +1000,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var is_fire_click: bool = (event.button_index == MOUSE_BUTTON_LEFT) or _is_macos_ctrl_fire_click(event)
 		if is_fire_click:
-			var cur_wid: String = get_active_weapon_id()
-			var holding_grenade: bool = (cur_wid == "he_grenade" or cur_wid == "flashbang")
-			if event.pressed:
-				if holding_grenade:
-					start_grenade_charge(cur_wid, "fire")
-				else:
-					_mouse_down = true
-					_mouse_just_pressed = true
-					_is_dragging_look = true
+			if is_round_frozen():
+				# Allow dragging to look & locking pointer during 3s countdown without firing!
+				_is_dragging_look = true
 				if not _touch_controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 					request_pointer_lock()
+				return
+			var cur_wid: String = get_active_weapon_id()
+			var holding_grenade: bool = (cur_wid == "he_grenade" or cur_wid == "flashbang")
+			if holding_grenade:
+				start_grenade_charge(cur_wid, "fire")
 			else:
-				if _grenade_charging and _grenade_charge_source == "fire":
-					release_grenade_charge("fire")
-				_mouse_down = false
-				_is_dragging_look = false
+				_mouse_down = true
+				_mouse_just_pressed = true
+				_is_dragging_look = true
+			if not _touch_controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				request_pointer_lock()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			if event.pressed:
-				if _grenade_charging:
-					cancel_grenade_charge()
-				else:
-					_toggle_scope()
-			elif _mouse_down and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-				# Guard against stuck fire if Ctrl was pressed mid-spray before releasing LMB on macOS.
-				_mouse_down = false
-				_is_dragging_look = false
+			if _grenade_charging:
+				cancel_grenade_charge()
+			else:
+				_toggle_scope()
 	elif event is InputEventMouseMotion:
 		if _spectating or player_hp <= 0.0:
 			return
@@ -990,9 +1044,30 @@ func step_simulation(dt: float) -> void:
 		var t: float = _elapsed * 0.22 + 0.55
 		var cam_pos := Vector3(sin(t) * 24.0, 9.5 + sin(t * 1.4) * 1.6, cos(t) * 26.0)
 		camera.look_at_from_position(cam_pos, Vector3(0.0, 1.8, -4.0), Vector3.UP)
-		_update_bots(dt, false)
+		_update_bots(dt, false, false)
 		_update_effects(dt)
 	elif phase == GameTypes.GamePhase.PLAYING:
+		# 3-second tactical round freeze countdown (no movement, no firing, look-around allowed)
+		if _round_freeze_timer > 0.0:
+			var sec_before: int = int(ceil(_round_freeze_timer))
+			if sec_before < _freeze_last_sec and sec_before >= 1:
+				_freeze_last_sec = sec_before
+				if _audio() != null:
+					_audio().play_countdown_tick(sec_before)
+				push_hud_snapshot()
+			_round_freeze_timer = maxf(0.0, _round_freeze_timer - dt)
+			if _round_freeze_timer <= 0.0:
+				_freeze_last_sec = 0
+				_lets_go_banner_timer = 1.45
+				_mouse_down = false
+				_mouse_just_pressed = false
+				_virtual_fire_down = false
+				_virtual_fire_just_pressed = false
+				if _audio() != null:
+					_audio().play_lets_go(player_team)
+				push_hud_snapshot()
+
+		var frozen_now: bool = is_round_frozen()
 		if _hitstop_timer > 0.0:
 			_hitstop_timer -= dt
 			_update_effects(dt)
@@ -1002,8 +1077,9 @@ func step_simulation(dt: float) -> void:
 					_update_spectator_camera(dt)
 				else:
 					_update_player(dt)
-			_update_bots(dt, true)
-			_update_bomb(dt)
+			_update_bots(dt, not frozen_now, frozen_now)
+			if not frozen_now:
+				_update_bomb(dt)
 			_update_grenades(dt)
 			_update_dropped_weapons(dt)
 			_update_effects(dt)
@@ -1559,6 +1635,16 @@ func _handle_bot_eliminated(
 		if is_hs:
 			headshots += 1
 		player_cash = mini(16000, player_cash + reward)
+		if not bool(bot.get("is_ally", false)):
+			if _kill_streak_window_timer > 0.0:
+				_kill_streak_count += 1
+			else:
+				_kill_streak_count = 1
+			_kill_streak_window_timer = MULTI_KILL_WINDOW
+			_kill_streak_event_id += 1
+			_kill_streak_headshot = is_hs
+			if _kill_streak_count >= 2 and _audio() != null:
+				_audio().play_multikill(_kill_streak_count, player_team)
 
 	killfeed.push_front({
 		"id": _next_kill_id,
@@ -1574,6 +1660,8 @@ func _handle_bot_eliminated(
 		killfeed.resize(4)
 
 	_check_team_round_end()
+	if killer_is_player and _round_pending_state == "none":
+		push_hud_snapshot()
 
 func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", weapon_short: String = "__RIFLE__") -> void:
 	if phase != GameTypes.GamePhase.PLAYING or player_hp <= 0.0:
@@ -1593,6 +1681,12 @@ func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", w
 		is_scoped = false
 		_awp_rescope_pending = false
 		_awp_bolt_timer = 0.0
+		_kill_streak_count = 0
+		_kill_streak_window_timer = 0.0
+		_kill_streak_headshot = false
+		_mouse_down = false
+		_mouse_just_pressed = false
+		_is_dragging_look = false
 		camera.fov = 75.0
 		cancel_grenade_charge()
 		reset_virtual_inputs()
@@ -1678,6 +1772,12 @@ func _sync_player_shadow(h_speed: float, crouching: bool) -> void:
 	var swing: float = sin(_walk_bob_phase) * minf(0.62, h_speed * 0.14) if player_grounded else 0.22
 	_player_shadow_rig["leg_l"].rotation.x = swing
 	_player_shadow_rig["leg_r"].rotation.x = -swing
+	if _player_shadow_rig.has("knee_l"):
+		var bend_amp: float = minf(0.75, h_speed * 0.16)
+		_player_shadow_rig["knee_l"].rotation.x = maxf(0.0, -sin(_walk_bob_phase)) * bend_amp if player_grounded else 0.35
+		_player_shadow_rig["knee_r"].rotation.x = maxf(0.0, sin(_walk_bob_phase)) * bend_amp if player_grounded else 0.25
+	if _player_shadow_rig.has("head_group"):
+		_player_shadow_rig["head_group"].rotation.x = clampf(player_pitch * 0.65, -0.45, 0.45)
 
 func _find_living_ally_id() -> String:
 	for b in bots:
@@ -1845,12 +1945,13 @@ func _update_player(dt: float) -> void:
 	if Input.is_key_pressed(KEY_DOWN):
 		player_pitch = clampf(player_pitch - 1.5 * sens_mul * dt * inv_y, -1.4, 1.4)
 
-	var kb_fwd: float = (1.0 if Input.is_action_pressed("move_forward") else 0.0) - (1.0 if Input.is_action_pressed("move_back") else 0.0)
-	var kb_str: float = (1.0 if Input.is_action_pressed("move_right") else 0.0) - (1.0 if Input.is_action_pressed("move_left") else 0.0)
-	var fwd_in: float = clampf(kb_fwd + _virtual_move.y, -1.0, 1.0)
-	var str_in: float = clampf(kb_str + _virtual_move.x, -1.0, 1.0)
-	var crouching: bool = _is_player_crouching()
-	var analog_mag: float = _virtual_move.length()
+	var frozen_now: bool = is_round_frozen()
+	var kb_fwd: float = 0.0 if frozen_now else ((1.0 if Input.is_action_pressed("move_forward") else 0.0) - (1.0 if Input.is_action_pressed("move_back") else 0.0))
+	var kb_str: float = 0.0 if frozen_now else ((1.0 if Input.is_action_pressed("move_right") else 0.0) - (1.0 if Input.is_action_pressed("move_left") else 0.0))
+	var fwd_in: float = 0.0 if frozen_now else clampf(kb_fwd + _virtual_move.y, -1.0, 1.0)
+	var str_in: float = 0.0 if frozen_now else clampf(kb_str + _virtual_move.x, -1.0, 1.0)
+	var crouching: bool = false if frozen_now else _is_player_crouching()
+	var analog_mag: float = 0.0 if frozen_now else _virtual_move.length()
 	var soft_touch_walk: bool = (analog_mag > 0.01 and analog_mag < 0.55 and absf(kb_fwd) < 0.01 and absf(kb_str) < 0.01)
 	var walking: bool = Input.is_action_pressed("walk") or soft_touch_walk
 
@@ -1869,9 +1970,17 @@ func _update_player(dt: float) -> void:
 
 	var spec: Dictionary = GameTypes.WEAPONS[get_active_weapon_id()]
 	var base_speed: float = 3.2 if crouching else (3.8 if walking else 6.4)
-	var max_speed: float = base_speed * float(spec["move_speed_multiplier"]) * (0.55 if is_scoped else 1.0) * (wish_scale if wish_len > 0.001 else 1.0)
+	var max_speed: float = 0.0 if frozen_now else (base_speed * float(spec["move_speed_multiplier"]) * (0.55 if is_scoped else 1.0) * (wish_scale if wish_len > 0.001 else 1.0))
 
-	if player_grounded:
+	if frozen_now:
+		player_vel.x = 0.0
+		player_vel.z = 0.0
+		_virtual_jump_queued = false
+		_mouse_down = false
+		_mouse_just_pressed = false
+		_virtual_fire_down = false
+		_virtual_fire_just_pressed = false
+	elif player_grounded:
 		var h_spd: float = Vector2(player_vel.x, player_vel.z).length()
 		if h_spd > 0.01:
 			var drop: float = h_spd * 11.5 * dt
@@ -1892,7 +2001,7 @@ func _update_player(dt: float) -> void:
 			player_vel.x += wish_x * accel
 			player_vel.z += wish_z * accel
 
-	if (Input.is_action_pressed("jump") or _virtual_jump_queued) and player_grounded:
+	if not frozen_now and (Input.is_action_pressed("jump") or _virtual_jump_queued) and player_grounded:
 		player_vel.y = 5.6
 		player_grounded = false
 	_virtual_jump_queued = false
@@ -1986,7 +2095,7 @@ func _update_player(dt: float) -> void:
 		_reload_timer -= dt
 		if _reload_timer <= 0.0:
 			_finish_reload()
-	elif not _grenade_charging:
+	elif not frozen_now and not _grenade_charging:
 		var fire_down: bool = _mouse_down or _virtual_fire_down
 		var fire_just: bool = _mouse_just_pressed or _virtual_fire_just_pressed
 		var want_fire: bool = fire_down if bool(spec["automatic"]) else fire_just
@@ -2003,10 +2112,12 @@ func _update_player(dt: float) -> void:
 	var knife_slash: float = (sin((_knife_swing_timer / 0.22) * PI) * 0.55) if _knife_swing_timer > 0.0 else 0.0
 	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
 	var bolt_tilt: float = bolt_pull_norm * 0.22 if get_active_weapon_id() == "awp" else 0.0
+	var idle_breath_y: float = sin(_elapsed * 2.1) * 0.0045
+	var idle_breath_x: float = cos(_elapsed * 1.15) * 0.0030
 	view_model_mount.position = Vector3(
-		0.24 + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06 - bolt_tilt * 0.08,
-		-0.22 + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05,
-		-0.35 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14 + bolt_tilt * 0.06
+		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06 - bolt_tilt * 0.08,
+		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05,
+		-0.34 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14 + bolt_tilt * 0.06
 	)
 	view_model_mount.rotation = Vector3(_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45, knife_slash * 0.9, knife_slash * 0.4 - charge_pull * 0.18 + bolt_tilt * 0.65)
 	_sync_player_shadow(h_speed, crouching)
@@ -2061,7 +2172,7 @@ func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
 			return {"can_see": true, "target_id": c2_id, "target_pos": c2_pos, "dist": c2_dist}
 	return {"can_see": false, "target_id": "", "target_pos": c1_pos if not c1_id.is_empty() else b_pos, "dist": c1_dist}
 
-func _update_bots(dt: float, combat_mode: bool) -> void:
+func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> void:
 	var tuning: Dictionary = GameRules.get_difficulty_tuning(difficulty)
 	var bot_defusing_this_frame: bool = false
 
@@ -2194,17 +2305,29 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		var move_speed: float = float(tuning["move_speed"])
 		var b_vel: Vector3 = bot["vel"]
 		var head_group: Node3D = rig["head_group"]
+		var anim_phase: float = float(bot.get("anim_phase", 0.0))
+		var target_head_yaw: float = 0.0
+		var target_head_pitch: float = 0.0
+		var is_engaging_now: bool = false
 		laser.visible = false
 
-		if next_state == GameTypes.BotAIState.BLINDED:
+		if freeze_locked:
+			b_vel.x = 0.0
+			b_vel.z = 0.0
+			bot["reaction_timer"] = 0.0
+			target_head_yaw = sin(_elapsed * 1.65 + anim_phase) * 0.34
+			target_head_pitch = sin(_elapsed * 0.95 + anim_phase) * 0.06
+		elif next_state == GameTypes.BotAIState.BLINDED:
 			b_vel.x *= 0.85
 			b_vel.z *= 0.85
-			head_group.rotation.y = sin(_elapsed * 9.0) * 0.45
+			target_head_yaw = sin(_elapsed * 9.5 + anim_phase) * 0.50
 		elif next_state == GameTypes.BotAIState.ENGAGE and not target_id.is_empty():
-			head_group.rotation.y = 0.0
+			is_engaging_now = true
 			var to_t: Vector3 = target_pos - b_pos
 			var target_yaw: float = atan2(to_t.x, to_t.z)
-			bot["yaw"] = lerp_angle(float(bot["yaw"]), target_yaw, 1.0 - exp(-10.0 * dt))
+			bot["yaw"] = lerp_angle(float(bot["yaw"]), target_yaw, 1.0 - exp(-11.0 * dt))
+			var horiz_d: float = maxf(0.5, Vector2(to_t.x, to_t.z).length())
+			target_head_pitch = clampf(-atan2(to_t.y, horiz_d), -0.34, 0.34)
 
 			bot["strafe_phase"] = float(bot["strafe_phase"]) + dt * float(tuning["strafe_frequency"])
 			var byaw: float = float(bot["yaw"])
@@ -2241,6 +2364,7 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 			move_target = bot["cached_cover_spot"]
 			has_target = true
 			move_speed *= 1.1
+			target_head_yaw = sin(_elapsed * 2.4 + anim_phase) * 0.25
 		elif combat_mode and map_mode == GameTypes.MapMode.BOMB and bomb_state == GameTypes.BombState.PLANTED and is_ct and _round_pending_state == "none":
 			# CT bots prioritize moving to planted C4 and defusing it
 			bot["reaction_timer"] = 0.0
@@ -2249,6 +2373,7 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 				b_vel.x *= 0.75
 				b_vel.z *= 0.75
 				bot_defusing_this_frame = true
+				target_head_pitch = 0.32
 			else:
 				move_target = bomb_pos
 				has_target = true
@@ -2270,6 +2395,7 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 			if next_state == GameTypes.BotAIState.FLANK and bot["archetype"] == GameTypes.BotArchetype.ENTRY:
 				move_target.x += 7.0 if b_pos.x > 0.0 else -7.0
 			has_target = true
+			target_head_yaw = sin(_elapsed * 2.1 + anim_phase) * 0.28
 		else:
 			bot["reaction_timer"] = 0.0
 			var route: Array = bot["patrol_route"]
@@ -2282,8 +2408,9 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 				move_target = route[p_idx]
 				has_target = true
 				move_speed *= 0.82
+			target_head_yaw = sin(_elapsed * 1.45 + anim_phase) * 0.30
 
-		if has_target:
+		if has_target and not freeze_locked:
 			var dx: float = move_target.x - b_pos.x
 			var dz: float = move_target.z - b_pos.z
 			var dist: float = Vector2(dx, dz).length()
@@ -2328,14 +2455,91 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		bot["pos"] = b_pos
 		bot["vel"] = b_vel
 
+		# === SMOOTH MULTI-JOINT HUMANOID / DOG / CAT ANIMATION ===
+		var aim_yaw: float = float(bot["yaw"])
+		var speed: float = Vector2(b_vel.x, b_vel.z).length()
+		var lower_yaw: float = float(bot.get("lower_yaw", aim_yaw))
+		var desired_lower_yaw: float = aim_yaw
+		if speed > 0.35:
+			var move_yaw: float = atan2(b_vel.x, b_vel.z)
+			if absf(angle_difference(aim_yaw, move_yaw)) > PI * 0.62:
+				move_yaw = wrapf(move_yaw + PI, -PI, PI)
+			desired_lower_yaw = move_yaw
+		lower_yaw = lerp_angle(lower_yaw, desired_lower_yaw, 1.0 - exp(-7.5 * dt))
+		bot["lower_yaw"] = lower_yaw
+
+		# Torso twist toward aim direction + authentic bladed tactical FPS stance
+		var bladed_offset: float = 0.28 if is_engaging_now else 0.20
+		var raw_twist: float = clampf(angle_difference(lower_yaw, aim_yaw), -0.82, 0.82)
+		var smooth_twist: float = lerpf(float(bot.get("torso_twist", bladed_offset)), raw_twist + bladed_offset, 1.0 - exp(-12.0 * dt))
+		bot["torso_twist"] = smooth_twist
+
+		# Lateral strafe body lean
+		var local_strafe: float = b_vel.x * cos(aim_yaw) - b_vel.z * sin(aim_yaw)
+		var target_tilt: float = clampf(-local_strafe * 0.025, -0.11, 0.11)
+		var smooth_tilt: float = lerpf(float(bot.get("strafe_tilt", 0.0)), target_tilt, 1.0 - exp(-9.0 * dt))
+		bot["strafe_tilt"] = smooth_tilt
+
+		# Smooth head turn (compensates bladed torso so eyes lock on target, or scans smoothly!)
+		var desired_head_y: float = target_head_yaw - bladed_offset * (0.95 if is_engaging_now else 0.55)
+		var smooth_head_y: float = lerpf(float(bot.get("head_yaw", 0.0)), desired_head_y, 1.0 - exp(-10.0 * dt))
+		var smooth_head_x: float = lerpf(float(bot.get("head_pitch", 0.0)), target_head_pitch, 1.0 - exp(-10.0 * dt))
+		bot["head_yaw"] = smooth_head_y
+		bot["head_pitch"] = smooth_head_x
+
+		# Smooth firing recoil decay
+		var recoil_kick: float = maxf(0.0, float(bot.get("recoil_kick", 0.0)) - dt * 6.5)
+		bot["recoil_kick"] = recoil_kick
+
 		var root_node: Node3D = rig["root"]
 		root_node.position = b_pos
-		root_node.rotation.y = float(bot["yaw"])
-		var speed: float = Vector2(b_vel.x, b_vel.z).length()
-		bot["walk_dist"] = float(bot["walk_dist"]) + speed * dt * 3.2
-		var swing: float = sin(float(bot["walk_dist"])) * minf(0.6, speed * 0.14)
-		rig["leg_l"].rotation.x = swing
-		rig["leg_r"].rotation.x = -swing
+		root_node.rotation.y = lower_yaw
+
+		bot["walk_dist"] = float(bot["walk_dist"]) + speed * dt * 3.3
+		var wd: float = float(bot["walk_dist"])
+		var speed_norm: float = clampf(speed / 5.5, 0.0, 1.0)
+		var swing: float = sin(wd) * (0.64 * speed_norm)
+		rig["leg_l"].rotation.x = lerpf(rig["leg_l"].rotation.x, swing, 1.0 - exp(-16.0 * dt))
+		rig["leg_r"].rotation.x = lerpf(rig["leg_r"].rotation.x, -swing, 1.0 - exp(-16.0 * dt))
+
+		# Articulated knee bend during stride
+		if rig.has("knee_l"):
+			var knee_amp: float = 0.78 * speed_norm
+			var kl_target: float = maxf(0.0, sin(wd + 0.35)) * knee_amp
+			var kr_target: float = maxf(0.0, -sin(wd + 0.35)) * knee_amp
+			rig["knee_l"].rotation.x = lerpf(rig["knee_l"].rotation.x, kl_target, 1.0 - exp(-16.0 * dt))
+			rig["knee_r"].rotation.x = lerpf(rig["knee_r"].rotation.x, kr_target, 1.0 - exp(-16.0 * dt))
+
+		# Breathing + run bounce on body_pivot
+		var body_pivot: Node3D = rig["body_pivot"]
+		var run_bounce: float = absf(sin(wd)) * 0.032 * speed_norm
+		var breath_bob: float = sin(_elapsed * 2.5 + anim_phase) * 0.011
+		body_pivot.position.y = run_bounce + breath_bob
+
+		# Torso twist, forward combat lean, strafe tilt & subtle recoil torso snap
+		if rig.has("torso_pivot"):
+			var torso_pivot: Node3D = rig["torso_pivot"]
+			var combat_lean: float = (0.08 if is_engaging_now else 0.04) + speed_norm * 0.06
+			torso_pivot.rotation.y = smooth_twist
+			torso_pivot.rotation.x = combat_lean - recoil_kick * 0.08
+			torso_pivot.rotation.z = smooth_tilt
+
+		# Smooth head rotation
+		head_group.rotation.y = smooth_head_y
+		head_group.rotation.x = smooth_head_x + sin(_elapsed * 2.5 + anim_phase) * 0.015
+
+		# Weapon arms track aim pitch cleanly & kick back on shots
+		var arm_r: Node3D = rig["arm_r"]
+		arm_r.rotation.y = -bladed_offset * 0.45
+		arm_r.rotation.x = clampf(smooth_head_x * 0.72, -0.32, 0.32) - recoil_kick * 0.16 + sin(wd) * 0.025 * speed_norm
+		arm_r.position.z = 0.04 - recoil_kick * 0.048
+
+		# Lively Dog/Cat tail sway
+		if rig.has("tail_pivot"):
+			var tail_pivot: Node3D = rig["tail_pivot"]
+			var tail_freq: float = (5.2 if is_ct else 2.8) + speed_norm * 3.0
+			var tail_amp: float = (0.26 if is_ct else 0.34) + speed_norm * 0.14
+			tail_pivot.rotation.y = sin(_elapsed * tail_freq + anim_phase) * tail_amp
 
 	if bot_defusing_this_frame and bomb_state == GameTypes.BombState.PLANTED and _round_pending_state == "none":
 		_bot_defuse_progress += dt / BOMB_DEFUSE_TIME
@@ -2352,6 +2556,7 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 	var spec: Dictionary = GameTypes.WEAPONS[wid]
 	bot["ammo_in_mag"] = maxi(0, int(bot["ammo_in_mag"]) - 1)
 	bot["fire_cooldown"] = 1.55 if bot["archetype"] == GameTypes.BotArchetype.SNIPER else (60.0 / float(spec["fire_rate_rpm"]) + randf() * 0.08)
+	bot["recoil_kick"] = minf(1.0, float(bot.get("recoil_kick", 0.0)) + 0.65)
 
 	var mp: Node3D = bot["rig"]["muzzle_point"]
 	var muzzle_pos: Vector3 = mp.global_position
@@ -2511,6 +2716,14 @@ func _update_effects(dt: float) -> void:
 			_round_banner = ""
 			_round_banner_key = ""
 			_round_banner_arg = 0
+	if _lets_go_banner_timer > 0.0:
+		_lets_go_banner_timer = maxf(0.0, _lets_go_banner_timer - dt)
+	if _kill_streak_window_timer > 0.0:
+		_kill_streak_window_timer -= dt
+		if _kill_streak_window_timer <= 0.0:
+			_kill_streak_window_timer = 0.0
+			_kill_streak_count = 0
+			_kill_streak_headshot = false
 
 func get_hud_snapshot() -> Dictionary:
 	var active_inst = slots.get(active_slot, null)
@@ -2614,8 +2827,14 @@ func get_hud_snapshot() -> Dictionary:
 		"round_banner": _round_banner,
 		"round_banner_key": _round_banner_key,
 		"round_banner_arg": _round_banner_arg,
+		"freeze_timer": _round_freeze_timer,
+		"is_frozen": is_round_frozen(),
+		"lets_go_timer": _lets_go_banner_timer,
 		"killfeed": killfeed,
 		"killfeed_version": _killfeed_version,
+		"kill_streak_count": _kill_streak_count,
+		"kill_streak_event_id": _kill_streak_event_id,
+		"kill_streak_headshot": _kill_streak_headshot,
 		"radar_blips": radar_blips,
 		"player_x": player_pos.x,
 		"player_z": player_pos.z,
