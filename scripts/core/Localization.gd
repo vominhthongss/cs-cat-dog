@@ -7,6 +7,9 @@ const SETTINGS_PATH: String = "user://settings.cfg"
 
 static var current_lang: String = "vi"
 static var touch_mode: String = "auto"
+static var camera_sensitivity: float = 1.0
+static var invert_mouse_y: bool = false
+static var invert_mouse_x: bool = false
 static var _loaded: bool = false
 
 const STRINGS: Dictionary = {
@@ -16,11 +19,51 @@ const STRINGS: Dictionary = {
 		"diff_recruit": "RECRUIT",
 		"diff_tactical": "TACTICAL",
 		"diff_elite": "ELITE",
-		"hostile_squad": "HOSTILE SQUAD",
+		"hostile_squad": "TEAM SIZE",
 		"bots_count": "%d BOTS",
+		"squad_size_fmt": "%d v %d",
 		"language_label": "LANGUAGE",
-		"deploy_match": "▶  DEPLOY MATCH",
-		"title_features": "10 Tactical Weapons · Ballistic Penetration · Utility AI Bots",
+		"deploy_match": "DEPLOY MATCH",
+		"settings_btn": "SETTINGS",
+		"settings_title": "CONTROLS & SETTINGS",
+		"settings_close": "CLOSE",
+		"camera_sens_label": "CAMERA SENSITIVITY",
+		"invert_y_label": "INVERT MOUSE Y",
+		"invert_x_label": "INVERT MOUSE X",
+		"state_on": "ON",
+		"state_off": "OFF",
+		"faction_label": "FACTION",
+		"team_ct": "POLICE (CT)",
+		"team_t": "ROBBERS (T)",
+		"team_ct_short": "CT",
+		"team_t_short": "T",
+		"map_mode_label": "MAP MODE",
+		"mode_bomb": "BOMB DEFUSAL",
+		"mode_team": "TEAM BATTLE",
+		"map_select_label": "MAP",
+		"map_dust_sector": "Dust Sector",
+		"map_cargo_dock": "Cargo Dock",
+		"map_old_citadel": "Old Citadel",
+		"map_snow_outpost": "Snow Outpost",
+		"map_killhouse": "Killhouse Warehouse",
+		"map_night_refinery": "Night Refinery",
+		"bomb_plant_prompt": "[HOLD E] PLANT C4 (%s)",
+		"bomb_plant_prompt_touch": "HOLD TO PLANT C4 (%s)",
+		"bomb_defuse_prompt": "[HOLD E] DEFUSE C4",
+		"bomb_defuse_prompt_touch": "HOLD TO DEFUSE C4",
+		"bomb_planting_prog": "PLANTING C4... %d%%",
+		"bomb_defusing_prog": "DEFUSING C4... %d%%",
+		"bomb_planted_hud": "C4 PLANTED (%s) · %.1fs",
+		"banner_bomb_planted": "C4 PLANTED AT SITE %s!",
+		"banner_bomb_defused": "BOMB DEFUSED · POLICE WIN",
+		"banner_bomb_exploded": "C4 DETONATED · ROBBERS WIN",
+		"banner_ct_won": "ROUND WON · POLICE VICTORY",
+		"banner_t_won": "ROUND WON · ROBBERS VICTORY",
+		"spectating_label": "SPECTATING: %s · [SPACE] SKIP ROUND",
+		"spectating_label_touch": "SPECTATING: %s",
+		"skip_round_btn": "SKIP ROUND",
+		"teams_alive_fmt": "CT %d/%d · T %d/%d",
+		"title_features": "6 Maps (Bomb & Team) · Up to 10v10 Bots · CT vs T",
 		"controls_hint": "WASD Move · Mouse / Arrows Aim · LMB Fire · RMB Scope · 1-5 Weapons · Hold G/F Grenades · E Pickup · B Buy · Esc Pause",
 		"radar": "RADAR",
 		"bots_alive": "%d/%d BOTS",
@@ -123,11 +166,51 @@ const STRINGS: Dictionary = {
 		"diff_recruit": "TÂN BINH",
 		"diff_tactical": "CHIẾN THUẬT",
 		"diff_elite": "TINH NHUỆ",
-		"hostile_squad": "QUÂN SỐ ĐỊCH",
+		"hostile_squad": "QUÂN SỐ MỖI BÊN",
 		"bots_count": "%d BOT",
+		"squad_size_fmt": "%d v %d",
 		"language_label": "NGÔN NGỮ",
-		"deploy_match": "▶  BẮT ĐẦU TRẬN ĐẤU",
-		"title_features": "10 Vũ Khí Chiến Thuật · Bắn Xuyên Tường · Bot AI Thông Minh",
+		"deploy_match": "BẮT ĐẦU TRẬN ĐẤU",
+		"settings_btn": "CÀI ĐẶT",
+		"settings_title": "CÀI ĐẶT CAMERA & ĐIỀU KHIỂN",
+		"settings_close": "ĐÓNG",
+		"camera_sens_label": "ĐỘ NHẠY CAMERA",
+		"invert_y_label": "NGHỊCH ĐẢO CHUỘT (Y)",
+		"invert_x_label": "NGHỊCH ĐẢO CHUỘT (X)",
+		"state_on": "BẬT",
+		"state_off": "TẮT",
+		"faction_label": "CHỌN PHE",
+		"team_ct": "CẢNH SÁT (CT)",
+		"team_t": "ĂN CƯỚP (T)",
+		"team_ct_short": "CS",
+		"team_t_short": "CƯỚP",
+		"map_mode_label": "LOẠI BẢN ĐỒ",
+		"mode_bomb": "ĐẶT BOM",
+		"mode_team": "ĐẤU ĐỘI",
+		"map_select_label": "CHỌN BẢN ĐỒ",
+		"map_dust_sector": "Khu Sa Mạc",
+		"map_cargo_dock": "Cảng Container",
+		"map_old_citadel": "Thành Cổ",
+		"map_snow_outpost": "Tiền Đồn Tuyết",
+		"map_killhouse": "Nhà Kho CQB",
+		"map_night_refinery": "Lọc Dầu Đêm",
+		"bomb_plant_prompt": "[GIỮ E] ĐẶT BOM C4 (%s)",
+		"bomb_plant_prompt_touch": "GIỮ ĐỂ ĐẶT BOM (%s)",
+		"bomb_defuse_prompt": "[GIỮ E] GỠ BOM C4",
+		"bomb_defuse_prompt_touch": "GIỮ ĐỂ GỠ BOM",
+		"bomb_planting_prog": "ĐANG ĐẶT BOM... %d%%",
+		"bomb_defusing_prog": "ĐANG GỠ BOM... %d%%",
+		"bomb_planted_hud": "BOM ĐÃ ĐẶT (%s) · %.1fs",
+		"banner_bomb_planted": "BOM C4 ĐÃ ĐƯỢC ĐẶT TẠI SITE %s!",
+		"banner_bomb_defused": "ĐÃ GỠ BOM · CẢNH SÁT THẮNG HIỆP",
+		"banner_bomb_exploded": "BOM ĐÃ NỔ · ĂN CƯỚP THẮNG HIỆP",
+		"banner_ct_won": "CẢNH SÁT THẮNG HIỆP",
+		"banner_t_won": "ĂN CƯỚP THẮNG HIỆP",
+		"spectating_label": "ĐANG XEM ĐỒNG MINH: %s · [SPACE] QUA HIỆP",
+		"spectating_label_touch": "ĐANG XEM: %s",
+		"skip_round_btn": "QUA HIỆP",
+		"teams_alive_fmt": "CS %d/%d · CƯỚP %d/%d",
+		"title_features": "6 Bản Đồ (Đặt Bom & Đấu Đội) · Tối Đa 10v10 · Cảnh Sát vs Ăn Cướp",
 		"controls_hint": "WASD Di chuyển · Chuột/Mũi tên Ngắm · Trái Bắn · Phải Ống ngắm · 1-5 Đổi súng · Giữ G/F Ném lựu đạn · E Nhặt súng · B Mua đồ · Esc Tạm dừng",
 		"radar": "RA-ĐA",
 		"bots_alive": "%d/%d BOT",
@@ -238,17 +321,26 @@ static func ensure_loaded() -> void:
 		var saved_touch: String = String(cfg.get_value("input", "touch_mode", touch_mode))
 		if saved_touch in ["auto", "on", "off"]:
 			touch_mode = saved_touch
+		camera_sensitivity = clampf(float(cfg.get_value("input", "camera_sensitivity", camera_sensitivity)), 0.25, 3.0)
+		invert_mouse_y = bool(cfg.get_value("input", "invert_mouse_y", invert_mouse_y))
+		invert_mouse_x = bool(cfg.get_value("input", "invert_mouse_x", invert_mouse_x))
+
+static func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("ui", "language", current_lang)
+	cfg.set_value("input", "touch_mode", touch_mode)
+	cfg.set_value("input", "camera_sensitivity", camera_sensitivity)
+	cfg.set_value("input", "invert_mouse_y", invert_mouse_y)
+	cfg.set_value("input", "invert_mouse_x", invert_mouse_x)
+	cfg.save(SETTINGS_PATH)
 
 static func set_language(lang: String) -> void:
 	if not STRINGS.has(lang):
 		return
 	ensure_loaded()
 	current_lang = lang
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
-	cfg.set_value("ui", "language", lang)
-	cfg.set_value("input", "touch_mode", touch_mode)
-	cfg.save(SETTINGS_PATH)
+	_save_settings()
 
 static func get_language() -> String:
 	ensure_loaded()
@@ -259,15 +351,38 @@ static func set_touch_mode(mode: String) -> void:
 		return
 	ensure_loaded()
 	touch_mode = mode
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
-	cfg.set_value("ui", "language", current_lang)
-	cfg.set_value("input", "touch_mode", mode)
-	cfg.save(SETTINGS_PATH)
+	_save_settings()
 
 static func get_touch_mode() -> String:
 	ensure_loaded()
 	return touch_mode
+
+static func set_camera_sensitivity(val: float) -> void:
+	ensure_loaded()
+	camera_sensitivity = clampf(val, 0.25, 3.0)
+	_save_settings()
+
+static func get_camera_sensitivity() -> float:
+	ensure_loaded()
+	return camera_sensitivity
+
+static func set_invert_mouse_y(val: bool) -> void:
+	ensure_loaded()
+	invert_mouse_y = val
+	_save_settings()
+
+static func get_invert_mouse_y() -> bool:
+	ensure_loaded()
+	return invert_mouse_y
+
+static func set_invert_mouse_x(val: bool) -> void:
+	ensure_loaded()
+	invert_mouse_x = val
+	_save_settings()
+
+static func get_invert_mouse_x() -> bool:
+	ensure_loaded()
+	return invert_mouse_x
 
 static func tr_key(key: String) -> String:
 	ensure_loaded()
@@ -299,9 +414,20 @@ static func weapon_role_hint(weapon_id: String) -> String:
 	var key := "hint_" + weapon_id
 	return tr_key(key)
 
-static func format_banner(banner_key: String, banner_arg: int) -> String:
+static func team_label(team: GameTypes.Team) -> String:
+	return tr_key("team_ct") if team == GameTypes.Team.CT else tr_key("team_t")
+
+static func team_short_label(team: GameTypes.Team) -> String:
+	return tr_key("team_ct_short") if team == GameTypes.Team.CT else tr_key("team_t_short")
+
+static func map_mode_label(mode: GameTypes.MapMode) -> String:
+	return tr_key("mode_bomb") if mode == GameTypes.MapMode.BOMB else tr_key("mode_team")
+
+static func format_banner(banner_key: String, banner_arg = 0) -> String:
 	if banner_key.is_empty():
 		return ""
 	if banner_key == "banner_round_n":
-		return tr_key("banner_round_n") % banner_arg
+		return tr_key("banner_round_n") % int(banner_arg)
+	if banner_key == "banner_bomb_planted":
+		return tr_key("banner_bomb_planted") % String(banner_arg)
 	return tr_key(banner_key)

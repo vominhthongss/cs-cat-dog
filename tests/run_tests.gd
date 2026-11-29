@@ -227,7 +227,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	var audio_mgr := TacticalAudioManager.new()
 	audio_mgr.name = "TacticalAudio"
 	root.add_child(audio_mgr)
-	_assert(audio_mgr._streams.size() == 16, "All 16 procedural WAV sound effects synthesized")
+	_assert(audio_mgr._streams.size() >= 16, "All procedural WAV sound effects synthesized")
 	audio_mgr.set_ad_mute(true)
 	_assert(audio_mgr._ad_muted == true, "TacticalAudio supports ad mute")
 	audio_mgr.set_ad_mute(false)
@@ -263,7 +263,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		vm_box_count += _count_box_meshes(main_node.view_models[wid]["root"])
 	_assert(vm_box_count == 0, "All 10 weapon viewmodels use smooth rounded/curved meshes (0 raw BoxMesh)")
 
-	_assert(main_node.bots.size() == 4, "Default 4 tactical bots spawned")
+	_assert(main_node.bots.size() == 7, "Default 4v4 spawns 3 allies + 4 enemies (7 bots)")
 	var bot_box_count: int = 0
 	for b in main_node.bots:
 		bot_box_count += _count_box_meshes(b["rig"]["root"])
@@ -284,7 +284,7 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	main_node.start_new_match(GameTypes.BotDifficulty.ELITE, 5)
 	_assert(main_node.phase == GameTypes.GamePhase.PLAYING, "Match transitions to PLAYING")
-	_assert(main_node.bots.size() == 5, "Elite match spawns 5 bots")
+	_assert(main_node.bots.size() == 9, "Elite 5v5 match spawns 4 allies + 5 enemies (9 bots)")
 
 	var buy_res := main_node.buy_item("ak47")
 	_assert(bool(buy_res["ok"]) == true, "Buying AK-47 succeeds with starting $3500")
@@ -481,17 +481,22 @@ func _test_scene_lighting_models_and_match() -> void:
 	main_node.player_grounded = true
 	main_node.player_yaw = 0.0 # Looking toward -Z
 	main_node.player_pitch = 0.0
-	# Place a bot directly ahead at 12m with clear LOS and align its chest to player eye height
-	var target_bot: Dictionary = main_node.bots[0]
+	# Place an enemy bot directly ahead at 12m with clear LOS and align its chest to player eye height
+	var target_bot: Dictionary = {}
+	for b in main_node.bots:
+		if not bool(b["is_ally"]):
+			target_bot = b
+			break
 	target_bot["pos"] = Vector3(0.0, 0.0, 14.0)
 	target_bot["vel"] = Vector3.ZERO
 	target_bot["hp"] = 100.0
 	target_bot["rig"]["root"].position = target_bot["pos"]
 	target_bot["rig"]["root"].rotation = Vector3.ZERO
 	# Move other bots far away so they don't interfere
-	for bi in range(1, main_node.bots.size()):
-		main_node.bots[bi]["pos"] = Vector3(-28.0, 0.0, -28.0)
-		main_node.bots[bi]["rig"]["root"].position = main_node.bots[bi]["pos"]
+	for b in main_node.bots:
+		if b["id"] != target_bot["id"]:
+			b["pos"] = Vector3(-28.0, 0.0, -28.0)
+			b["rig"]["root"].position = b["pos"]
 	main_node.trigger_virtual_scope()
 	_assert(main_node.is_scoped == true, "AWP scoped before precision shot test")
 	main_node.step_simulation(0.016)
@@ -573,7 +578,11 @@ func _test_scene_lighting_models_and_match() -> void:
 
 	# --- Verify Bot Death Leaves Only Dropped Weapon + Pickup/Swap ---
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
-	var sniper_bot: Dictionary = main_node.bots[0]
+	var sniper_bot: Dictionary = {}
+	for b in main_node.bots:
+		if not bool(b["is_ally"]):
+			sniper_bot = b
+			break
 	sniper_bot["weapon_id"] = "awp"
 	sniper_bot["pos"] = Vector3(2.0, 0.0, 20.0)
 	sniper_bot["rig"]["root"].position = sniper_bot["pos"]
@@ -662,6 +671,121 @@ func _test_scene_lighting_models_and_match() -> void:
 	_assert(presets_txt.find("ITSAppUsesNonExemptEncryption") >= 0, "iOS plist declares ITSAppUsesNonExemptEncryption")
 	_assert(presets_txt.find("CFBundleDisplayName") >= 0 and presets_txt.find("UIRequiresFullScreen") >= 0, "iOS plist declares CFBundleDisplayName and UIRequiresFullScreen")
 	_assert(presets_txt.find('storyboard/custom_image@2x="res://assets/icons/logo_splash.png"') >= 0, "iOS Launch Storyboard uses custom branded splash image")
+
+	# --- Verify New Feature Suite: Font fix, Camera Settings, AWP Bolt-Rescope, Player Shadow, 6 Maps, CT/T, 10v10 & Bomb Defusal ---
+	# 1) Font fix: deploy_match contains no unsupported play triangle U+25B6
+	Localization.set_language("vi")
+	_assert(Localization.tr_key("deploy_match").find("▶") == -1 and Localization.tr_key("deploy_match") == "BẮT ĐẦU TRẬN ĐẤU", "Vietnamese Deploy Match button has no broken glyph")
+	Localization.set_language("en")
+	_assert(Localization.tr_key("deploy_match").find("▶") == -1 and Localization.tr_key("deploy_match") == "DEPLOY MATCH", "English Deploy Match button has no broken glyph")
+	Localization.set_language("vi")
+
+	# 2) Camera Sensitivity & Invert Mouse (Y & X) math + persistence
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	Localization.set_camera_sensitivity(2.0)
+	Localization.set_invert_mouse_y(false)
+	Localization.set_invert_mouse_x(false)
+	main_node.player_yaw = 0.0
+	main_node.player_pitch = 0.0
+	main_node.apply_virtual_look(Vector2(10.0, 10.0))
+	var yaw_norm: float = main_node.player_yaw
+	var pitch_norm: float = main_node.player_pitch
+	_assert(yaw_norm < -0.05 and pitch_norm < -0.05, "2.0x camera sensitivity scales look deltas accurately")
+
+	Localization.set_invert_mouse_y(true)
+	Localization.set_invert_mouse_x(true)
+	main_node.player_yaw = 0.0
+	main_node.player_pitch = 0.0
+	main_node.apply_virtual_look(Vector2(10.0, 10.0))
+	_assert(absf(main_node.player_yaw + yaw_norm) < 0.001, "Invert Mouse X flips horizontal look direction")
+	_assert(absf(main_node.player_pitch + pitch_norm) < 0.001, "Invert Mouse Y flips vertical look direction")
+	# Restore default camera settings
+	Localization.set_camera_sensitivity(1.0)
+	Localization.set_invert_mouse_y(false)
+	Localization.set_invert_mouse_x(false)
+
+	# 3) AWP bolt-action unscope -> cycle -> auto-rescope
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node.player_cash = 6000
+	main_node.buy_item("awp")
+	main_node.trigger_virtual_scope()
+	_assert(main_node.is_scoped == true, "AWP scoped before firing")
+	main_node._fire_cooldown = 0.0
+	main_node._try_fire_weapon()
+	_assert(main_node.is_scoped == false and main_node._awp_rescope_pending == true and main_node._awp_bolt_timer > 0.5, "AWP immediately unscopes on shot and queues auto-rescope during bolt cycle")
+	for _astep in range(105):
+		main_node.step_simulation(0.016)
+	_assert(main_node.is_scoped == true and main_node._awp_rescope_pending == false, "AWP automatically re-scopes after bolt-action cycle completes")
+
+	# 4) Realistic Player Shadow Body (SHADOWS_ONLY) & Viewmodel shadow OFF
+	_assert(not main_node._player_shadow_rig.is_empty(), "Player Shadow Body rig built")
+	var shadow_pivot: Node3D = main_node._player_shadow_rig["body_pivot"]
+	var shadow_only_count: int = 0
+	for ch in shadow_pivot.get_children():
+		if ch is MeshInstance3D and ch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			shadow_only_count += 1
+	_assert(shadow_only_count > 0, "Player Shadow Body meshes use SHADOW_CASTING_SETTING_SHADOWS_ONLY")
+	var vm_casts_shadow: bool = false
+	for ch in main_node.view_models["awp"]["root"].get_children():
+		if ch is MeshInstance3D and ch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			vm_casts_shadow = true
+	_assert(vm_casts_shadow == false, "First-person viewmodel meshes disable shadow casting to prevent floating gun shadows")
+	_assert(main_node._player_shadow_rig["root"].visible == true, "Player Shadow Body is visible during active gameplay")
+
+	# 5) 6 Maps & Map Mode classification (3 Bomb + 3 Team Battle) + live switch
+	var all_maps := MapData.get_all_maps()
+	var bomb_maps := MapData.get_maps_by_mode(GameTypes.MapMode.BOMB)
+	var team_maps := MapData.get_maps_by_mode(GameTypes.MapMode.TEAM_BATTLE)
+	_assert(all_maps.size() == 6, "Exactly 6 playable maps registered (1 original + 5 new)")
+	_assert(bomb_maps.size() == 3 and team_maps.size() == 3, "Maps split cleanly into 3 Bomb Defusal and 3 Team Battle maps")
+	for m in all_maps:
+		var mid: String = String(m["id"])
+		var ct_sp := MapData.get_team_spawns(mid, GameTypes.Team.CT)
+		var t_sp := MapData.get_team_spawns(mid, GameTypes.Team.T)
+		_assert(ct_sp.size() == 10 and t_sp.size() == 10, "Map " + mid + " provides 10 CT and 10 T spawn points")
+		main_node.select_map(mid)
+		_assert(main_node.selected_map_id == mid and main_node._arena_node != null, "Live map switch builds Arena for " + mid)
+
+	# 6) Faction Selection (Police CT / Robbers T) & Balanced 10v10 Squads
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 10, "snow_outpost", GameTypes.Team.T)
+	_assert(main_node.player_team == GameTypes.Team.T, "Player joins Robbers (T) faction")
+	_assert(main_node.get_active_weapon_id() == "ak47", "Robbers (T) faction starts with AK-47")
+	var snap10 := main_node.get_hud_snapshot()
+	_assert(int(snap10["ct_total"]) == 10 and int(snap10["t_total"]) == 10, "10v10 match balances exactly 10 CT vs 10 T (1 Player + 9 Allies vs 10 Enemies)")
+	_assert(main_node.bots.size() == 19, "10v10 match spawns 19 total bots (9 allies + 10 enemies)")
+
+	# 7) Bomb Defusal mode: T plants C4 at Site A, CT defuses C4 to win
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "cargo_dock", GameTypes.Team.T)
+	var dock_map := MapData.get_map("cargo_dock")
+	var site_a_pos: Vector3 = dock_map["bomb_sites"][0]["pos"]
+	main_node.player_pos = site_a_pos
+	main_node.set_virtual_bomb_hold(true)
+	for _bstep in range(200):
+		main_node.step_simulation(0.016)
+		if main_node.bomb_state == GameTypes.BombState.PLANTED:
+			break
+	main_node.set_virtual_bomb_hold(false)
+	_assert(main_node.bomb_state == GameTypes.BombState.PLANTED and main_node.bomb_site_label == "A", "T player plants C4 at Site A on Cargo Dock")
+	_assert(main_node.bomb_timer > 30.0, "Planted C4 starts countdown timer")
+
+	# Switch to CT on Dust Sector, plant C4 directly, then defuse via virtual bomb hold
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "dust_sector", GameTypes.Team.CT)
+	main_node._plant_bomb_at("A", Vector3(-20.0, 0.0, -10.0))
+	main_node.player_pos = Vector3(-20.0, 0.0, -10.0)
+	main_node.set_virtual_bomb_hold(true)
+	for _dstep in range(270):
+		main_node.step_simulation(0.016)
+		if main_node.bomb_state == GameTypes.BombState.DEFUSED:
+			break
+	main_node.set_virtual_bomb_hold(false)
+	_assert(main_node.bomb_state == GameTypes.BombState.DEFUSED and main_node.player_score == 1, "CT player defuses C4 and wins the round")
+
+	# 8) Spectator mode when player dies while allies are alive + skip round
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "killhouse", GameTypes.Team.CT)
+	main_node._apply_player_damage(500)
+	_assert(main_node._spectating == true and main_node._round_pending_state == "none", "Player enters Spectator mode when eliminated while allies remain alive")
+	main_node.skip_spectator_round()
+	_assert(main_node._round_pending_state != "none", "Skip Round cleanly resolves spectated round")
 
 	main_node.free()
 	ad_mgr.free()

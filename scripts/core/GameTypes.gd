@@ -2,6 +2,9 @@ class_name GameTypes
 extends RefCounted
 
 enum GamePhase { TITLE, PLAYING, PAUSED, GAMEOVER }
+enum Team { CT, T }
+enum MapMode { BOMB, TEAM_BATTLE }
+enum BombState { IDLE, PLANTING, PLANTED, DEFUSING, DEFUSED, EXPLODED }
 enum WeaponCategory { RIFLE, SNIPER, SMG, SHOTGUN, PISTOL, MELEE, GRENADE }
 enum BotDifficulty { RECRUIT, TACTICAL, ELITE }
 enum BotArchetype { ENTRY, ANCHOR, SNIPER }
@@ -360,3 +363,9 @@ static func difficulty_to_string(diff: BotDifficulty) -> String:
 		BotDifficulty.ELITE:
 			return "ELITE"
 	return "TACTICAL"
+
+static func opposite_team(team: Team) -> Team:
+	return Team.T if team == Team.CT else Team.CT
+
+static func team_to_short(team: Team) -> String:
+	return "CT" if team == Team.CT else "T"

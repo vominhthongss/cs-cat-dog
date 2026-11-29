@@ -7,7 +7,8 @@ signal hud_updated(snapshot: Dictionary)
 signal phase_changed(next_phase: GameTypes.GamePhase)
 
 const MAX_ROUNDS: int = 5
-const TRACER_POOL_SIZE: int = 16
+const MAX_TEAM_SIZE: int = 10
+const TRACER_POOL_SIZE: int = 24
 const PARTICLE_POOL_SIZE: int = 96
 const GRENADE_CHARGE_TIME: float = 0.90
 const GRENADE_MIN_SPEED: float = 14.5
@@ -15,13 +16,23 @@ const GRENADE_MAX_SPEED: float = 31.5
 const GRENADE_MIN_UP_BOOST: float = 3.2
 const GRENADE_MAX_UP_BOOST: float = 6.2
 const PICKUP_INTERACT_RADIUS: float = 2.6
+const BOMB_PLANT_TIME: float = 3.0
+const BOMB_DEFUSE_TIME: float = 4.0
+const BOMB_FUSE_TIME: float = 35.0
+const BOMB_DEFUSE_RADIUS: float = 2.8
 
 var phase: GameTypes.GamePhase = GameTypes.GamePhase.TITLE
 var difficulty: GameTypes.BotDifficulty = GameTypes.BotDifficulty.TACTICAL
 var bot_count: int = 4
+var selected_map_id: String = MapData.DEFAULT_MAP_ID
+var map_mode: GameTypes.MapMode = GameTypes.MapMode.BOMB
+var player_team: GameTypes.Team = GameTypes.Team.CT
 var buy_menu_open: bool = false
 
+var _arena_node: Node3D = null
 var _colliders: Array[Dictionary] = []
+var _map_cover_spots: Array[Vector3] = []
+var _map_bomb_sites: Array = []
 var _textures: Dictionary = {}
 var _elapsed: float = 0.0
 var _hud_sync_timer: float = 0.0
@@ -49,6 +60,10 @@ var _fire_cooldown: float = 0.0
 var _reload_timer: float = 0.0
 var is_reloading: bool = false
 var is_scoped: bool = false
+var _awp_rescope_pending: bool = false
+var _awp_bolt_timer: float = 0.0
+var _awp_bolt_duration: float = 0.0
+var _awp_bolt_sound_played: bool = false
 var _recoil_pitch: float = 0.0
 var _recoil_yaw: float = 0.0
 var _recoil_bloom: float = 0.0
@@ -102,11 +117,27 @@ var _virtual_fire_down: bool = false
 var _virtual_fire_just_pressed: bool = false
 var _virtual_crouch: bool = false
 var _virtual_jump_queued: bool = false
+var _virtual_bomb_hold: bool = false
+var _spectating: bool = false
+var _spectate_bot_id: String = ""
+
+# Bomb defusal state
+var bomb_state: GameTypes.BombState = GameTypes.BombState.IDLE
+var bomb_pos: Vector3 = Vector3.ZERO
+var bomb_site_label: String = ""
+var bomb_timer: float = 0.0
+var bomb_action_progress: float = 0.0
+var bomb_prompt_action: String = ""
+var bomb_prompt_site: String = ""
+var _bomb_beep_accum: float = 0.0
+var _bot_defuse_progress: float = 0.0
+var _c4_rig: Dictionary = {}
 
 # Scene nodes
 var camera: Camera3D
 var view_model_mount: Node3D
 var view_models: Dictionary = {}
+var _player_shadow_rig: Dictionary = {}
 var _muzzle_flash_mesh: MeshInstance3D
 var _muzzle_flash_timer: float = 0.0
 var _bots_container: Node3D
@@ -131,9 +162,8 @@ var _particle_cursor: int = 0
 var _active_particle_count: int = 0
 
 func _ready() -> void:
-	_colliders = MapData.get_map_colliders()
+	Localization.ensure_loaded()
 	_textures = ProceduralTextures.create_texture_set()
-	ArenaBuilder.build_arena(self, _textures)
 
 	camera = Camera3D.new()
 	camera.name = "MainCamera"
@@ -145,6 +175,7 @@ func _ready() -> void:
 	add_child(camera)
 
 	_setup_view_models()
+	_setup_player_shadow()
 
 	_bots_container = Node3D.new()
 	_bots_container.name = "Bots"
@@ -170,9 +201,47 @@ func _ready() -> void:
 	_bot_laser_mat.albedo_color = Color(1.0, 0.23, 0.19, 0.78)
 
 	_setup_fx_pools()
+	_load_map_geometry(selected_map_id)
 	_init_default_loadout()
 	_spawn_round_bots()
 	_update_visible_view_model()
+	push_hud_snapshot()
+
+func _setup_player_shadow() -> void:
+	_player_shadow_rig = ProceduralModels.build_player_shadow_body()
+	var s_root: Node3D = _player_shadow_rig["root"]
+	s_root.visible = false
+	add_child(s_root)
+
+func _load_map_geometry(map_id: String) -> void:
+	var m: Dictionary = MapData.get_map(map_id)
+	selected_map_id = String(m["id"])
+	map_mode = m["mode"]
+	_colliders = MapData.get_map_colliders_for(selected_map_id)
+	_map_cover_spots.clear()
+	for cp in m["cover_spots"]:
+		_map_cover_spots.append(cp)
+	_map_bomb_sites = m.get("bomb_sites", [])
+
+	if _arena_node != null and is_instance_valid(_arena_node):
+		remove_child(_arena_node)
+		_arena_node.queue_free()
+		_arena_node = null
+	_arena_node = ArenaBuilder.build_arena(self, _textures, selected_map_id)
+
+func select_map(map_id: String) -> void:
+	var m: Dictionary = MapData.get_map(map_id)
+	if String(m["id"]) == selected_map_id and _arena_node != null:
+		return
+	_load_map_geometry(map_id)
+	if phase == GameTypes.GamePhase.TITLE:
+		_spawn_round_bots()
+	push_hud_snapshot()
+
+func set_player_team(team: GameTypes.Team) -> void:
+	player_team = team
+	if phase == GameTypes.GamePhase.TITLE:
+		_spawn_round_bots()
 	push_hud_snapshot()
 
 func _notification(what: int) -> void:
@@ -186,8 +255,9 @@ func _notification(what: int) -> void:
 			set_phase(GameTypes.GamePhase.PAUSED)
 
 func _init_default_loadout() -> void:
+	var primary_id: String = "m4a1s" if player_team == GameTypes.Team.CT else "ak47"
 	slots = {
-		1: GameTypes.create_weapon_instance("m4a1s"),
+		1: GameTypes.create_weapon_instance(primary_id),
 		2: GameTypes.create_weapon_instance("usps"),
 		3: GameTypes.create_weapon_instance("karambit"),
 		4: GameTypes.create_weapon_instance("he_grenade"),
@@ -275,9 +345,90 @@ func get_active_weapon_id() -> String:
 
 func _update_visible_view_model() -> void:
 	var active_id: String = get_active_weapon_id()
+	var show_fp: bool = (not is_scoped and phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0 and not _spectating)
 	for wid in view_models.keys():
 		var vm_root: Node3D = view_models[wid]["root"]
-		vm_root.visible = (wid == active_id and not is_scoped and phase == GameTypes.GamePhase.PLAYING)
+		vm_root.visible = (wid == active_id and show_fp)
+	if not _player_shadow_rig.is_empty():
+		var s_root: Node3D = _player_shadow_rig["root"]
+		s_root.visible = (phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0 and not _spectating)
+		var gun_shadow: Node3D = _player_shadow_rig["gun_shadow"]
+		var cat: GameTypes.WeaponCategory = GameTypes.WEAPONS[active_id]["category"]
+		gun_shadow.visible = (cat != GameTypes.WeaponCategory.MELEE and cat != GameTypes.WeaponCategory.GRENADE)
+
+func _create_bot_entry(
+	bid: String,
+	display_name: String,
+	bot_team: GameTypes.Team,
+	arch: GameTypes.BotArchetype,
+	spawn_pos: Vector3,
+	patrol_route: Array[Vector3],
+	slot_index: int,
+	tuning: Dictionary
+) -> Dictionary:
+	var rig: Dictionary = ProceduralModels.build_bot_rig(bid, arch, bot_team)
+	var root_node: Node3D = rig["root"]
+	root_node.position = spawn_pos
+	var initial_yaw: float = 0.0 if bot_team == GameTypes.Team.T else PI
+	root_node.rotation.y = initial_yaw
+	_bots_container.add_child(root_node)
+
+	var wid: String
+	if arch == GameTypes.BotArchetype.SNIPER:
+		wid = "awp"
+	elif bot_team == GameTypes.Team.CT:
+		wid = "m4a1s" if slot_index % 4 != 3 else "p90"
+	else:
+		wid = "ak47" if slot_index % 4 != 3 else "p90"
+
+	var laser := MeshInstance3D.new()
+	laser.mesh = _bot_laser_mesh
+	laser.material_override = _bot_laser_mat
+	laser.visible = false
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bots_container.add_child(laser)
+
+	var default_cover: Vector3 = _map_cover_spots[0] if not _map_cover_spots.is_empty() else Vector3.ZERO
+	return {
+		"id": bid,
+		"name": display_name,
+		"team": bot_team,
+		"is_ally": (bot_team == player_team),
+		"archetype": arch,
+		"rig": rig,
+		"pos": spawn_pos,
+		"vel": Vector3.ZERO,
+		"yaw": initial_yaw,
+		"hp": float(tuning["bot_hp"]),
+		"max_hp": float(tuning["bot_hp"]),
+		"armor": 35.0 if difficulty == GameTypes.BotDifficulty.RECRUIT else 85.0,
+		"has_helmet": difficulty == GameTypes.BotDifficulty.ELITE,
+		"ammo_in_mag": int(GameTypes.WEAPONS[wid]["magazine_size"]),
+		"max_mag": int(GameTypes.WEAPONS[wid]["magazine_size"]),
+		"reload_timer": 0.0,
+		"fire_cooldown": 0.45 + float(slot_index % 5) * 0.14,
+		"reaction_timer": 0.0,
+		"blind_timer": 0.0,
+		"hit_flash_timer": 0.0,
+		"ko_timer": 0.0,
+		"corpse_removed": false,
+		"los_timer": float(slot_index % 6) * 0.018,
+		"cached_can_see": false,
+		"target_id": "",
+		"target_pos": Vector3.ZERO,
+		"cover_timer": 0.0,
+		"cached_cover_spot": default_cover,
+		"state": GameTypes.BotAIState.PATROL,
+		"patrol_route": patrol_route,
+		"patrol_idx": 0,
+		"last_heard_pos": spawn_pos,
+		"time_since_heard": 99.0,
+		"strafe_phase": float(slot_index) * 1.4,
+		"walk_dist": 0.0,
+		"weapon_id": wid,
+		"laser": laser,
+		"is_bomb_carrier": false,
+	}
 
 func _spawn_round_bots() -> void:
 	for child in _bots_container.get_children():
@@ -286,68 +437,61 @@ func _spawn_round_bots() -> void:
 	_bots_by_id.clear()
 
 	var tuning: Dictionary = GameRules.get_difficulty_tuning(difficulty)
-	var spawns: Array[Dictionary] = MapData.get_bot_spawns()
-	var count: int = mini(bot_count, spawns.size())
+	var team_size: int = clampi(bot_count, 1, MAX_TEAM_SIZE)
+	var enemy_team: GameTypes.Team = GameTypes.opposite_team(player_team)
+	var ally_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, player_team)
+	var enemy_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, enemy_team)
+	var arch_cycle: Array[GameTypes.BotArchetype] = [
+		GameTypes.BotArchetype.ENTRY,
+		GameTypes.BotArchetype.ANCHOR,
+		GameTypes.BotArchetype.ANCHOR,
+		GameTypes.BotArchetype.SNIPER,
+		GameTypes.BotArchetype.ENTRY,
+		GameTypes.BotArchetype.ANCHOR,
+		GameTypes.BotArchetype.ENTRY,
+		GameTypes.BotArchetype.SNIPER,
+		GameTypes.BotArchetype.ANCHOR,
+		GameTypes.BotArchetype.ENTRY,
+	]
 
-	for i in range(count):
-		var spec: Dictionary = spawns[i]
-		var bid: String = spec["id"]
-		var arch: GameTypes.BotArchetype = spec["archetype"]
-		var rig: Dictionary = ProceduralModels.build_bot_rig(bid, arch)
-		var root_node: Node3D = rig["root"]
-		var spawn_pos: Vector3 = spec["pos"]
-		root_node.position = spawn_pos
-		_bots_container.add_child(root_node)
+	var ally_names: Array[String] = MapData.CT_BOT_NAMES if player_team == GameTypes.Team.CT else MapData.T_BOT_NAMES
+	var enemy_names: Array[String] = MapData.CT_BOT_NAMES if enemy_team == GameTypes.Team.CT else MapData.T_BOT_NAMES
 
-		var wid: String = "awp" if arch == GameTypes.BotArchetype.SNIPER else ("ak47" if arch == GameTypes.BotArchetype.ENTRY else "m4a1s")
-		var laser := MeshInstance3D.new()
-		laser.mesh = _bot_laser_mesh
-		laser.material_override = _bot_laser_mat
-		laser.visible = false
-		laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_bots_container.add_child(laser)
-
-		var bot: Dictionary = {
-			"id": bid,
-			"name": MapData.BOT_NAMES[i % MapData.BOT_NAMES.size()],
-			"archetype": arch,
-			"rig": rig,
-			"pos": spawn_pos,
-			"vel": Vector3.ZERO,
-			"yaw": 0.0,
-			"hp": float(tuning["bot_hp"]),
-			"max_hp": float(tuning["bot_hp"]),
-			"armor": 35.0 if difficulty == GameTypes.BotDifficulty.RECRUIT else 85.0,
-			"has_helmet": difficulty == GameTypes.BotDifficulty.ELITE,
-			"ammo_in_mag": int(GameTypes.WEAPONS[wid]["magazine_size"]),
-			"max_mag": int(GameTypes.WEAPONS[wid]["magazine_size"]),
-			"reload_timer": 0.0,
-			"fire_cooldown": 0.5 + float(i) * 0.2,
-			"reaction_timer": 0.0,
-			"blind_timer": 0.0,
-			"hit_flash_timer": 0.0,
-			"ko_timer": 0.0,
-			"corpse_removed": false,
-			"los_timer": float(i) * 0.015,
-			"cached_can_see": false,
-			"cover_timer": 0.0,
-			"cached_cover_spot": MapData.COVER_SPOTS[0],
-			"state": GameTypes.BotAIState.PATROL,
-			"patrol_route": spec["patrol_route"],
-			"patrol_idx": 0,
-			"last_heard_pos": spawn_pos,
-			"time_since_heard": 99.0,
-			"strafe_phase": float(i) * 1.4,
-			"walk_dist": 0.0,
-			"weapon_id": wid,
-			"laser": laser,
-		}
+	# Spawn (team_size - 1) Ally Bots on player_team (slot 0 is reserved for the Player)
+	for i in range(1, team_size):
+		var sp: Vector3 = ally_spawns[i % ally_spawns.size()]
+		sp = GameRules.resolve_horizontal_collision(sp, 0.45, 1.8, _colliders)
+		var arch: GameTypes.BotArchetype = arch_cycle[i % arch_cycle.size()]
+		var route: Array[Vector3] = MapData.build_patrol_route(selected_map_id, player_team, i)
+		var bid: String = "ally_%d" % i
+		var bot := _create_bot_entry(bid, ally_names[i % ally_names.size()], player_team, arch, sp, route, i, tuning)
 		bots.append(bot)
 		_bots_by_id[bid] = bot
 
-func start_new_match(diff: GameTypes.BotDifficulty = difficulty, count: int = bot_count) -> void:
+	# Spawn team_size Enemy Bots on opposite team so both sides have equal total members (team_size vs team_size)
+	for i in range(team_size):
+		var sp: Vector3 = enemy_spawns[i % enemy_spawns.size()]
+		sp = GameRules.resolve_horizontal_collision(sp, 0.45, 1.8, _colliders)
+		var arch: GameTypes.BotArchetype = arch_cycle[i % arch_cycle.size()]
+		var route: Array[Vector3] = MapData.build_patrol_route(selected_map_id, enemy_team, i)
+		var bid: String = "enemy_%d" % i
+		var bot := _create_bot_entry(bid, enemy_names[i % enemy_names.size()], enemy_team, arch, sp, route, i + team_size, tuning)
+		if map_mode == GameTypes.MapMode.BOMB and enemy_team == GameTypes.Team.T and i == 0:
+			bot["is_bomb_carrier"] = true
+		bots.append(bot)
+		_bots_by_id[bid] = bot
+
+func start_new_match(
+	diff: GameTypes.BotDifficulty = difficulty,
+	count: int = bot_count,
+	map_id: String = selected_map_id,
+	team: GameTypes.Team = player_team
+) -> void:
 	difficulty = diff
-	bot_count = clampi(count, 1, 5)
+	bot_count = clampi(count, 1, MAX_TEAM_SIZE)
+	player_team = team
+	if map_id != selected_map_id or _arena_node == null:
+		_load_map_geometry(map_id)
 	buy_menu_open = false
 
 	round_num = 1
@@ -367,17 +511,32 @@ func start_new_match(diff: GameTypes.BotDifficulty = difficulty, count: int = bo
 	_reset_round_state("banner_round_1", 1)
 	set_phase(GameTypes.GamePhase.PLAYING)
 
+func _clear_c4_visual() -> void:
+	if not _c4_rig.is_empty():
+		var r: Node3D = _c4_rig.get("root", null)
+		if r != null and is_instance_valid(r):
+			r.queue_free()
+		_c4_rig.clear()
+
 func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
-	player_pos = MapData.PLAYER_SPAWN
+	var team_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, player_team)
+	var sp0: Vector3 = team_spawns[0] if not team_spawns.is_empty() else MapData.PLAYER_SPAWN
+	player_pos = GameRules.resolve_horizontal_collision(sp0, 0.45, 1.8, _colliders)
 	player_vel = Vector3.ZERO
-	player_yaw = MapData.PLAYER_SPAWN_YAW
+	player_yaw = MapData.get_team_spawn_yaw(player_team)
 	player_pitch = 0.0
 	player_grounded = true
 	player_hp = 100.0
 	player_armor = 100.0
 	player_has_helmet = true
+	_spectating = false
+	_spectate_bot_id = ""
 	is_reloading = false
 	is_scoped = false
+	_awp_rescope_pending = false
+	_awp_bolt_timer = 0.0
+	_awp_bolt_duration = 0.0
+	_awp_bolt_sound_played = false
 	_fire_cooldown = 0.0
 	_hitstop_timer = 0.0
 	camera.fov = 75.0
@@ -389,6 +548,20 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_damage_flash_alpha = 0.0
 	_round_pending_state = "none"
 	_round_end_delay = 0.0
+
+	# Reset bomb defusal state
+	bomb_state = GameTypes.BombState.IDLE
+	bomb_pos = Vector3.ZERO
+	bomb_site_label = ""
+	bomb_timer = 0.0
+	bomb_action_progress = 0.0
+	bomb_prompt_action = ""
+	bomb_prompt_site = ""
+	_bomb_beep_accum = 0.0
+	_bot_defuse_progress = 0.0
+	_virtual_bomb_hold = false
+	_clear_c4_visual()
+
 	cancel_grenade_charge()
 	reset_virtual_inputs()
 
@@ -406,6 +579,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_clear_dropped_weapons()
 
 	_spawn_round_bots()
+	_sync_player_shadow(0.0, false)
 	_round_banner_key = banner_key
 	_round_banner_arg = banner_arg
 	_round_banner = Localization.format_banner(banner_key, banner_arg)
@@ -472,17 +646,42 @@ func reset_virtual_inputs() -> void:
 	_virtual_fire_just_pressed = false
 	_virtual_crouch = false
 	_virtual_jump_queued = false
+	_virtual_bomb_hold = false
 	cancel_grenade_charge()
 
 func set_virtual_move(move_vec: Vector2) -> void:
 	_virtual_move = move_vec.limit_length(1.0)
 
+func _apply_look_delta(dx: float, dy: float, base_sens: float) -> void:
+	var sens: float = base_sens * Localization.get_camera_sensitivity()
+	var sx: float = -1.0 if Localization.get_invert_mouse_x() else 1.0
+	var sy: float = -1.0 if Localization.get_invert_mouse_y() else 1.0
+	player_yaw -= dx * sens * sx
+	player_pitch = clampf(player_pitch - dy * sens * sy, -PI * 0.46, PI * 0.46)
+
 func apply_virtual_look(delta_px: Vector2) -> void:
-	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
+	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open or _spectating or player_hp <= 0.0:
 		return
-	var sens: float = 0.0020 if is_scoped else 0.0048
-	player_yaw -= delta_px.x * sens
-	player_pitch = clampf(player_pitch - delta_px.y * sens, -PI * 0.46, PI * 0.46)
+	var base_sens: float = 0.0020 if is_scoped else 0.0048
+	_apply_look_delta(delta_px.x, delta_px.y, base_sens)
+
+func set_virtual_bomb_hold(held: bool) -> void:
+	_virtual_bomb_hold = held
+
+func skip_spectator_round() -> void:
+	if not _spectating or phase != GameTypes.GamePhase.PLAYING or _round_pending_state != "none":
+		return
+	var enemy_team: GameTypes.Team = GameTypes.opposite_team(player_team)
+	var allies_alive: int = _count_alive_on_team(player_team)
+	var enemies_alive: int = _count_alive_on_team(enemy_team)
+	var player_side_wins: bool = false
+	if bomb_state == GameTypes.BombState.PLANTED:
+		# If bomb is already planted, T side has advantage unless CT heavily outnumbers
+		player_side_wins = (player_team == GameTypes.Team.T) if allies_alive >= enemies_alive else (player_team == GameTypes.Team.CT and allies_alive > enemies_alive)
+	else:
+		player_side_wins = allies_alive > enemies_alive
+	var winner: GameTypes.Team = player_team if player_side_wins else enemy_team
+	_finish_round(winner, "banner_ct_won" if winner == GameTypes.Team.CT else "banner_t_won")
 
 func set_virtual_fire(pressed: bool) -> void:
 	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
@@ -602,8 +801,17 @@ func _is_macos_ctrl_fire_click(event: InputEventMouseButton) -> bool:
 	)
 
 func _toggle_scope() -> void:
+	if _spectating or player_hp <= 0.0:
+		return
 	var spec: Dictionary = GameTypes.WEAPONS[get_active_weapon_id()]
 	if bool(spec["can_scope"]) and not is_reloading:
+		if _awp_bolt_timer > 0.0:
+			# Allow player to cancel or queue auto-rescope during bolt cycle
+			_awp_rescope_pending = not _awp_rescope_pending
+			_play_click(1200.0)
+			push_hud_snapshot()
+			return
+		_awp_rescope_pending = false
 		is_scoped = not is_scoped
 		camera.fov = 28.0 if is_scoped else 75.0
 		_play_click(1450.0)
@@ -630,6 +838,8 @@ func select_slot(slot_idx: int) -> void:
 	active_slot = slot_idx
 	is_reloading = false
 	is_scoped = false
+	_awp_rescope_pending = false
+	_awp_bolt_timer = 0.0
 	camera.fov = 75.0
 	_spray_count = 0
 	_view_kick_z = -0.07
@@ -694,6 +904,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey and not event.echo:
 		var kc: Key = event.physical_keycode
+		if _spectating:
+			if event.pressed and kc == KEY_SPACE:
+				skip_spectator_round()
+			return
 		if event.pressed:
 			if kc == KEY_1:
 				select_slot(1)
@@ -710,7 +924,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif kc == KEY_F:
 				start_grenade_charge("flashbang", "key_f")
 			elif kc == KEY_E:
-				try_pickup_nearby_weapon()
+				if bomb_prompt_action.is_empty():
+					try_pickup_nearby_weapon()
 			elif kc == KEY_R:
 				_try_start_reload()
 		else:
@@ -719,6 +934,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif kc == KEY_F:
 				release_grenade_charge("key_f")
 	elif event is InputEventMouseButton:
+		if _spectating or player_hp <= 0.0:
+			return
 		# Ignore emulated or synthetic mouse events when touch controls are active so screen taps never fire or jerk aim.
 		if event.device == InputEvent.DEVICE_ID_EMULATION or _touch_controls_enabled:
 			return
@@ -751,15 +968,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_mouse_down = false
 				_is_dragging_look = false
 	elif event is InputEventMouseMotion:
+		if _spectating or player_hp <= 0.0:
+			return
 		if event.device == InputEvent.DEVICE_ID_EMULATION or _touch_controls_enabled:
 			return
-		var sens: float = 0.00095 if is_scoped else 0.0022
+		var base_sens: float = 0.00095 if is_scoped else 0.0022
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			player_yaw -= event.relative.x * sens
-			player_pitch = clampf(player_pitch - event.relative.y * sens, -PI * 0.46, PI * 0.46)
+			_apply_look_delta(event.relative.x, event.relative.y, base_sens)
 		elif _is_dragging_look:
-			player_yaw -= event.relative.x * sens * 1.4
-			player_pitch = clampf(player_pitch - event.relative.y * sens * 1.4, -PI * 0.46, PI * 0.46)
+			_apply_look_delta(event.relative.x, event.relative.y, base_sens * 1.4)
 
 func _physics_process(delta: float) -> void:
 	step_simulation(minf(delta, 0.05))
@@ -781,8 +998,12 @@ func step_simulation(dt: float) -> void:
 			_update_effects(dt)
 		else:
 			if not buy_menu_open:
-				_update_player(dt)
+				if _spectating or player_hp <= 0.0:
+					_update_spectator_camera(dt)
+				else:
+					_update_player(dt)
 			_update_bots(dt, true)
+			_update_bomb(dt)
 			_update_grenades(dt)
 			_update_dropped_weapons(dt)
 			_update_effects(dt)
@@ -817,6 +1038,8 @@ func _try_start_reload() -> void:
 	is_reloading = true
 	_reload_timer = float(spec["reload_time"])
 	is_scoped = false
+	_awp_rescope_pending = false
+	_awp_bolt_timer = 0.0
 	camera.fov = 75.0
 	_update_visible_view_model()
 	if _audio() != null:
@@ -894,7 +1117,7 @@ func _try_fire_weapon() -> void:
 			_muzzle_flash_mesh.rotation.z = randf() * PI
 		var hear_radius: float = 16.0 if bool(spec["silenced"]) else 36.0
 		for b in bots:
-			if b["pos"].distance_to(player_pos) <= hear_radius:
+			if not bool(b["is_ally"]) and b["pos"].distance_to(player_pos) <= hear_radius:
 				b["last_heard_pos"] = player_pos
 				b["time_since_heard"] = 0.0
 
@@ -946,7 +1169,7 @@ func _try_fire_weapon() -> void:
 			if col_area != null and col_area.has_meta("bot_id"):
 				var bid: String = String(col_area.get_meta("bot_id"))
 				var bot: Dictionary = _bots_by_id.get(bid, {})
-				if not bot.is_empty() and bot["state"] != GameTypes.BotAIState.KO:
+				if not bot.is_empty() and bot["state"] != GameTypes.BotAIState.KO and not bool(bot["is_ally"]):
 					var region: GameTypes.HitRegion = col_area.get_meta("hit_region", GameTypes.HitRegion.CHEST)
 					var walls_through: int = 0
 					for wh in wall_hits:
@@ -969,7 +1192,7 @@ func _try_fire_weapon() -> void:
 					_spawn_particle_burst(hit_pos, Color("#ff453a") if is_hs else Color("#d9483b"), 10)
 
 					if float(bot["hp"]) <= 0.0:
-						_handle_bot_eliminated(bot, String(spec["short_name"]), is_hs, int(spec["kill_reward"]))
+						_handle_bot_eliminated(bot, String(spec["short_name"]), is_hs, int(spec["kill_reward"]), "__YOU__", true)
 						best_hit_type = "kill"
 						_hitstop_timer = 0.045
 					elif is_hs and best_hit_type != "kill":
@@ -997,10 +1220,22 @@ func _try_fire_weapon() -> void:
 		if _audio() != null:
 			_audio().play_hitmarker(best_hit_type == "head" or best_hit_type == "kill")
 
-	if wid == "awp" and is_scoped:
-		is_scoped = false
-		camera.fov = 75.0
-		_update_visible_view_model()
+	if wid == "awp":
+		var was_scoped: bool = is_scoped
+		_awp_bolt_duration = _fire_cooldown
+		_awp_bolt_timer = _fire_cooldown
+		_awp_bolt_sound_played = false
+		if was_scoped:
+			is_scoped = false
+			camera.fov = 75.0
+			_update_visible_view_model()
+		if int(inst["ammo_in_mag"]) > 0:
+			_awp_rescope_pending = was_scoped
+		else:
+			_awp_rescope_pending = false
+			_awp_bolt_timer = 0.0
+			if int(inst["reserve_ammo"]) > 0:
+				_try_start_reload()
 
 func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 	if kind == "he_grenade":
@@ -1090,7 +1325,7 @@ func _detonate_grenade(g: Dictionary) -> void:
 	var blast_radius: float = float(GameTypes.WEAPONS["he_grenade"]["range"])
 	var he_dmg: float = float(GameTypes.WEAPONS["he_grenade"]["damage"])
 	for b in bots:
-		if b["state"] == GameTypes.BotAIState.KO:
+		if b["state"] == GameTypes.BotAIState.KO or bool(b["is_ally"]):
 			continue
 		var b_pos: Vector3 = b["pos"]
 		var dist: float = b_pos.distance_to(g_pos)
@@ -1104,7 +1339,7 @@ func _detonate_grenade(g: Dictionary) -> void:
 			if push_dir.length_squared() > 0.001:
 				b["vel"] = b["vel"] + push_dir.normalized() * (8.0 * falloff)
 			if float(b["hp"]) <= 0.0:
-				_handle_bot_eliminated(b, "__HE_FRAG__", false, 300)
+				_handle_bot_eliminated(b, "__HE_FRAG__", false, 300, "__YOU__", true)
 
 	var p_dist: float = player_pos.distance_to(g_pos)
 	if p_dist <= blast_radius:
@@ -1243,7 +1478,58 @@ func try_pickup_nearby_weapon() -> bool:
 	push_hud_snapshot()
 	return true
 
-func _handle_bot_eliminated(bot: Dictionary, weapon_short: String, is_hs: bool, reward: int) -> void:
+func _count_alive_on_team(team: GameTypes.Team) -> int:
+	var alive: int = 0
+	if player_team == team and player_hp > 0.0:
+		alive += 1
+	for b in bots:
+		if b["team"] == team and b["state"] != GameTypes.BotAIState.KO:
+			alive += 1
+	return alive
+
+func _finish_round(winner_team: GameTypes.Team, banner_key: String) -> void:
+	if _round_pending_state != "none":
+		return
+	var player_side_won: bool = (winner_team == player_team)
+	_round_pending_state = "won" if player_side_won else "lost"
+	_round_end_delay = 1.6 if player_side_won else 1.25
+	if player_side_won:
+		player_score += 1
+		player_cash = mini(16000, player_cash + 3250)
+	else:
+		bot_score += 1
+		player_cash = mini(16000, player_cash + 1900)
+	_round_banner_key = banner_key
+	_round_banner_arg = 0
+	_round_banner = Localization.format_banner(_round_banner_key, 0)
+	_round_banner_timer = 2.5
+	if _audio() != null:
+		_audio().play_round_sting(player_side_won)
+	push_hud_snapshot()
+
+func _check_team_round_end() -> void:
+	if _round_pending_state != "none":
+		return
+	var ct_alive: int = _count_alive_on_team(GameTypes.Team.CT)
+	var t_alive: int = _count_alive_on_team(GameTypes.Team.T)
+	if ct_alive <= 0:
+		_finish_round(GameTypes.Team.T, "banner_t_won")
+	elif t_alive <= 0:
+		# In Bomb mode, if C4 is already planted, CT must still defuse it!
+		if map_mode == GameTypes.MapMode.BOMB and bomb_state == GameTypes.BombState.PLANTED:
+			return
+		_finish_round(GameTypes.Team.CT, "banner_ct_won")
+
+func _handle_bot_eliminated(
+	bot: Dictionary,
+	weapon_short: String,
+	is_hs: bool,
+	reward: int,
+	killer_name: String = "__YOU__",
+	killer_is_player: bool = true
+) -> void:
+	if bot["state"] == GameTypes.BotAIState.KO:
+		return
 	bot["state"] = GameTypes.BotAIState.KO
 	bot["ko_timer"] = 0.25
 	bot["corpse_removed"] = false
@@ -1253,6 +1539,14 @@ func _handle_bot_eliminated(bot: Dictionary, weapon_short: String, is_hs: bool, 
 	if is_instance_valid(bot["rig"]["root"]):
 		_disable_bot_hitboxes(bot["rig"]["root"])
 
+	# Pass bomb carrier role to another living T bot if carrier died before planting
+	if bool(bot.get("is_bomb_carrier", false)) and bomb_state == GameTypes.BombState.IDLE:
+		bot["is_bomb_carrier"] = false
+		for other in bots:
+			if other["team"] == GameTypes.Team.T and other["state"] != GameTypes.BotAIState.KO:
+				other["is_bomb_carrier"] = true
+				break
+
 	# Drop the bot's weapon on the ground so players can pick it up and swap
 	var bot_wid: String = String(bot["weapon_id"])
 	var bot_spec: Dictionary = GameTypes.WEAPONS[bot_wid]
@@ -1260,13 +1554,15 @@ func _handle_bot_eliminated(bot: Dictionary, weapon_short: String, is_hs: bool, 
 	var drop_res: int = int(ceil(float(bot_spec["reserve_max"]) * 0.5))
 	_spawn_dropped_weapon(bot_wid, bot["pos"], drop_mag, drop_res)
 
-	kills += 1
-	if is_hs:
-		headshots += 1
-	player_cash += reward
+	if killer_is_player:
+		kills += 1
+		if is_hs:
+			headshots += 1
+		player_cash = mini(16000, player_cash + reward)
+
 	killfeed.push_front({
 		"id": _next_kill_id,
-		"killer": "__YOU__",
+		"killer": killer_name,
 		"victim": bot["name"],
 		"weapon": weapon_short,
 		"headshot": is_hs,
@@ -1277,23 +1573,9 @@ func _handle_bot_eliminated(bot: Dictionary, weapon_short: String, is_hs: bool, 
 	if killfeed.size() > 4:
 		killfeed.resize(4)
 
-	var alive: int = 0
-	for b in bots:
-		if b["state"] != GameTypes.BotAIState.KO:
-			alive += 1
-	if alive == 0 and _round_pending_state == "none":
-		_round_pending_state = "won"
-		_round_end_delay = 1.6
-		player_score += 1
-		player_cash += 3250
-		_round_banner_key = "banner_round_won"
-		_round_banner_arg = 0
-		_round_banner = Localization.format_banner(_round_banner_key, 0)
-		_round_banner_timer = 2.5
-		if _audio() != null:
-			_audio().play_round_sting(true)
+	_check_team_round_end()
 
-func _apply_player_damage(raw_dmg: int) -> void:
+func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", weapon_short: String = "__RIFLE__") -> void:
 	if phase != GameTypes.GamePhase.PLAYING or player_hp <= 0.0:
 		return
 	var hp_dmg: int = raw_dmg
@@ -1307,29 +1589,35 @@ func _apply_player_damage(raw_dmg: int) -> void:
 	if _audio() != null:
 		_audio().play_player_hurt()
 
-	if player_hp <= 0.0 and _round_pending_state == "none":
-		_round_pending_state = "lost"
-		_round_end_delay = 0.85
-		bot_score += 1
-		player_cash += 1900
+	if player_hp <= 0.0:
+		is_scoped = false
+		_awp_rescope_pending = false
+		_awp_bolt_timer = 0.0
+		camera.fov = 75.0
+		cancel_grenade_charge()
+		reset_virtual_inputs()
 		killfeed.push_front({
 			"id": _next_kill_id,
-			"killer": "__BOT_SQUAD__",
+			"killer": killer_name,
 			"victim": "__YOU__",
-			"weapon": "__RIFLE__",
+			"weapon": weapon_short,
 			"headshot": false,
 			"timestamp": _elapsed,
 		})
-		_round_banner_key = "banner_round_lost"
-		_round_banner_arg = 0
-		_round_banner = Localization.format_banner(_round_banner_key, 0)
-		_round_banner_timer = 1.8
 		_next_kill_id += 1
 		_killfeed_version += 1
 		if killfeed.size() > 4:
 			killfeed.resize(4)
-		if _audio() != null:
-			_audio().play_round_sting(false)
+
+		var allies_alive: int = _count_alive_on_team(player_team)
+		if allies_alive > 0 and _round_pending_state == "none":
+			_spectating = true
+			_spectate_bot_id = _find_living_ally_id()
+			_update_visible_view_model()
+			push_hud_snapshot()
+		else:
+			_update_visible_view_model()
+			_check_team_round_end()
 
 func _has_line_of_sight(from_pt: Vector3, to_pt: Vector3) -> bool:
 	for box in _colliders:
@@ -1375,16 +1663,187 @@ func _spawn_particle_burst(origin: Vector3, col: Color, count: int) -> void:
 		p["scale"] = randf_range(0.7, 1.5)
 		mm.set_instance_color(idx, col)
 
+func _sync_player_shadow(h_speed: float, crouching: bool) -> void:
+	if _player_shadow_rig.is_empty():
+		return
+	var s_root: Node3D = _player_shadow_rig["root"]
+	s_root.visible = (phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0 and not _spectating)
+	if not s_root.visible:
+		return
+	s_root.position = player_pos
+	s_root.rotation.y = player_yaw
+	var bp: Node3D = _player_shadow_rig["body_pivot"]
+	bp.position.y = -0.32 if crouching else 0.0
+	bp.scale.y = 0.78 if crouching else 1.0
+	var swing: float = sin(_walk_bob_phase) * minf(0.62, h_speed * 0.14) if player_grounded else 0.22
+	_player_shadow_rig["leg_l"].rotation.x = swing
+	_player_shadow_rig["leg_r"].rotation.x = -swing
+
+func _find_living_ally_id() -> String:
+	for b in bots:
+		if bool(b["is_ally"]) and b["state"] != GameTypes.BotAIState.KO:
+			return String(b["id"])
+	return ""
+
+func _get_spectated_ally_name() -> String:
+	var b: Dictionary = _bots_by_id.get(_spectate_bot_id, {})
+	if not b.is_empty() and b["state"] != GameTypes.BotAIState.KO:
+		return String(b["name"])
+	return ""
+
+func _update_spectator_camera(dt: float) -> void:
+	var b: Dictionary = _bots_by_id.get(_spectate_bot_id, {})
+	if b.is_empty() or b["state"] == GameTypes.BotAIState.KO:
+		_spectate_bot_id = _find_living_ally_id()
+		b = _bots_by_id.get(_spectate_bot_id, {})
+	if b.is_empty():
+		return
+	var bpos: Vector3 = b["pos"]
+	var byaw: float = float(b["yaw"])
+	var back_dir := Vector3(-sin(byaw), 0.0, -cos(byaw))
+	var desired_cam: Vector3 = bpos + Vector3(0.0, 2.35, 0.0) + back_dir * 3.4
+	var look_target: Vector3 = bpos + Vector3(0.0, 1.45, 0.0) - back_dir * 6.0
+	camera.position = camera.position.lerp(desired_cam, 1.0 - exp(-8.0 * dt))
+	camera.look_at(look_target, Vector3.UP)
+
+func _plant_bomb_at(site_label: String, plant_pos: Vector3) -> void:
+	if bomb_state != GameTypes.BombState.IDLE and bomb_state != GameTypes.BombState.PLANTING:
+		return
+	var floor_y: float = GameRules.get_support_floor_y(plant_pos.x, plant_pos.z, plant_pos.y + 0.5, 0.3, _colliders, 0.55)
+	bomb_pos = Vector3(plant_pos.x, floor_y, plant_pos.z)
+	bomb_site_label = site_label
+	bomb_state = GameTypes.BombState.PLANTED
+	bomb_timer = BOMB_FUSE_TIME
+	bomb_action_progress = 0.0
+	_bomb_beep_accum = 0.0
+	_bot_defuse_progress = 0.0
+
+	_clear_c4_visual()
+	_c4_rig = ProceduralModels.build_c4_bomb()
+	var c4_root: Node3D = _c4_rig["root"]
+	c4_root.position = bomb_pos
+	_fx_container.add_child(c4_root)
+
+	_round_banner_key = "banner_bomb_planted"
+	_round_banner_arg = 0
+	_round_banner = Localization.format_banner("banner_bomb_planted", site_label)
+	_round_banner_timer = 2.6
+	if _audio() != null:
+		_audio().play_bomb_beep(0.4)
+	push_hud_snapshot()
+
+func _find_site_at_pos(pos: Vector3) -> Dictionary:
+	for s in _map_bomb_sites:
+		var spos: Vector3 = s["pos"]
+		var rad: float = float(s["radius"])
+		var d_h: float = Vector2(pos.x - spos.x, pos.z - spos.z).length()
+		if d_h <= rad and absf(pos.y - spos.y) <= 2.2:
+			return s
+	return {}
+
+func _update_bomb(dt: float) -> void:
+	if map_mode != GameTypes.MapMode.BOMB:
+		bomb_prompt_action = ""
+		bomb_prompt_site = ""
+		bomb_action_progress = 0.0
+		return
+
+	# Check player context prompt & hold action
+	var want_hold: bool = (
+		not _spectating
+		and player_hp > 0.0
+		and not buy_menu_open
+		and _round_pending_state == "none"
+		and (Input.is_key_pressed(KEY_E) or _virtual_bomb_hold)
+	)
+	bomb_prompt_action = ""
+	bomb_prompt_site = ""
+
+	if bomb_state == GameTypes.BombState.IDLE or bomb_state == GameTypes.BombState.PLANTING:
+		if player_team == GameTypes.Team.T and player_hp > 0.0 and not _spectating and _round_pending_state == "none":
+			var site := _find_site_at_pos(player_pos)
+			if not site.is_empty():
+				bomb_prompt_action = "plant"
+				bomb_prompt_site = String(site["label"])
+				if want_hold:
+					bomb_state = GameTypes.BombState.PLANTING
+					bomb_action_progress = minf(1.0, bomb_action_progress + dt / BOMB_PLANT_TIME)
+					if bomb_action_progress >= 1.0:
+						_plant_bomb_at(bomb_prompt_site, player_pos)
+						return
+				else:
+					bomb_state = GameTypes.BombState.IDLE
+					bomb_action_progress = 0.0
+			else:
+				if bomb_state == GameTypes.BombState.PLANTING:
+					bomb_state = GameTypes.BombState.IDLE
+				bomb_action_progress = 0.0
+		else:
+			bomb_action_progress = 0.0
+	elif bomb_state == GameTypes.BombState.PLANTED or bomb_state == GameTypes.BombState.DEFUSING:
+		bomb_timer = maxf(0.0, bomb_timer - dt)
+
+		# Escalating C4 beep & LED pulse
+		var urgency: float = clampf(1.0 - bomb_timer / BOMB_FUSE_TIME, 0.0, 1.0)
+		var beep_interval: float = lerpf(1.0, 0.16, urgency * urgency)
+		_bomb_beep_accum += dt
+		if _bomb_beep_accum >= beep_interval:
+			_bomb_beep_accum = 0.0
+			if _audio() != null:
+				_audio().play_bomb_beep(urgency)
+		if not _c4_rig.is_empty():
+			var led: Node3D = _c4_rig["led"]
+			if is_instance_valid(led):
+				led.visible = (_bomb_beep_accum < beep_interval * 0.45)
+
+		if bomb_timer <= 0.0:
+			bomb_state = GameTypes.BombState.EXPLODED
+			bomb_action_progress = 0.0
+			_clear_c4_visual()
+			if _audio() != null:
+				_audio().play_explosion(false)
+			_spawn_particle_burst(bomb_pos + Vector3(0.0, 0.6, 0.0), Color("#ff7b29"), 40)
+			_camera_trauma = 1.0
+			_finish_round(GameTypes.Team.T, "banner_bomb_exploded")
+			return
+
+		# Player CT defuse check
+		if player_team == GameTypes.Team.CT and player_hp > 0.0 and not _spectating and _round_pending_state == "none":
+			var d_bomb: float = player_pos.distance_to(bomb_pos)
+			if d_bomb <= BOMB_DEFUSE_RADIUS:
+				bomb_prompt_action = "defuse"
+				bomb_prompt_site = bomb_site_label
+				if want_hold:
+					bomb_state = GameTypes.BombState.DEFUSING
+					bomb_action_progress = minf(1.0, bomb_action_progress + dt / BOMB_DEFUSE_TIME)
+					if bomb_action_progress >= 1.0:
+						bomb_state = GameTypes.BombState.DEFUSED
+						bomb_action_progress = 0.0
+						_clear_c4_visual()
+						_play_click(1500.0)
+						_finish_round(GameTypes.Team.CT, "banner_bomb_defused")
+						return
+				else:
+					bomb_state = GameTypes.BombState.PLANTED
+					bomb_action_progress = 0.0
+			else:
+				if bomb_state == GameTypes.BombState.DEFUSING:
+					bomb_state = GameTypes.BombState.PLANTED
+				bomb_action_progress = 0.0
+
 func _update_player(dt: float) -> void:
-	var key_turn_speed: float = 2.0
+	var sens_mul: float = Localization.get_camera_sensitivity()
+	var inv_x: float = -1.0 if Localization.get_invert_mouse_x() else 1.0
+	var inv_y: float = -1.0 if Localization.get_invert_mouse_y() else 1.0
+	var key_turn_speed: float = 2.0 * sens_mul
 	if Input.is_key_pressed(KEY_LEFT):
-		player_yaw += key_turn_speed * dt
+		player_yaw += key_turn_speed * dt * inv_x
 	if Input.is_key_pressed(KEY_RIGHT):
-		player_yaw -= key_turn_speed * dt
+		player_yaw -= key_turn_speed * dt * inv_x
 	if Input.is_key_pressed(KEY_UP):
-		player_pitch = clampf(player_pitch + 1.5 * dt, -1.4, 1.4)
+		player_pitch = clampf(player_pitch + 1.5 * sens_mul * dt * inv_y, -1.4, 1.4)
 	if Input.is_key_pressed(KEY_DOWN):
-		player_pitch = clampf(player_pitch - 1.5 * dt, -1.4, 1.4)
+		player_pitch = clampf(player_pitch - 1.5 * sens_mul * dt * inv_y, -1.4, 1.4)
 
 	var kb_fwd: float = (1.0 if Input.is_action_pressed("move_forward") else 0.0) - (1.0 if Input.is_action_pressed("move_back") else 0.0)
 	var kb_str: float = (1.0 if Input.is_action_pressed("move_right") else 0.0) - (1.0 if Input.is_action_pressed("move_left") else 0.0)
@@ -1463,7 +1922,7 @@ func _update_player(dt: float) -> void:
 			if _audio() != null:
 				_audio().play_footstep()
 			for b in bots:
-				if b["pos"].distance_to(player_pos) <= 12.0:
+				if not bool(b["is_ally"]) and b["pos"].distance_to(player_pos) <= 12.0:
 					b["last_heard_pos"] = player_pos
 					b["time_since_heard"] = 0.0
 
@@ -1473,6 +1932,31 @@ func _update_player(dt: float) -> void:
 		_spray_reset_timer -= dt
 		if _spray_reset_timer <= 0.0:
 			_spray_count = 0
+
+	# AWP bolt-action cycle & automatic re-scope after cycling next round
+	var bolt_pull_norm: float = 0.0
+	if _awp_bolt_timer > 0.0:
+		_awp_bolt_timer = maxf(0.0, _awp_bolt_timer - dt)
+		var cycle_frac: float = 1.0 - (_awp_bolt_timer / maxf(0.01, _awp_bolt_duration))
+		bolt_pull_norm = sin(cycle_frac * PI)
+		if not _awp_bolt_sound_played and cycle_frac >= 0.42:
+			_awp_bolt_sound_played = true
+			if _audio() != null:
+				_audio().play_bolt_cycle()
+		if _awp_bolt_timer <= 0.0 and _awp_rescope_pending:
+			_awp_rescope_pending = false
+			if get_active_weapon_id() == "awp" and not is_reloading and not buy_menu_open and phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0:
+				is_scoped = true
+				camera.fov = 28.0
+				_play_click(1450.0)
+				_update_visible_view_model()
+				push_hud_snapshot()
+
+	if view_models.has("awp"):
+		var bolt_node: Node3D = view_models["awp"].get("slide_or_bolt", null)
+		if bolt_node != null:
+			bolt_node.position = Vector3(0.030, 0.040 + bolt_pull_norm * 0.016, 0.04 + bolt_pull_norm * 0.075)
+			bolt_node.rotation.z = bolt_pull_norm * 0.85
 
 	if _grenade_charging:
 		_grenade_charge_ratio = minf(1.0, _grenade_charge_ratio + dt / GRENADE_CHARGE_TIME)
@@ -1518,16 +2002,68 @@ func _update_player(dt: float) -> void:
 	var reload_dip: float = (sin((_reload_timer / maxf(0.1, float(spec["reload_time"]))) * PI) * 0.14) if is_reloading else 0.0
 	var knife_slash: float = (sin((_knife_swing_timer / 0.22) * PI) * 0.55) if _knife_swing_timer > 0.0 else 0.0
 	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
+	var bolt_tilt: float = bolt_pull_norm * 0.22 if get_active_weapon_id() == "awp" else 0.0
 	view_model_mount.position = Vector3(
-		0.24 + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06,
-		-0.22 + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05,
-		-0.35 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14
+		0.24 + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06 - bolt_tilt * 0.08,
+		-0.22 + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05,
+		-0.35 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14 + bolt_tilt * 0.06
 	)
-	view_model_mount.rotation = Vector3(_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35, knife_slash * 0.9, knife_slash * 0.4 - charge_pull * 0.18)
+	view_model_mount.rotation = Vector3(_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45, knife_slash * 0.9, knife_slash * 0.4 - charge_pull * 0.18 + bolt_tilt * 0.65)
+	_sync_player_shadow(h_speed, crouching)
+
+func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
+	if not combat_mode:
+		return {"can_see": false, "target_id": "", "target_pos": Vector3.ZERO, "dist": 999.0}
+
+	var b_pos: Vector3 = bot["pos"]
+	var bot_eye := Vector3(b_pos.x, b_pos.y + 1.62, b_pos.z)
+	var bot_team: GameTypes.Team = bot["team"]
+
+	# Build small candidate list of closest living opposing units (max 2 LOS checks for 60fps in 10v10)
+	var c1_id: String = ""
+	var c1_pos := Vector3.ZERO
+	var c1_dist: float = 56.0
+	var c2_id: String = ""
+	var c2_pos := Vector3.ZERO
+	var c2_dist: float = 56.0
+
+	if bot_team != player_team and player_hp > 0.0 and not _spectating:
+		var pd: float = b_pos.distance_to(player_pos)
+		if pd < c1_dist:
+			c1_dist = pd
+			c1_id = "__PLAYER__"
+			c1_pos = player_pos
+
+	for other in bots:
+		if other["team"] == bot_team or other["state"] == GameTypes.BotAIState.KO:
+			continue
+		var opos: Vector3 = other["pos"]
+		var d: float = b_pos.distance_to(opos)
+		if d < c1_dist:
+			c2_dist = c1_dist
+			c2_id = c1_id
+			c2_pos = c1_pos
+			c1_dist = d
+			c1_id = String(other["id"])
+			c1_pos = opos
+		elif d < c2_dist:
+			c2_dist = d
+			c2_id = String(other["id"])
+			c2_pos = opos
+
+	if not c1_id.is_empty():
+		var eye1 := Vector3(c1_pos.x, c1_pos.y + 1.5, c1_pos.z)
+		if _has_line_of_sight(bot_eye, eye1):
+			return {"can_see": true, "target_id": c1_id, "target_pos": c1_pos, "dist": c1_dist}
+	if not c2_id.is_empty():
+		var eye2 := Vector3(c2_pos.x, c2_pos.y + 1.5, c2_pos.z)
+		if _has_line_of_sight(bot_eye, eye2):
+			return {"can_see": true, "target_id": c2_id, "target_pos": c2_pos, "dist": c2_dist}
+	return {"can_see": false, "target_id": "", "target_pos": c1_pos if not c1_id.is_empty() else b_pos, "dist": c1_dist}
 
 func _update_bots(dt: float, combat_mode: bool) -> void:
 	var tuning: Dictionary = GameRules.get_difficulty_tuning(difficulty)
-	var player_eye := Vector3(player_pos.x, player_pos.y + 1.5, player_pos.z)
+	var bot_defusing_this_frame: bool = false
 
 	for bot in bots:
 		if bot["state"] == GameTypes.BotAIState.KO:
@@ -1575,22 +2111,49 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 				bot["ammo_in_mag"] = bot["max_mag"]
 
 		var b_pos: Vector3 = bot["pos"]
-		var bot_eye := Vector3(b_pos.x, b_pos.y + 1.62, b_pos.z)
-		var dist_to_player: float = bot_eye.distance_to(player_eye)
 		var los_timer: float = float(bot["los_timer"]) - dt
 		var can_see: bool = false
-		if not combat_mode or player_hp <= 0.0 or dist_to_player >= 56.0:
+		var target_id: String = String(bot.get("target_id", ""))
+		var target_pos: Vector3 = bot.get("target_pos", b_pos)
+		var dist_to_target: float = 50.0
+
+		if not combat_mode:
 			bot["cached_can_see"] = false
+			bot["target_id"] = ""
 			bot["los_timer"] = 0.0
 		elif los_timer <= 0.0:
-			can_see = _has_line_of_sight(bot_eye, player_eye)
+			var acq: Dictionary = _acquire_bot_target(bot, true)
+			can_see = bool(acq["can_see"])
+			target_id = String(acq["target_id"])
+			target_pos = acq["target_pos"]
+			dist_to_target = float(acq["dist"])
 			bot["cached_can_see"] = can_see
-			bot["los_timer"] = 0.08
+			bot["target_id"] = target_id
+			bot["target_pos"] = target_pos
+			bot["los_timer"] = 0.11
 		else:
 			bot["los_timer"] = los_timer
 			can_see = bool(bot["cached_can_see"])
+			if can_see:
+				if target_id == "__PLAYER__":
+					if player_hp <= 0.0 or _spectating:
+						can_see = false
+						bot["cached_can_see"] = false
+						target_id = ""
+					else:
+						target_pos = player_pos
+				elif not target_id.is_empty():
+					var tb: Dictionary = _bots_by_id.get(target_id, {})
+					if tb.is_empty() or tb["state"] == GameTypes.BotAIState.KO:
+						can_see = false
+						bot["cached_can_see"] = false
+						target_id = ""
+					else:
+						target_pos = tb["pos"]
+				dist_to_target = b_pos.distance_to(target_pos)
+
 		if can_see:
-			bot["last_heard_pos"] = player_pos
+			bot["last_heard_pos"] = target_pos
 			bot["time_since_heard"] = 0.0
 
 		var prev_state: GameTypes.BotAIState = bot["state"]
@@ -1600,9 +2163,9 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 			int(bot["ammo_in_mag"]),
 			float(bot["blind_timer"]),
 			can_see,
-			dist_to_player,
+			dist_to_target,
 			float(bot["time_since_heard"]),
-			not MapData.COVER_SPOTS.is_empty(),
+			not _map_cover_spots.is_empty(),
 			bot["archetype"],
 			difficulty
 		)
@@ -1610,20 +2173,21 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		if next_state == GameTypes.BotAIState.RELOAD and prev_state != GameTypes.BotAIState.RELOAD:
 			bot["reload_timer"] = 2.0
 
-		# Visor color cue
+		# Team-colored visor cues (CT cyan, T amber, red when engaging, white when blinded)
 		var visor_mat: StandardMaterial3D = rig["visor_mat"]
+		var is_ct: bool = (bot["team"] == GameTypes.Team.CT)
 		if next_state == GameTypes.BotAIState.BLINDED:
 			visor_mat.albedo_color = Color.WHITE
 			visor_mat.emission = Color("#e2e8f0")
 		elif next_state == GameTypes.BotAIState.ENGAGE:
-			visor_mat.albedo_color = Color("#ff3b30")
-			visor_mat.emission = Color("#dc2626")
+			visor_mat.albedo_color = Color("#ff3b30") if not is_ct else Color("#60a5fa")
+			visor_mat.emission = Color("#dc2626") if not is_ct else Color("#2563eb")
 		elif next_state == GameTypes.BotAIState.TAKE_COVER or next_state == GameTypes.BotAIState.RELOAD:
 			visor_mat.albedo_color = Color("#38bdf8")
 			visor_mat.emission = Color("#0284c7")
 		else:
-			visor_mat.albedo_color = Color("#f59e0b")
-			visor_mat.emission = Color("#d97706")
+			visor_mat.albedo_color = Color("#38bdf8") if is_ct else Color("#f59e0b")
+			visor_mat.emission = Color("#0284c7") if is_ct else Color("#d97706")
 
 		var has_target: bool = false
 		var move_target := Vector3.ZERO
@@ -1636,10 +2200,10 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 			b_vel.x *= 0.85
 			b_vel.z *= 0.85
 			head_group.rotation.y = sin(_elapsed * 9.0) * 0.45
-		elif next_state == GameTypes.BotAIState.ENGAGE:
+		elif next_state == GameTypes.BotAIState.ENGAGE and not target_id.is_empty():
 			head_group.rotation.y = 0.0
-			var to_p: Vector3 = player_pos - b_pos
-			var target_yaw: float = atan2(to_p.x, to_p.z)
+			var to_t: Vector3 = target_pos - b_pos
+			var target_yaw: float = atan2(to_t.x, to_t.z)
 			bot["yaw"] = lerp_angle(float(bot["yaw"]), target_yaw, 1.0 - exp(-10.0 * dt))
 
 			bot["strafe_phase"] = float(bot["strafe_phase"]) + dt * float(tuning["strafe_frequency"])
@@ -1649,32 +2213,57 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 			b_vel.z = -sin(byaw) * strafe * move_speed * 0.65
 
 			bot["reaction_timer"] = float(bot["reaction_timer"]) + dt
+			var target_eye := Vector3(target_pos.x, target_pos.y + 1.45, target_pos.z)
 			if bot["archetype"] == GameTypes.BotArchetype.SNIPER and float(bot["fire_cooldown"]) < 0.45 and float(bot["reaction_timer"]) >= float(tuning["reaction_delay"]) * 0.5:
 				laser.visible = true
 				var mp: Node3D = rig["muzzle_point"]
-				_orient_beam(laser, mp.global_position, player_eye)
+				_orient_beam(laser, mp.global_position, target_eye)
 
 			if float(bot["reaction_timer"]) >= float(tuning["reaction_delay"]) and float(bot["fire_cooldown"]) <= 0.0:
-				_fire_bot_weapon(bot, float(tuning["aim_error_rad"]), float(tuning["headshot_chance"]))
+				_fire_bot_weapon(bot, target_id, target_pos, float(tuning["aim_error_rad"]), float(tuning["headshot_chance"]))
 		elif next_state == GameTypes.BotAIState.TAKE_COVER or next_state == GameTypes.BotAIState.RELOAD:
 			var c_timer: float = float(bot["cover_timer"]) - dt
-			if c_timer <= 0.0 or prev_state != next_state:
-				var best_spot: Vector3 = MapData.COVER_SPOTS[0]
+			if (c_timer <= 0.0 or prev_state != next_state) and not _map_cover_spots.is_empty():
+				var threat_eye := Vector3(target_pos.x, target_pos.y + 1.45, target_pos.z)
+				var best_spot: Vector3 = _map_cover_spots[0]
 				var best_score: float = -1e9
-				for c in MapData.COVER_SPOTS:
+				for c in _map_cover_spots:
 					var d_bot: float = Vector2(c.x - b_pos.x, c.z - b_pos.z).length()
-					var blocked: bool = not _has_line_of_sight(Vector3(c.x, c.y + 1.4, c.z), player_eye)
+					var blocked: bool = not _has_line_of_sight(Vector3(c.x, c.y + 1.4, c.z), threat_eye)
 					var score: float = (30.0 if blocked else 0.0) - d_bot
 					if score > best_score:
 						best_score = score
 						best_spot = c
 				bot["cached_cover_spot"] = best_spot
-				bot["cover_timer"] = 0.30
+				bot["cover_timer"] = 0.35
 			else:
 				bot["cover_timer"] = c_timer
 			move_target = bot["cached_cover_spot"]
 			has_target = true
 			move_speed *= 1.1
+		elif combat_mode and map_mode == GameTypes.MapMode.BOMB and bomb_state == GameTypes.BombState.PLANTED and is_ct and _round_pending_state == "none":
+			# CT bots prioritize moving to planted C4 and defusing it
+			bot["reaction_timer"] = 0.0
+			var d_c4: float = Vector2(bomb_pos.x - b_pos.x, bomb_pos.z - b_pos.z).length()
+			if d_c4 <= 2.3:
+				b_vel.x *= 0.75
+				b_vel.z *= 0.75
+				bot_defusing_this_frame = true
+			else:
+				move_target = bomb_pos
+				has_target = true
+				move_speed *= 1.05
+		elif combat_mode and map_mode == GameTypes.MapMode.BOMB and bomb_state == GameTypes.BombState.IDLE and bool(bot.get("is_bomb_carrier", false)) and not _map_bomb_sites.is_empty() and _round_pending_state == "none":
+			# T bomb carrier pushes toward Site A/B and plants when clear
+			bot["reaction_timer"] = 0.0
+			var site_idx: int = int(round_num) % _map_bomb_sites.size()
+			var site: Dictionary = _map_bomb_sites[site_idx]
+			var spos: Vector3 = site["pos"]
+			if Vector2(spos.x - b_pos.x, spos.z - b_pos.z).length() <= float(site["radius"]) * 0.75:
+				_plant_bomb_at(String(site["label"]), b_pos)
+			else:
+				move_target = spos
+				has_target = true
 		elif next_state == GameTypes.BotAIState.INVESTIGATE or next_state == GameTypes.BotAIState.FLANK:
 			bot["reaction_timer"] = 0.0
 			move_target = bot["last_heard_pos"]
@@ -1684,14 +2273,15 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		else:
 			bot["reaction_timer"] = 0.0
 			var route: Array = bot["patrol_route"]
-			var p_idx: int = int(bot["patrol_idx"])
-			var wp: Vector3 = route[p_idx]
-			if Vector2(wp.x - b_pos.x, wp.z - b_pos.z).length() < 1.6:
-				p_idx = (p_idx + 1) % route.size()
-				bot["patrol_idx"] = p_idx
-			move_target = route[p_idx]
-			has_target = true
-			move_speed *= 0.78
+			if not route.is_empty():
+				var p_idx: int = int(bot["patrol_idx"]) % route.size()
+				var wp: Vector3 = route[p_idx]
+				if Vector2(wp.x - b_pos.x, wp.z - b_pos.z).length() < 1.8:
+					p_idx = (p_idx + 1) % route.size()
+					bot["patrol_idx"] = p_idx
+				move_target = route[p_idx]
+				has_target = true
+				move_speed *= 0.82
 
 		if has_target:
 			var dx: float = move_target.x - b_pos.x
@@ -1747,7 +2337,17 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		rig["leg_l"].rotation.x = swing
 		rig["leg_r"].rotation.x = -swing
 
-func _fire_bot_weapon(bot: Dictionary, aim_error_rad: float, headshot_chance: float) -> void:
+	if bot_defusing_this_frame and bomb_state == GameTypes.BombState.PLANTED and _round_pending_state == "none":
+		_bot_defuse_progress += dt / BOMB_DEFUSE_TIME
+		if _bot_defuse_progress >= 1.0:
+			bomb_state = GameTypes.BombState.DEFUSED
+			_bot_defuse_progress = 0.0
+			_clear_c4_visual()
+			_finish_round(GameTypes.Team.CT, "banner_bomb_defused")
+	else:
+		_bot_defuse_progress = maxf(0.0, _bot_defuse_progress - dt * 0.5)
+
+func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, aim_error_rad: float, headshot_chance: float) -> void:
 	var wid: String = String(bot["weapon_id"])
 	var spec: Dictionary = GameTypes.WEAPONS[wid]
 	bot["ammo_in_mag"] = maxi(0, int(bot["ammo_in_mag"]) - 1)
@@ -1755,12 +2355,12 @@ func _fire_bot_weapon(bot: Dictionary, aim_error_rad: float, headshot_chance: fl
 
 	var mp: Node3D = bot["rig"]["muzzle_point"]
 	var muzzle_pos: Vector3 = mp.global_position
-	var dist: float = muzzle_pos.distance_to(player_pos)
-	var atten: float = maxf(0.15, 1.0 - dist / 45.0)
+	var dist_to_cam: float = muzzle_pos.distance_to(camera.global_position)
+	var atten: float = maxf(0.10, 1.0 - dist_to_cam / 48.0)
 	if _audio() != null:
-		_audio().play_gunshot(wid, atten * 0.65)
+		_audio().play_gunshot(wid, atten * 0.58)
 
-	var target_center := Vector3(player_pos.x, player_pos.y + 1.4, player_pos.z)
+	var target_center := Vector3(target_pos.x, target_pos.y + 1.38, target_pos.z)
 	var dir: Vector3 = (target_center - muzzle_pos).normalized()
 	dir += Vector3(
 		randf_range(-aim_error_rad, aim_error_rad),
@@ -1770,21 +2370,35 @@ func _fire_bot_weapon(bot: Dictionary, aim_error_rad: float, headshot_chance: fl
 	dir = dir.normalized()
 
 	var end_pt: Vector3 = muzzle_pos + dir * 50.0
-	var player_eye := Vector3(player_pos.x, player_pos.y + 1.35, player_pos.z)
-	var to_player: Vector3 = player_eye - muzzle_pos
-	var proj: float = to_player.dot(dir)
+	var to_target: Vector3 = target_center - muzzle_pos
+	var proj: float = to_target.dot(dir)
 
-	var hit_player: bool = false
-	if proj > 0.0 and proj < 55.0:
+	var hit_target: bool = false
+	if proj > 0.0 and proj < 56.0:
 		var closest: Vector3 = muzzle_pos + dir * proj
-		if closest.distance_to(player_eye) < 0.48 and _has_line_of_sight(muzzle_pos, closest):
-			hit_player = true
+		if closest.distance_to(target_center) < 0.52 and _has_line_of_sight(muzzle_pos, closest):
+			hit_target = true
 			end_pt = closest
 			var is_head: bool = randf() < headshot_chance
 			var base_dmg: float = 48.0 if bot["archetype"] == GameTypes.BotArchetype.SNIPER else 16.0
-			_apply_player_damage(int(round(base_dmg * 1.65)) if is_head else int(base_dmg))
+			var final_dmg: int = int(round(base_dmg * 1.65)) if is_head else int(base_dmg)
 
-	if not hit_player:
+			if target_id == "__PLAYER__":
+				if not bool(bot["is_ally"]):
+					_apply_player_damage(final_dmg, String(bot["name"]), String(spec["short_name"]))
+			else:
+				var target_bot: Dictionary = _bots_by_id.get(target_id, {})
+				if not target_bot.is_empty() and target_bot["state"] != GameTypes.BotAIState.KO and target_bot["team"] != bot["team"]:
+					target_bot["hp"] = maxf(0.0, float(target_bot["hp"]) - float(final_dmg))
+					target_bot["hit_flash_timer"] = 0.055
+					target_bot["last_heard_pos"] = bot["pos"]
+					target_bot["time_since_heard"] = 0.0
+					target_bot["vel"] = target_bot["vel"] + dir * 1.1
+					_spawn_particle_burst(closest, Color("#ff453a") if is_head else Color("#d9483b"), 5)
+					if float(target_bot["hp"]) <= 0.0:
+						_handle_bot_eliminated(target_bot, String(spec["short_name"]), is_head, 0, String(bot["name"]), false)
+
+	if not hit_target:
 		for box in _colliders:
 			var t: float = GameRules.intersect_segment_aabb(muzzle_pos, end_pt, box)
 			if t >= 0.0:
@@ -1908,16 +2522,33 @@ func get_hud_snapshot() -> Dictionary:
 	)
 
 	var radar_blips: Array[Dictionary] = []
-	var alive_count: int = 0
+	var enemy_alive: int = 0
+	var enemy_total: int = 0
+	var ally_alive: int = 1 if player_hp > 0.0 else 0
+	var ally_total: int = 1
 	for b in bots:
+		var is_ally: bool = bool(b["is_ally"])
+		if is_ally:
+			ally_total += 1
+		else:
+			enemy_total += 1
 		if b["state"] != GameTypes.BotAIState.KO:
-			alive_count += 1
+			if is_ally:
+				ally_alive += 1
+			else:
+				enemy_alive += 1
 			radar_blips.append({
 				"id": b["id"],
 				"x": float(b["pos"].x),
 				"z": float(b["pos"].z),
 				"state": b["state"],
+				"is_ally": is_ally,
 			})
+
+	var ct_alive: int = ally_alive if player_team == GameTypes.Team.CT else enemy_alive
+	var ct_total: int = ally_total if player_team == GameTypes.Team.CT else enemy_total
+	var t_alive: int = ally_alive if player_team == GameTypes.Team.T else enemy_alive
+	var t_total: int = ally_total if player_team == GameTypes.Team.T else enemy_total
 
 	var slot_summary: Dictionary = {
 		1: {"id": slots[1]["id"], "name": GameTypes.WEAPONS[slots[1]["id"]]["short_name"]} if slots.get(1, null) != null else null,
@@ -1937,8 +2568,29 @@ func get_hud_snapshot() -> Dictionary:
 		"max_rounds": MAX_ROUNDS,
 		"player_score": player_score,
 		"bot_score": bot_score,
-		"bots_alive": alive_count,
-		"total_bots": bots.size(),
+		"bots_alive": enemy_alive,
+		"total_bots": enemy_total,
+		"ally_alive": ally_alive,
+		"ally_total": ally_total,
+		"ct_alive": ct_alive,
+		"ct_total": ct_total,
+		"t_alive": t_alive,
+		"t_total": t_total,
+		"player_team": player_team,
+		"map_id": selected_map_id,
+		"map_mode": map_mode,
+		"bomb_state": bomb_state,
+		"bomb_site_label": bomb_site_label,
+		"bomb_timer": bomb_timer,
+		"bomb_pos_x": bomb_pos.x,
+		"bomb_pos_z": bomb_pos.z,
+		"bomb_action_progress": bomb_action_progress,
+		"bomb_prompt_action": bomb_prompt_action,
+		"bomb_prompt_site": bomb_prompt_site,
+		"spectating": _spectating,
+		"spectate_ally_name": _get_spectated_ally_name(),
+		"awp_bolt_cycling": _awp_bolt_timer > 0.0,
+		"awp_rescope_pending": _awp_rescope_pending,
 		"active_slot": active_slot,
 		"active_weapon_id": active_id,
 		"active_weapon_name": spec["name"],

@@ -6,7 +6,11 @@ extends CanvasLayer
 var game: FpsGameController
 var selected_difficulty: GameTypes.BotDifficulty = GameTypes.BotDifficulty.TACTICAL
 var selected_bot_count: int = 4
+var selected_map_mode: GameTypes.MapMode = GameTypes.MapMode.BOMB
+var selected_map_id: String = MapData.DEFAULT_MAP_ID
+var selected_team: GameTypes.Team = GameTypes.Team.CT
 var buy_open: bool = false
+var settings_open: bool = false
 var muted: bool = false
 var _last_hud: Dictionary = {}
 
@@ -15,6 +19,7 @@ var _font_bold: Font
 
 # Top-level containers
 var _title_root: Control
+var _settings_root: Control
 var _hud_root: Control
 var _buy_root: Control
 var _pause_root: Control
@@ -24,22 +29,52 @@ var _gameover_root: Control
 var _title_scrim: ColorRect
 var _title_margin: MarginContainer
 var _title_sub_lbl: Label
+var _title_mode_lbl: Label
+var _title_map_lbl: Label
+var _title_team_lbl: Label
 var _title_diff_lbl: Label
 var _title_cnt_lbl: Label
+var _title_cnt_val_lbl: Label
 var _title_lang_lbl: Label
 var _title_touch_lbl: Label
 var _title_deploy_btn: Button
+var _title_settings_btn: Button
 var _title_info_lbl: Label
 var _title_privacy_btn: Button
 var _title_ad_privacy_btn: Button
 var _title_meta_lbl: Label
 var _title_hint_lbl: Label
+var _mode_buttons: Dictionary = {}
+var _map_buttons: Dictionary = {}
+var _map_row: HBoxContainer
+var _team_buttons: Dictionary = {}
 var _diff_buttons: Dictionary = {}
 var _count_buttons: Dictionary = {}
 var _lang_buttons_title: Dictionary = {}
 var _lang_buttons_pause: Dictionary = {}
 var _touch_buttons_title: Dictionary = {}
 var _touch_buttons_pause: Dictionary = {}
+
+# Settings controls (shared between Title Settings Modal & Pause Modal)
+var _settings_margin: MarginContainer
+var _settings_title_lbl: Label
+var _settings_sens_lbl: Label
+var _settings_sens_val: Label
+var _settings_sens_slider: HSlider
+var _settings_inv_y_lbl: Label
+var _settings_inv_y_btn: Button
+var _settings_inv_x_lbl: Label
+var _settings_inv_x_btn: Button
+var _settings_close_btn: Button
+
+var _pause_sens_lbl: Label
+var _pause_sens_val: Label
+var _pause_sens_slider: HSlider
+var _pause_inv_y_lbl: Label
+var _pause_inv_y_btn: Button
+var _pause_inv_x_lbl: Label
+var _pause_inv_x_btn: Button
+var _syncing_sliders: bool = false
 
 # HUD references
 var _crosshair: CrosshairControl
@@ -80,6 +115,14 @@ var _pointer_hint: PanelContainer
 var _pointer_hint_lbl: Label
 var _pickup_prompt_panel: PanelContainer
 var _pickup_prompt_lbl: Label
+var _bomb_timer_panel: PanelContainer
+var _bomb_timer_lbl: Label
+var _bomb_prompt_panel: PanelContainer
+var _bomb_prompt_lbl: Label
+var _bomb_progress_bar: ProgressBar
+var _spectator_panel: PanelContainer
+var _spectator_lbl: Label
+var _spectator_skip_btn: Button
 
 var _touch_mode: String = "auto"
 var _touch_device_detected: bool = false
@@ -153,6 +196,7 @@ func _ready() -> void:
 	_load_fonts()
 	game = get_parent() as FpsGameController
 	_build_title_screen()
+	_build_settings_modal()
 	_build_hud()
 	_build_buy_menu()
 	_build_pause_modal()
@@ -266,7 +310,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc: Key = event.physical_keycode
 		if game.phase == GameTypes.GamePhase.TITLE:
-			if kc == KEY_ENTER or kc == KEY_SPACE:
+			if settings_open and kc == KEY_ESCAPE:
+				_set_settings_open(false)
+				get_viewport().set_input_as_handled()
+				return
+			if not settings_open and (kc == KEY_ENTER or kc == KEY_SPACE):
 				_start_match()
 				get_viewport().set_input_as_handled()
 			return
@@ -413,6 +461,10 @@ func _wire_touch_controls() -> void:
 		if game != null:
 			game.trigger_virtual_pickup()
 	)
+	_touch_controls.bomb_hold_changed.connect(func(held: bool):
+		if game != null:
+			game.set_virtual_bomb_hold(held)
+	)
 	_touch_controls.touch_input_detected.connect(_on_touch_input_detected)
 	_touch_controls.safe_insets_changed.connect(_apply_hud_layout)
 
@@ -463,14 +515,14 @@ func _apply_hud_layout() -> void:
 		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0, safe_t + 16.0))))
 		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(24.0, safe_b + 14.0))))
 	if _title_scrim != null:
-		_title_scrim.offset_right = 590.0 + maxf(0.0, safe_l - 24.0)
+		_title_scrim.offset_right = 660.0 + maxf(0.0, safe_l - 24.0)
 
-	# Safe Area for modal overlays (Buy Menu, Pause, Game Over)
+	# Safe Area for modal overlays (Settings, Buy Menu, Pause, Game Over)
 	var modal_l: int = int(round(maxf(16.0, safe_l + 12.0)))
 	var modal_r: int = int(round(maxf(16.0, safe_r + 12.0)))
 	var modal_t: int = int(round(maxf(12.0, safe_t + 10.0)))
 	var modal_b: int = int(round(maxf(12.0, safe_b + 12.0)))
-	for m_cont in [_buy_margin, _pause_margin, _gameover_margin]:
+	for m_cont in [_settings_margin, _buy_margin, _pause_margin, _gameover_margin]:
 		if m_cont != null:
 			m_cont.add_theme_constant_override("margin_left", modal_l)
 			m_cont.add_theme_constant_override("margin_right", modal_r)
@@ -545,6 +597,106 @@ func _apply_hud_layout() -> void:
 	if _pickup_prompt_panel != null:
 		_pickup_prompt_panel.offset_top = (-162.0 - safe_b) if _touch_active else (-136.0 - safe_b)
 		_pickup_prompt_panel.offset_bottom = (-126.0 - safe_b) if _touch_active else (-100.0 - safe_b)
+	if _bomb_prompt_panel != null:
+		_bomb_prompt_panel.offset_top = (-224.0 - safe_b) if _touch_active else (-192.0 - safe_b)
+		_bomb_prompt_panel.offset_bottom = (-170.0 - safe_b) if _touch_active else (-140.0 - safe_b)
+	if _spectator_panel != null:
+		_spectator_panel.offset_top = (-78.0 - safe_b)
+		_spectator_panel.offset_bottom = (-28.0 - safe_b)
+
+func _set_settings_open(open_state: bool) -> void:
+	settings_open = open_state
+	if _settings_root != null:
+		_settings_root.visible = open_state
+
+func _set_camera_sensitivity_ui(val: float) -> void:
+	Localization.set_camera_sensitivity(val)
+	_sync_settings_controls()
+
+func _toggle_invert_mouse_y() -> void:
+	Localization.set_invert_mouse_y(not Localization.get_invert_mouse_y())
+	_sync_settings_controls()
+
+func _toggle_invert_mouse_x() -> void:
+	Localization.set_invert_mouse_x(not Localization.get_invert_mouse_x())
+	_sync_settings_controls()
+
+func _sync_settings_controls() -> void:
+	var sens: float = Localization.get_camera_sensitivity()
+	var inv_y: bool = Localization.get_invert_mouse_y()
+	var inv_x: bool = Localization.get_invert_mouse_x()
+	var sens_str: String = "%.2fx" % sens
+	var on_str: String = Localization.tr_key("state_on")
+	var off_str: String = Localization.tr_key("state_off")
+	_syncing_sliders = true
+	if _settings_sens_slider != null:
+		_settings_sens_slider.value = sens
+	if _settings_sens_val != null:
+		_settings_sens_val.text = sens_str
+	if _pause_sens_slider != null:
+		_pause_sens_slider.value = sens
+	if _pause_sens_val != null:
+		_pause_sens_val.text = sens_str
+	_syncing_sliders = false
+	for btn_y in [_settings_inv_y_btn, _pause_inv_y_btn]:
+		if btn_y != null:
+			btn_y.text = on_str if inv_y else off_str
+			if inv_y:
+				_style_button(btn_y, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			else:
+				_style_button(btn_y, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	for btn_x in [_settings_inv_x_btn, _pause_inv_x_btn]:
+		if btn_x != null:
+			btn_x.text = on_str if inv_x else off_str
+			if inv_x:
+				_style_button(btn_x, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			else:
+				_style_button(btn_x, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+
+func _select_map_mode(mode: GameTypes.MapMode) -> void:
+	selected_map_mode = mode
+	var maps_in_mode: Array[Dictionary] = MapData.get_maps_by_mode(mode)
+	var keep_current: bool = false
+	for m in maps_in_mode:
+		if String(m["id"]) == selected_map_id:
+			keep_current = true
+			break
+	if not keep_current and not maps_in_mode.is_empty():
+		selected_map_id = String(maps_in_mode[0]["id"])
+		if game != null:
+			game.select_map(selected_map_id)
+	_rebuild_map_picker_buttons()
+	_refresh_title_buttons()
+
+func _select_map(map_id: String) -> void:
+	selected_map_id = map_id
+	var m: Dictionary = MapData.get_map(map_id)
+	selected_map_mode = m["mode"]
+	if game != null:
+		game.select_map(map_id)
+	_refresh_title_buttons()
+
+func _select_team(team: GameTypes.Team) -> void:
+	selected_team = team
+	if game != null:
+		game.set_player_team(team)
+	_refresh_title_buttons()
+
+func _rebuild_map_picker_buttons() -> void:
+	if _map_row == null:
+		return
+	for child in _map_row.get_children():
+		child.queue_free()
+	_map_buttons.clear()
+	var maps_in_mode: Array[Dictionary] = MapData.get_maps_by_mode(selected_map_mode)
+	for m in maps_in_mode:
+		var mid: String = String(m["id"])
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.pressed.connect(func(): _select_map(mid))
+		_map_row.add_child(btn)
+		_map_buttons[mid] = btn
 
 func _build_title_screen() -> void:
 	_title_root = Control.new()
@@ -552,79 +704,101 @@ func _build_title_screen() -> void:
 	add_child(_title_root)
 
 	_title_scrim = ColorRect.new()
-	_title_scrim.color = Color(0.06, 0.055, 0.047, 0.74)
+	_title_scrim.color = Color(0.06, 0.055, 0.047, 0.78)
 	_title_scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	_title_scrim.offset_right = 590
+	_title_scrim.offset_right = 660
 	_title_root.add_child(_title_scrim)
 
 	_title_margin = MarginContainer.new()
 	_title_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_margin.add_theme_constant_override("margin_left", 48)
-	_title_margin.add_theme_constant_override("margin_top", 32)
+	_title_margin.add_theme_constant_override("margin_top", 24)
 	_title_margin.add_theme_constant_override("margin_right", 48)
-	_title_margin.add_theme_constant_override("margin_bottom", 24)
+	_title_margin.add_theme_constant_override("margin_bottom", 20)
 	_title_root.add_child(_title_margin)
 
 	var outer := VBoxContainer.new()
 	outer.alignment = BoxContainer.ALIGNMENT_BEGIN
+	outer.add_theme_constant_override("separation", 8)
 	_title_margin.add_child(outer)
 
 	var header_box := VBoxContainer.new()
-	header_box.add_theme_constant_override("separation", 6)
+	header_box.add_theme_constant_override("separation", 4)
 	outer.add_child(header_box)
 
-	var title_lbl := _make_label("CS-PROTOCOL", 46, Color("#faf5eb"), true)
+	var title_lbl := _make_label("CS-PROTOCOL", 40, Color("#faf5eb"), true)
 	header_box.add_child(title_lbl)
 
 	var accent_bar := ColorRect.new()
 	accent_bar.color = Color("#d97706")
-	accent_bar.custom_minimum_size = Vector2(220, 4)
+	accent_bar.custom_minimum_size = Vector2(210, 4)
 	accent_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	header_box.add_child(accent_bar)
 
-	_title_sub_lbl = _make_label("", 13, Color("#d6c7b2"))
+	_title_sub_lbl = _make_label("", 12, Color("#d6c7b2"))
 	header_box.add_child(_title_sub_lbl)
 
-	var spacer1 := Control.new()
-	spacer1.custom_minimum_size.y = 14
-	outer.add_child(spacer1)
-
 	var setup_panel := PanelContainer.new()
-	setup_panel.custom_minimum_size.x = 500
+	setup_panel.custom_minimum_size.x = 560
 	setup_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	setup_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.07, 0.06, 0.90), Color(0.85, 0.47, 0.02, 0.35), 6, 1, 18, 16))
+	setup_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.07, 0.06, 0.92), Color(0.85, 0.47, 0.02, 0.35), 6, 1, 16, 12))
 	outer.add_child(setup_panel)
 
 	var setup_v := VBoxContainer.new()
-	setup_v.add_theme_constant_override("separation", 12)
+	setup_v.add_theme_constant_override("separation", 8)
 	setup_panel.add_child(setup_v)
 
-	# Language row
-	var lang_row := HBoxContainer.new()
-	lang_row.add_theme_constant_override("separation", 10)
-	setup_v.add_child(lang_row)
-	_title_lang_lbl = _make_label("", 13, Color("#fde68a"), true)
-	_title_lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lang_row.add_child(_title_lang_lbl)
+	# 1. Map Mode row (Bomb Defusal / Team Battle)
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	setup_v.add_child(mode_row)
+	_title_mode_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_row.add_child(_title_mode_lbl)
+	for m_val in [GameTypes.MapMode.BOMB, GameTypes.MapMode.TEAM_BATTLE]:
+		var mbtn := Button.new()
+		mbtn.add_theme_font_size_override("font_size", 12)
+		var mv: GameTypes.MapMode = m_val
+		mbtn.pressed.connect(func(): _select_map_mode(mv))
+		mode_row.add_child(mbtn)
+		_mode_buttons[mv] = mbtn
 
-	for pair in [["vi", "Tiếng Việt"], ["en", "English"]]:
-		var lbtn := Button.new()
-		lbtn.text = pair[1]
-		var code: String = pair[0]
-		lbtn.pressed.connect(func(): set_language(code))
-		lang_row.add_child(lbtn)
-		_lang_buttons_title[code] = lbtn
+	# 2. Map selector row (3 maps per category)
+	var map_box := VBoxContainer.new()
+	map_box.add_theme_constant_override("separation", 4)
+	setup_v.add_child(map_box)
+	_title_map_lbl = _make_label("", 12, Color("#fde68a"), true)
+	map_box.add_child(_title_map_lbl)
+	_map_row = HBoxContainer.new()
+	_map_row.add_theme_constant_override("separation", 6)
+	map_box.add_child(_map_row)
+	_rebuild_map_picker_buttons()
 
-	# Bot AI Tier row
+	# 3. Faction selector row (Police CT / Robbers T)
+	var team_row := HBoxContainer.new()
+	team_row.add_theme_constant_override("separation", 8)
+	setup_v.add_child(team_row)
+	_title_team_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_team_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	team_row.add_child(_title_team_lbl)
+	for t_val in [GameTypes.Team.CT, GameTypes.Team.T]:
+		var tbtn := Button.new()
+		tbtn.add_theme_font_size_override("font_size", 12)
+		var tv: GameTypes.Team = t_val
+		tbtn.pressed.connect(func(): _select_team(tv))
+		team_row.add_child(tbtn)
+		_team_buttons[tv] = tbtn
+
+	# 4. Bot AI Tier row
 	var diff_row := HBoxContainer.new()
-	diff_row.add_theme_constant_override("separation", 8)
+	diff_row.add_theme_constant_override("separation", 6)
 	setup_v.add_child(diff_row)
-	_title_diff_lbl = _make_label("", 13, Color("#fde68a"), true)
+	_title_diff_lbl = _make_label("", 12, Color("#fde68a"), true)
 	_title_diff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	diff_row.add_child(_title_diff_lbl)
-
 	for d_val in [GameTypes.BotDifficulty.RECRUIT, GameTypes.BotDifficulty.TACTICAL, GameTypes.BotDifficulty.ELITE]:
 		var btn := Button.new()
+		btn.add_theme_font_size_override("font_size", 12)
 		var dv: GameTypes.BotDifficulty = d_val
 		btn.pressed.connect(func():
 			selected_difficulty = dv
@@ -633,16 +807,42 @@ func _build_title_screen() -> void:
 		diff_row.add_child(btn)
 		_diff_buttons[dv] = btn
 
-	# Bot count row
+	# 5. Balanced Team Size row (1v1 .. 10v10 with -/+ and quick presets)
 	var cnt_row := HBoxContainer.new()
-	cnt_row.add_theme_constant_override("separation", 8)
+	cnt_row.add_theme_constant_override("separation", 6)
 	setup_v.add_child(cnt_row)
-	_title_cnt_lbl = _make_label("", 13, Color("#fde68a"), true)
+	_title_cnt_lbl = _make_label("", 12, Color("#fde68a"), true)
 	_title_cnt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cnt_row.add_child(_title_cnt_lbl)
 
-	for cnt in [3, 4, 5]:
+	var minus_btn := Button.new()
+	minus_btn.text = "-"
+	minus_btn.custom_minimum_size = Vector2(30, 0)
+	_style_button(minus_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#f5f5f4"))
+	minus_btn.pressed.connect(func():
+		selected_bot_count = clampi(selected_bot_count - 1, 1, FpsGameController.MAX_TEAM_SIZE)
+		_refresh_title_buttons()
+	)
+	cnt_row.add_child(minus_btn)
+
+	_title_cnt_val_lbl = _make_label("4 v 4", 13, Color("#34d399"), true)
+	_title_cnt_val_lbl.custom_minimum_size = Vector2(54, 0)
+	_title_cnt_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cnt_row.add_child(_title_cnt_val_lbl)
+
+	var plus_btn := Button.new()
+	plus_btn.text = "+"
+	plus_btn.custom_minimum_size = Vector2(30, 0)
+	_style_button(plus_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#f5f5f4"))
+	plus_btn.pressed.connect(func():
+		selected_bot_count = clampi(selected_bot_count + 1, 1, FpsGameController.MAX_TEAM_SIZE)
+		_refresh_title_buttons()
+	)
+	cnt_row.add_child(plus_btn)
+
+	for cnt in [3, 5, 8, 10]:
 		var btn := Button.new()
+		btn.add_theme_font_size_override("font_size", 11)
 		var c_val: int = cnt
 		btn.pressed.connect(func():
 			selected_bot_count = c_val
@@ -651,37 +851,27 @@ func _build_title_screen() -> void:
 		cnt_row.add_child(btn)
 		_count_buttons[c_val] = btn
 
-	# Touch Joycon row
-	var touch_row := HBoxContainer.new()
-	touch_row.add_theme_constant_override("separation", 8)
-	setup_v.add_child(touch_row)
-	_title_touch_lbl = _make_label("", 13, Color("#fde68a"), true)
-	_title_touch_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	touch_row.add_child(_title_touch_lbl)
-
-	for m in ["auto", "on", "off"]:
-		var tbtn := Button.new()
-		var mode_val: String = m
-		tbtn.pressed.connect(func(): set_touch_mode(mode_val))
-		touch_row.add_child(tbtn)
-		_touch_buttons_title[mode_val] = tbtn
-
-	var spacer2 := Control.new()
-	spacer2.custom_minimum_size.y = 14
-	outer.add_child(spacer2)
+	# Primary action buttons row: DEPLOY MATCH + SETTINGS
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 10)
+	outer.add_child(action_row)
 
 	_title_deploy_btn = Button.new()
-	_title_deploy_btn.custom_minimum_size = Vector2(260, 48)
+	_title_deploy_btn.custom_minimum_size = Vector2(260, 46)
 	_title_deploy_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_title_deploy_btn.add_theme_font_size_override("font_size", 16)
 	_style_button(_title_deploy_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
 	_title_deploy_btn.pressed.connect(_start_match)
-	outer.add_child(_title_deploy_btn)
+	action_row.add_child(_title_deploy_btn)
 
-	var spacer3 := Control.new()
-	spacer3.custom_minimum_size.y = 14
-	outer.add_child(spacer3)
-	_title_info_lbl = _make_label("", 13, Color("#d6d3d1"))
+	_title_settings_btn = Button.new()
+	_title_settings_btn.custom_minimum_size = Vector2(140, 46)
+	_title_settings_btn.add_theme_font_size_override("font_size", 14)
+	_style_button(_title_settings_btn, Color("#1c1917"), Color("#292524"), Color("#57534e"), Color("#fde68a"))
+	_title_settings_btn.pressed.connect(func(): _set_settings_open(true))
+	action_row.add_child(_title_settings_btn)
+
+	_title_info_lbl = _make_label("", 12, Color("#d6d3d1"))
 	outer.add_child(_title_info_lbl)
 
 	var legal_row := HBoxContainer.new()
@@ -708,8 +898,121 @@ func _build_title_screen() -> void:
 	flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(flex)
 
-	_title_hint_lbl = _make_label("", 13, Color("#e7e5e4"))
+	_title_hint_lbl = _make_label("", 12, Color("#e7e5e4"))
 	outer.add_child(_title_hint_lbl)
+
+func _build_settings_modal() -> void:
+	_settings_root = ColorRect.new()
+	_settings_root.color = Color(0.04, 0.035, 0.03, 0.82)
+	_settings_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_root.visible = false
+	add_child(_settings_root)
+
+	_settings_margin = MarginContainer.new()
+	_settings_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_margin.add_theme_constant_override("margin_left", 16)
+	_settings_margin.add_theme_constant_override("margin_right", 16)
+	_settings_margin.add_theme_constant_override("margin_top", 12)
+	_settings_margin.add_theme_constant_override("margin_bottom", 12)
+	_settings_root.add_child(_settings_margin)
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_settings_margin.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(490, 0)
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 22, 18))
+	center.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+
+	_settings_title_lbl = _make_label("", 20, Color("#f5f5f4"), true)
+	v.add_child(_settings_title_lbl)
+
+	# Language row
+	var lang_row := HBoxContainer.new()
+	lang_row.add_theme_constant_override("separation", 8)
+	v.add_child(lang_row)
+	_title_lang_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lang_row.add_child(_title_lang_lbl)
+	for pair in [["vi", "Tiếng Việt"], ["en", "English"]]:
+		var lbtn := Button.new()
+		lbtn.text = pair[1]
+		var code: String = pair[0]
+		lbtn.pressed.connect(func(): set_language(code))
+		lang_row.add_child(lbtn)
+		_lang_buttons_title[code] = lbtn
+
+	# Touch Joycon row
+	var touch_row := HBoxContainer.new()
+	touch_row.add_theme_constant_override("separation", 6)
+	v.add_child(touch_row)
+	_title_touch_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_touch_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	touch_row.add_child(_title_touch_lbl)
+	for m in ["auto", "on", "off"]:
+		var tbtn := Button.new()
+		var mode_val: String = m
+		tbtn.pressed.connect(func(): set_touch_mode(mode_val))
+		touch_row.add_child(tbtn)
+		_touch_buttons_title[mode_val] = tbtn
+
+	# Camera Sensitivity Slider row
+	var sens_row := HBoxContainer.new()
+	sens_row.add_theme_constant_override("separation", 10)
+	v.add_child(sens_row)
+	_settings_sens_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_settings_sens_lbl.custom_minimum_size = Vector2(155, 0)
+	sens_row.add_child(_settings_sens_lbl)
+	_settings_sens_slider = HSlider.new()
+	_settings_sens_slider.min_value = 0.25
+	_settings_sens_slider.max_value = 3.0
+	_settings_sens_slider.step = 0.05
+	_settings_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_sens_slider.value_changed.connect(func(val: float):
+		if not _syncing_sliders:
+			_set_camera_sensitivity_ui(val)
+	)
+	sens_row.add_child(_settings_sens_slider)
+	_settings_sens_val = _make_label("1.00x", 12, Color("#34d399"), true)
+	_settings_sens_val.custom_minimum_size = Vector2(48, 0)
+	_settings_sens_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sens_row.add_child(_settings_sens_val)
+
+	# Invert Mouse Y row
+	var inv_y_row := HBoxContainer.new()
+	inv_y_row.add_theme_constant_override("separation", 8)
+	v.add_child(inv_y_row)
+	_settings_inv_y_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_settings_inv_y_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inv_y_row.add_child(_settings_inv_y_lbl)
+	_settings_inv_y_btn = Button.new()
+	_settings_inv_y_btn.custom_minimum_size = Vector2(88, 0)
+	_settings_inv_y_btn.pressed.connect(_toggle_invert_mouse_y)
+	inv_y_row.add_child(_settings_inv_y_btn)
+
+	# Invert Mouse X row
+	var inv_x_row := HBoxContainer.new()
+	inv_x_row.add_theme_constant_override("separation", 8)
+	v.add_child(inv_x_row)
+	_settings_inv_x_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_settings_inv_x_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inv_x_row.add_child(_settings_inv_x_lbl)
+	_settings_inv_x_btn = Button.new()
+	_settings_inv_x_btn.custom_minimum_size = Vector2(88, 0)
+	_settings_inv_x_btn.pressed.connect(_toggle_invert_mouse_x)
+	inv_x_row.add_child(_settings_inv_x_btn)
+
+	_settings_close_btn = Button.new()
+	_settings_close_btn.custom_minimum_size.y = 40
+	_style_button(_settings_close_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_settings_close_btn.pressed.connect(func(): _set_settings_open(false))
+	v.add_child(_settings_close_btn)
 
 func _refresh_title_buttons() -> void:
 	var lang: String = Localization.get_language()
@@ -725,6 +1028,31 @@ func _refresh_title_buttons() -> void:
 			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
 		else:
 			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	for mv in _mode_buttons.keys():
+		var btn: Button = _mode_buttons[mv]
+		btn.text = Localization.map_mode_label(mv)
+		if mv == selected_map_mode:
+			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+		else:
+			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	for mid in _map_buttons.keys():
+		var btn: Button = _map_buttons[mid]
+		var m_spec: Dictionary = MapData.get_map(mid)
+		btn.text = Localization.tr_key(String(m_spec["name_key"]))
+		if mid == selected_map_id:
+			_style_button(btn, Color("#047857"), Color("#059669"), Color("#34d399"), Color("#ecfdf5"))
+		else:
+			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	for tv in _team_buttons.keys():
+		var btn: Button = _team_buttons[tv]
+		btn.text = Localization.team_label(tv)
+		if tv == selected_team:
+			if tv == GameTypes.Team.CT:
+				_style_button(btn, Color("#1d4ed8"), Color("#2563eb"), Color("#60a5fa"), Color("#eff6ff"))
+			else:
+				_style_button(btn, Color("#b91c1c"), Color("#dc2626"), Color("#f87171"), Color("#fef2f2"))
+		else:
+			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
 	for d in _diff_buttons.keys():
 		var btn: Button = _diff_buttons[d]
 		btn.text = Localization.difficulty_label(d)
@@ -732,9 +1060,11 @@ func _refresh_title_buttons() -> void:
 			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
 		else:
 			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	if _title_cnt_val_lbl != null:
+		_title_cnt_val_lbl.text = Localization.tr_key("squad_size_fmt") % [selected_bot_count, selected_bot_count]
 	for c in _count_buttons.keys():
 		var btn: Button = _count_buttons[c]
-		btn.text = Localization.tr_key("bots_count") % c
+		btn.text = "%dv%d" % [c, c]
 		if c == selected_bot_count:
 			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
 		else:
@@ -758,6 +1088,7 @@ func _refresh_title_buttons() -> void:
 			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
 		else:
 			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	_sync_settings_controls()
 
 func _build_hud() -> void:
 	_hud_root = Control.new()
@@ -834,6 +1165,14 @@ func _build_hud() -> void:
 	_banner_panel.add_child(_banner_label)
 	_banner_panel.visible = false
 	_top_center_box.add_child(_banner_panel)
+
+	_bomb_timer_panel = PanelContainer.new()
+	_bomb_timer_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bomb_timer_panel.add_theme_stylebox_override("panel", _style_box(Color(0.28, 0.04, 0.04, 0.94), Color("#ef4444"), 5, 1, 14, 5))
+	_bomb_timer_lbl = _make_label("", 13, Color("#fecaca"), true)
+	_bomb_timer_panel.add_child(_bomb_timer_lbl)
+	_bomb_timer_panel.visible = false
+	_top_center_box.add_child(_bomb_timer_panel)
 
 	# TOP-RIGHT: Utility buttons + Killfeed
 	_top_right_box = VBoxContainer.new()
@@ -985,6 +1324,62 @@ func _build_hud() -> void:
 	_pickup_prompt_panel.add_child(_pickup_prompt_lbl)
 	_pickup_prompt_panel.visible = false
 	_hud_root.add_child(_pickup_prompt_panel)
+
+	# BOTTOM-CENTER: Bomb Plant/Defuse Prompt & Progress Bar
+	_bomb_prompt_panel = PanelContainer.new()
+	_bomb_prompt_panel.anchor_left = 0.5
+	_bomb_prompt_panel.anchor_right = 0.5
+	_bomb_prompt_panel.anchor_top = 1.0
+	_bomb_prompt_panel.anchor_bottom = 1.0
+	_bomb_prompt_panel.offset_left = -180
+	_bomb_prompt_panel.offset_right = 180
+	_bomb_prompt_panel.offset_top = -192
+	_bomb_prompt_panel.offset_bottom = -140
+	_bomb_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bomb_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.18, 0.05, 0.04, 0.92), Color("#f87171"), 6, 1, 14, 6))
+	var bomb_pv := VBoxContainer.new()
+	bomb_pv.add_theme_constant_override("separation", 4)
+	_bomb_prompt_lbl = _make_label("", 13, Color("#fecaca"), true)
+	_bomb_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bomb_pv.add_child(_bomb_prompt_lbl)
+	_bomb_progress_bar = ProgressBar.new()
+	_bomb_progress_bar.min_value = 0.0
+	_bomb_progress_bar.max_value = 100.0
+	_bomb_progress_bar.show_percentage = false
+	_bomb_progress_bar.custom_minimum_size = Vector2(220, 8)
+	_bomb_progress_bar.visible = false
+	bomb_pv.add_child(_bomb_progress_bar)
+	_bomb_prompt_panel.add_child(bomb_pv)
+	_bomb_prompt_panel.visible = false
+	_hud_root.add_child(_bomb_prompt_panel)
+
+	# BOTTOM-CENTER: Spectator bar when player died while allies are still fighting
+	_spectator_panel = PanelContainer.new()
+	_spectator_panel.anchor_left = 0.5
+	_spectator_panel.anchor_right = 0.5
+	_spectator_panel.anchor_top = 1.0
+	_spectator_panel.anchor_bottom = 1.0
+	_spectator_panel.offset_left = -260
+	_spectator_panel.offset_right = 260
+	_spectator_panel.offset_top = -78
+	_spectator_panel.offset_bottom = -28
+	_spectator_panel.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.92), Color("#38bdf8"), 6, 1, 14, 6))
+	var spec_h := HBoxContainer.new()
+	spec_h.add_theme_constant_override("separation", 12)
+	spec_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	_spectator_lbl = _make_label("", 13, Color("#e0f2fe"), true)
+	spec_h.add_child(_spectator_lbl)
+	_spectator_skip_btn = Button.new()
+	_spectator_skip_btn.add_theme_font_size_override("font_size", 12)
+	_style_button(_spectator_skip_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_spectator_skip_btn.pressed.connect(func():
+		if game != null:
+			game.skip_spectator_round()
+	)
+	spec_h.add_child(_spectator_skip_btn)
+	_spectator_panel.add_child(spec_h)
+	_spectator_panel.visible = false
+	_hud_root.add_child(_spectator_panel)
 
 	_killfeed_panel_style = _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 3, 1, 8, 3)
 
@@ -1149,16 +1544,16 @@ func _build_pause_modal() -> void:
 	_pause_margin.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(430, 360)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 24, 22))
+	card.custom_minimum_size = Vector2(460, 0)
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 8, 1, 20, 14))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
-	_pause_sub_lbl = _make_label("", 12, Color("#fbbf24"), true)
+	_pause_sub_lbl = _make_label("", 11, Color("#fbbf24"), true)
 	v.add_child(_pause_sub_lbl)
-	_pause_title_lbl = _make_label("", 24, Color("#f5f5f4"), true)
+	_pause_title_lbl = _make_label("", 22, Color("#f5f5f4"), true)
 	v.add_child(_pause_title_lbl)
 
 	var lang_row := HBoxContainer.new()
@@ -1187,6 +1582,48 @@ func _build_pause_modal() -> void:
 		ptbtn.pressed.connect(func(): set_touch_mode(mode_val))
 		pause_touch_row.add_child(ptbtn)
 		_touch_buttons_pause[mode_val] = ptbtn
+
+	# Camera Sensitivity slider in Pause Menu
+	var psens_row := HBoxContainer.new()
+	psens_row.add_theme_constant_override("separation", 8)
+	v.add_child(psens_row)
+	_pause_sens_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_pause_sens_lbl.custom_minimum_size = Vector2(140, 0)
+	psens_row.add_child(_pause_sens_lbl)
+	_pause_sens_slider = HSlider.new()
+	_pause_sens_slider.min_value = 0.25
+	_pause_sens_slider.max_value = 3.0
+	_pause_sens_slider.step = 0.05
+	_pause_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_sens_slider.value_changed.connect(func(val: float):
+		if not _syncing_sliders:
+			_set_camera_sensitivity_ui(val)
+	)
+	psens_row.add_child(_pause_sens_slider)
+	_pause_sens_val = _make_label("1.00x", 12, Color("#34d399"), true)
+	_pause_sens_val.custom_minimum_size = Vector2(46, 0)
+	_pause_sens_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	psens_row.add_child(_pause_sens_val)
+
+	# Invert Mouse Y & X row in Pause Menu
+	var pinv_row := HBoxContainer.new()
+	pinv_row.add_theme_constant_override("separation", 6)
+	v.add_child(pinv_row)
+	_pause_inv_y_lbl = _make_label("", 11, Color("#fde68a"), true)
+	pinv_row.add_child(_pause_inv_y_lbl)
+	_pause_inv_y_btn = Button.new()
+	_pause_inv_y_btn.add_theme_font_size_override("font_size", 11)
+	_pause_inv_y_btn.pressed.connect(_toggle_invert_mouse_y)
+	pinv_row.add_child(_pause_inv_y_btn)
+	var pspacer := Control.new()
+	pspacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pinv_row.add_child(pspacer)
+	_pause_inv_x_lbl = _make_label("", 11, Color("#fde68a"), true)
+	pinv_row.add_child(_pause_inv_x_lbl)
+	_pause_inv_x_btn = Button.new()
+	_pause_inv_x_btn.add_theme_font_size_override("font_size", 11)
+	_pause_inv_x_btn.pressed.connect(_toggle_invert_mouse_x)
+	pinv_row.add_child(_pause_inv_x_btn)
 
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 8)
@@ -1335,15 +1772,25 @@ func _add_stat_box(parent: Control, title: String, val: String, val_col: Color) 
 
 func _apply_localization() -> void:
 	_title_sub_lbl.text = Localization.tr_key("title_sub")
+	_title_mode_lbl.text = Localization.tr_key("map_mode_label")
+	_title_map_lbl.text = Localization.tr_key("map_select_label")
+	_title_team_lbl.text = Localization.tr_key("faction_label")
 	_title_lang_lbl.text = Localization.tr_key("language_label")
 	_title_diff_lbl.text = Localization.tr_key("bot_ai_tier")
 	_title_cnt_lbl.text = Localization.tr_key("hostile_squad")
 	_title_touch_lbl.text = Localization.tr_key("touch_controls_label")
 	_title_deploy_btn.text = Localization.tr_key("deploy_match")
+	_title_settings_btn.text = Localization.tr_key("settings_btn")
 	_title_info_lbl.text = Localization.tr_key("title_features")
 	_title_privacy_btn.text = Localization.tr_key("privacy_policy_btn")
 	_title_ad_privacy_btn.text = Localization.tr_key("ad_privacy_btn")
 	_title_hint_lbl.text = Localization.tr_key("controls_hint_touch") if _touch_active else Localization.tr_key("controls_hint")
+
+	_settings_title_lbl.text = Localization.tr_key("settings_title")
+	_settings_sens_lbl.text = Localization.tr_key("camera_sens_label")
+	_settings_inv_y_lbl.text = Localization.tr_key("invert_y_label")
+	_settings_inv_x_lbl.text = Localization.tr_key("invert_x_label")
+	_settings_close_btn.text = Localization.tr_key("settings_close")
 
 	if _touch_controls != null:
 		_touch_controls.set_labels(
@@ -1357,13 +1804,16 @@ func _apply_localization() -> void:
 		)
 
 	_radar_title_lbl.text = Localization.tr_key("radar")
-	_score_you_tag.text = Localization.tr_key("you")
-	_score_bot_tag.text = Localization.tr_key("bot")
+	var enemy_t: GameTypes.Team = GameTypes.opposite_team(selected_team)
+	_score_you_tag.text = Localization.team_short_label(selected_team)
+	_score_bot_tag.text = Localization.team_short_label(enemy_t)
 	_hud_buy_btn.text = Localization.tr_key("buy_btn_touch") if _touch_active else Localization.tr_key("buy_btn")
 	_mute_btn.text = Localization.tr_key("muted") if muted else Localization.tr_key("sfx_on")
 	_hud_pause_btn.text = Localization.tr_key("pause_btn")
 	_hp_tag_label.text = Localization.tr_key("hp")
 	_pointer_hint_lbl.text = Localization.tr_key("pointer_hint")
+	if _spectator_skip_btn != null:
+		_spectator_skip_btn.text = Localization.tr_key("skip_round_btn")
 
 	_buy_title_lbl.text = Localization.tr_key("armory_title")
 	_buy_sub_lbl.text = Localization.tr_key("armory_sub")
@@ -1375,6 +1825,9 @@ func _apply_localization() -> void:
 	_pause_title_lbl.text = Localization.tr_key("pause_title")
 	_pause_lang_lbl.text = Localization.tr_key("language_label")
 	_pause_touch_lbl.text = Localization.tr_key("touch_controls_label")
+	_pause_sens_lbl.text = Localization.tr_key("camera_sens_label")
+	_pause_inv_y_lbl.text = Localization.tr_key("invert_y_label")
+	_pause_inv_x_lbl.text = Localization.tr_key("invert_x_label")
 	_pause_score_title.text = Localization.tr_key("score")
 	_pause_kills_title.text = Localization.tr_key("kills")
 	_pause_acc_title.text = Localization.tr_key("accuracy")
@@ -1418,8 +1871,11 @@ func _localize_token(tok: String) -> String:
 
 func _start_match() -> void:
 	buy_open = false
+	settings_open = false
 	_buy_root.visible = false
-	game.start_new_match(selected_difficulty, selected_bot_count)
+	if _settings_root != null:
+		_settings_root.visible = false
+	game.start_new_match(selected_difficulty, selected_bot_count, selected_map_id, selected_team)
 
 func _set_buy_open(open_state: bool) -> void:
 	buy_open = open_state
@@ -1438,6 +1894,10 @@ func _toggle_mute() -> void:
 
 func _on_phase_changed(p: GameTypes.GamePhase) -> void:
 	_title_root.visible = (p == GameTypes.GamePhase.TITLE)
+	if p != GameTypes.GamePhase.TITLE:
+		settings_open = false
+		if _settings_root != null:
+			_settings_root.visible = false
 	_hud_root.visible = (p == GameTypes.GamePhase.PLAYING)
 	_pause_root.visible = (p == GameTypes.GamePhase.PAUSED)
 	_gameover_root.visible = (p == GameTypes.GamePhase.GAMEOVER)
@@ -1466,21 +1926,81 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_crosshair.update_state(hud)
 	if _touch_controls != null:
 		_touch_controls.update_hud_state(hud)
-	_radar.update_state(hud["radar_blips"], float(hud["player_x"]), float(hud["player_z"]), float(hud["player_yaw"]))
+	var b_state: GameTypes.BombState = hud.get("bomb_state", GameTypes.BombState.IDLE)
+	var bomb_is_planted: bool = (b_state == GameTypes.BombState.PLANTED or b_state == GameTypes.BombState.DEFUSING)
+	var is_spec: bool = bool(hud.get("spectating", false))
+	_radar.update_state(
+		hud["radar_blips"],
+		float(hud["player_x"]),
+		float(hud["player_z"]),
+		float(hud["player_yaw"]),
+		String(hud.get("map_id", MapData.DEFAULT_MAP_ID)),
+		int(hud["hp"]) > 0 and not is_spec,
+		bomb_is_planted,
+		float(hud.get("bomb_pos_x", 0.0)),
+		float(hud.get("bomb_pos_z", 0.0))
+	)
 
-	_bots_label.text = Localization.tr_key("bots_alive") % [int(hud["bots_alive"]), int(hud["total_bots"])]
+	var p_team: GameTypes.Team = hud.get("player_team", selected_team)
+	var e_team: GameTypes.Team = GameTypes.opposite_team(p_team)
+	_score_you_tag.text = Localization.team_short_label(p_team)
+	_score_bot_tag.text = Localization.team_short_label(e_team)
+	_bots_label.text = Localization.tr_key("teams_alive_fmt") % [
+		int(hud.get("ct_alive", 0)),
+		int(hud.get("ct_total", 0)),
+		int(hud.get("t_alive", 0)),
+		int(hud.get("t_total", 0)),
+	]
 	_score_you_label.text = str(int(hud["player_score"]))
 	_round_label.text = Localization.tr_key("round_short") % [int(hud["round"]), int(hud["max_rounds"])]
 	_score_bot_label.text = str(int(hud["bot_score"]))
 	_cash_btn.text = ("$%d" % int(hud["cash"])) if _touch_active else ("$%d [B]" % int(hud["cash"]))
 
 	var banner_key: String = String(hud.get("round_banner_key", ""))
-	var banner_arg: int = int(hud.get("round_banner_arg", 0))
-	var banner: String = Localization.format_banner(banner_key, banner_arg)
-	if banner.is_empty():
-		banner = String(hud.get("round_banner", ""))
+	var banner_arg = hud.get("round_banner_arg", 0)
+	var banner: String = String(hud.get("round_banner", ""))
+	if not banner_key.is_empty() and banner_key != "banner_bomb_planted":
+		banner = Localization.format_banner(banner_key, banner_arg)
+	elif banner_key == "banner_bomb_planted":
+		banner = Localization.format_banner(banner_key, String(hud.get("bomb_site_label", "A")))
 	_banner_panel.visible = not banner.is_empty()
 	_banner_label.text = banner
+
+	if _bomb_timer_panel != null:
+		_bomb_timer_panel.visible = bomb_is_planted
+		if bomb_is_planted:
+			_bomb_timer_lbl.text = Localization.tr_key("bomb_planted_hud") % [
+				String(hud.get("bomb_site_label", "A")),
+				float(hud.get("bomb_timer", 0.0)),
+			]
+
+	if _bomb_prompt_panel != null:
+		var bp_act: String = String(hud.get("bomb_prompt_action", ""))
+		var bp_site: String = String(hud.get("bomb_prompt_site", ""))
+		var bp_prog: float = float(hud.get("bomb_action_progress", 0.0))
+		if bp_act.is_empty() or buy_open or is_spec:
+			_bomb_prompt_panel.visible = false
+		else:
+			_bomb_prompt_panel.visible = true
+			if bp_prog > 0.01:
+				var p_key: String = "bomb_planting_prog" if bp_act == "plant" else "bomb_defusing_prog"
+				_bomb_prompt_lbl.text = Localization.tr_key(p_key) % int(round(bp_prog * 100.0))
+				_bomb_progress_bar.visible = true
+				_bomb_progress_bar.value = bp_prog * 100.0
+			else:
+				_bomb_progress_bar.visible = false
+				if bp_act == "plant":
+					var fmt_p: String = Localization.tr_key("bomb_plant_prompt_touch") if _touch_active else Localization.tr_key("bomb_plant_prompt")
+					_bomb_prompt_lbl.text = fmt_p % bp_site
+				else:
+					_bomb_prompt_lbl.text = Localization.tr_key("bomb_defuse_prompt_touch") if _touch_active else Localization.tr_key("bomb_defuse_prompt")
+
+	if _spectator_panel != null:
+		_spectator_panel.visible = is_spec and not buy_open
+		if is_spec:
+			var ally_name: String = String(hud.get("spectate_ally_name", "BOT"))
+			var s_key: String = "spectating_label_touch" if _touch_active else "spectating_label"
+			_spectator_lbl.text = Localization.tr_key(s_key) % ally_name
 
 	# Killfeed (dirty-checked: only rebuild when a new kill event occurred or language changed)
 	var kf_ver: int = int(hud.get("killfeed_version", 0))

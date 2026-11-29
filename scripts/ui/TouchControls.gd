@@ -16,6 +16,7 @@ signal grenade_pressed(kind: String)
 signal grenade_charge_started(kind: String)
 signal grenade_charge_released(kind: String)
 signal pickup_pressed()
+signal bomb_hold_changed(held: bool)
 signal touch_input_detected()
 signal safe_insets_changed()
 
@@ -43,6 +44,8 @@ var _grenade_charging: bool = false
 var _grenade_charge_ratio: float = 0.0
 var _grenade_charge_kind: String = ""
 var _nearby_pickup_weapon_id: String = ""
+var _bomb_prompt_action: String = ""
+var _bomb_action_progress: float = 0.0
 
 # Multi-touch tracking state (keyed strictly by finger_id)
 var _move_finger: int = -1
@@ -178,6 +181,7 @@ func reset_state() -> void:
 	var had_move: bool = _move_vector != Vector2.ZERO
 	var had_fire: bool = (_fire_finger != -1) or bool(_pressed_buttons.get("fire", false))
 	var had_crouch: bool = _crouch_active
+	var had_bomb: bool = bool(_pressed_buttons.get("bomb", false))
 	_move_finger = -1
 	_move_origin = _joy_home
 	_move_knob_offset = Vector2.ZERO
@@ -194,6 +198,8 @@ func reset_state() -> void:
 		emit_signal("fire_changed", false)
 	if had_crouch:
 		emit_signal("crouch_toggled", false)
+	if had_bomb:
+		emit_signal("bomb_hold_changed", false)
 	queue_redraw()
 
 func update_hud_state(hud: Dictionary) -> void:
@@ -210,6 +216,8 @@ func update_hud_state(hud: Dictionary) -> void:
 	var next_gratio: float = float(hud.get("grenade_charge_ratio", 0.0))
 	var next_gkind: String = String(hud.get("grenade_charge_kind", ""))
 	var next_pickup: String = String(hud.get("nearby_pickup_weapon_id", ""))
+	var next_bomb_act: String = String(hud.get("bomb_prompt_action", ""))
+	var next_bomb_prog: float = float(hud.get("bomb_action_progress", 0.0))
 
 	var changed: bool = (
 		next_can_scope != _can_scope
@@ -223,6 +231,8 @@ func update_hud_state(hud: Dictionary) -> void:
 		or absf(next_gratio - _grenade_charge_ratio) > 0.01
 		or next_gkind != _grenade_charge_kind
 		or next_pickup != _nearby_pickup_weapon_id
+		or next_bomb_act != _bomb_prompt_action
+		or absf(next_bomb_prog - _bomb_action_progress) > 0.01
 	)
 	_can_scope = next_can_scope
 	_is_scoped = next_scoped
@@ -235,6 +245,8 @@ func update_hud_state(hud: Dictionary) -> void:
 	_grenade_charge_ratio = next_gratio
 	_grenade_charge_kind = next_gkind
 	_nearby_pickup_weapon_id = next_pickup
+	_bomb_prompt_action = next_bomb_act
+	_bomb_action_progress = next_bomb_prog
 	if changed and _active:
 		queue_redraw()
 
@@ -309,6 +321,7 @@ func _recompute_layout() -> void:
 		"reload": {"center": fire_center + Vector2(-150.0 * s, -40.0 * s), "radius": 44.0 * s},
 		"crouch": {"center": fire_center + Vector2(-132.0 * s, 74.0 * s), "radius": 44.0 * s},
 		"pickup": {"center": fire_center + Vector2(-194.0 * s, -144.0 * s), "radius": 42.0 * s},
+		"bomb": {"center": fire_center + Vector2(-248.0 * s, -38.0 * s), "radius": 46.0 * s},
 		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 332.0 * s), "radius": 38.0 * s},
 		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 332.0 * s), "radius": 38.0 * s},
 	}
@@ -319,6 +332,8 @@ func _is_button_visible(btn_id: String) -> bool:
 		return _can_scope
 	if btn_id == "pickup":
 		return not _nearby_pickup_weapon_id.is_empty()
+	if btn_id == "bomb":
+		return not _bomb_prompt_action.is_empty()
 	if btn_id == "he":
 		return _he_count > 0
 	if btn_id == "flash":
@@ -428,6 +443,8 @@ func _release_finger(finger_id: int) -> bool:
 			emit_signal("grenade_charge_released", "he_grenade")
 		elif bid == "flash":
 			emit_signal("grenade_charge_released", "flashbang")
+		elif bid == "bomb":
+			emit_signal("bomb_hold_changed", false)
 		consumed = true
 	return consumed
 
@@ -460,6 +477,8 @@ func _handle_pointer_touch(finger_id: int, pos: Vector2, pressed: bool, widgets_
 				emit_signal("scope_pressed")
 			elif btn_id == "pickup":
 				emit_signal("pickup_pressed")
+			elif btn_id == "bomb":
+				emit_signal("bomb_hold_changed", true)
 			elif btn_id == "he":
 				emit_signal("grenade_charge_started", "he_grenade")
 			elif btn_id == "flash":
@@ -605,6 +624,24 @@ func _draw() -> void:
 
 	if not _nearby_pickup_weapon_id.is_empty():
 		_draw_action_button("pickup", Color(0.06, 0.30, 0.20, 0.78), Color("#34d399"), true, -1)
+
+	if not _bomb_prompt_action.is_empty():
+		var is_def: bool = (_bomb_prompt_action == "defuse")
+		var b_fill: Color = Color(0.06, 0.28, 0.42, 0.84) if is_def else Color(0.42, 0.10, 0.08, 0.84)
+		var b_edge: Color = Color("#38bdf8") if is_def else Color("#f87171")
+		_draw_action_button("bomb", b_fill, b_edge, true, -1)
+		if _bomb_action_progress > 0.01 and _buttons.has("bomb"):
+			var bb: Dictionary = _buttons["bomb"]
+			draw_arc(
+				bb["center"],
+				float(bb["radius"]) + 6.0 * s,
+				-PI * 0.5,
+				-PI * 0.5 + TAU * clampf(_bomb_action_progress, 0.0, 1.0),
+				36,
+				b_edge,
+				4.2 * s,
+				true
+			)
 
 	if _he_count > 0:
 		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), Color("#f59e0b"), _grenade_charging and _grenade_charge_kind == "he_grenade", _he_count)
@@ -765,6 +802,13 @@ func _draw_button_icon(btn_id: String, c: Vector2, r: float, col: Color, accent:
 				Vector2(c.x - aw + ah * 1.2, ay_bot - ah),
 				Vector2(c.x - aw + ah * 1.2, ay_bot + ah),
 			]), col)
+		"bomb":
+			# C4 tactical satchel icon (rectangular pack + center LED)
+			var bw: float = r * 0.68
+			var bh: float = r * 0.46
+			draw_rect(Rect2(c.x - bw * 0.5, c.y - bh * 0.5, bw, bh), col, false, lw)
+			draw_rect(Rect2(c.x - bw * 0.22, c.y - bh * 0.24, bw * 0.44, bh * 0.48), accent, true)
+			draw_circle(c, r * 0.10, Color("#faf5eb"))
 		"he":
 			# Stylized frag grenade (body + collar + safety ring)
 			var gr: float = r * 0.34

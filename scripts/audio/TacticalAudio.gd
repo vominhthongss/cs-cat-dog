@@ -85,6 +85,12 @@ func play_explosion(is_flash: bool) -> void:
 func play_round_sting(victory: bool) -> void:
 	_play_stream("sting_win" if victory else "sting_lose", 0.85, 1.0)
 
+func play_bomb_beep(urgency: float = 0.0) -> void:
+	_play_stream("bomb_beep", 0.55 + clampf(urgency, 0.0, 1.0) * 0.35, 1.0 + clampf(urgency, 0.0, 1.0) * 0.32)
+
+func play_bolt_cycle() -> void:
+	_play_stream("click", 0.72, 0.78)
+
 func _build_all_streams() -> void:
 	_streams["karambit"] = _make_karambit_wav()
 	_streams["gun_rifle"] = _make_gunshot_wav(210.0, 0.09, 0.30, 0.28, 0.16, false, false)
@@ -102,6 +108,7 @@ func _build_all_streams() -> void:
 	_streams["flash_bang"] = _make_flashbang_wav()
 	_streams["sting_win"] = _make_sting_wav([440.0, 554.37, 659.25])
 	_streams["sting_lose"] = _make_sting_wav([330.0, 293.66, 220.0])
+	_streams["bomb_beep"] = _make_sweep_wav(2450.0, 2450.0, 0.065, 0.24, false)
 
 func _pack_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()

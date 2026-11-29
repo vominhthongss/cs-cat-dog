@@ -408,10 +408,105 @@ static func build_view_model(weapon_id: String) -> Dictionary:
 		_add_torus(root, 0.012, 0.016, Vector3(-0.024, 0.078, -0.10), mats["chrome_slide"], Vector3(PI * 0.5, 0, 0), 20, 10)
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
+	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+
 	return {
 		"root": root,
 		"muzzle_point": muzzle,
 		"slide_or_bolt": slide_or_bolt,
+	}
+
+static func _set_shadow_mode(node: Node, mode: GeometryInstance3D.ShadowCastingSetting) -> void:
+	if node is GeometryInstance3D:
+		node.cast_shadow = mode
+	for child in node.get_children():
+		_set_shadow_mode(child, mode)
+
+static func build_player_shadow_body() -> Dictionary:
+	var mats := _get_mats()
+	var root := Node3D.new()
+	root.name = "PlayerShadowBody"
+
+	var body_pivot := Node3D.new()
+	body_pivot.name = "BodyPivot"
+	root.add_child(body_pivot)
+
+	var shadow_caster_mat: Material = mats["bot_pants"]
+
+	var leg_l := Node3D.new()
+	leg_l.position = Vector3(-0.15, 0.85, 0.0)
+	_build_bot_leg(leg_l, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat)
+	body_pivot.add_child(leg_l)
+
+	var leg_r := Node3D.new()
+	leg_r.position = Vector3(0.15, 0.85, 0.0)
+	_build_bot_leg(leg_r, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat)
+	body_pivot.add_child(leg_r)
+
+	# Pelvis, Torso, Backpack, Head & Helmet facing -Z (matching player forward)
+	_add_capsule(body_pivot, 0.145, 0.44, Vector3(0, 0.89, 0), shadow_caster_mat, Vector3(0, 0, PI * 0.5), 14, 5)
+	_add_rbox(body_pivot, 0.46, 0.56, 0.28, Vector3(0, 1.20, 0.0), shadow_caster_mat, Vector3.ZERO, 0.40)
+	_add_rbox(body_pivot, 0.30, 0.38, 0.16, Vector3(0, 1.22, 0.20), shadow_caster_mat, Vector3.ZERO, 0.42)
+	_add_sphere(body_pivot, 0.165, Vector3(0, 1.66, 0.0), shadow_caster_mat, Vector3(1.0, 1.02, 1.04), 16, 10)
+
+	# Left & Right arms holding weapon forward (-Z)
+	_add_capsule(body_pivot, 0.070, 0.30, Vector3(-0.29, 1.28, -0.09), shadow_caster_mat, Vector3(0.65, 0, 0), 12, 4)
+	_add_capsule(body_pivot, 0.060, 0.24, Vector3(-0.22, 1.18, -0.24), shadow_caster_mat, Vector3(1.15, -0.25, 0), 12, 4)
+
+	var arm_r := Node3D.new()
+	arm_r.position = Vector3(0.28, 1.36, -0.04)
+	_add_capsule(arm_r, 0.068, 0.32, Vector3(0.0, -0.04, -0.14), shadow_caster_mat, Vector3(PI * 0.5, 0, 0), 12, 4)
+	_add_capsule(arm_r, 0.058, 0.24, Vector3(-0.04, -0.04, -0.32), shadow_caster_mat, Vector3(PI * 0.5, 0.12, 0), 12, 4)
+	# Rifle shadow silhouette
+	var gun_shadow := Node3D.new()
+	gun_shadow.name = "GunShadow"
+	_add_rbox(gun_shadow, 0.06, 0.09, 0.56, Vector3(-0.06, -0.02, -0.44), shadow_caster_mat, Vector3.ZERO, 0.35)
+	_add_cyl(gun_shadow, 0.016, 0.018, 0.44, Vector3(-0.06, 0.0, -0.84), shadow_caster_mat, PI * 0.5, 10)
+	arm_r.add_child(gun_shadow)
+	body_pivot.add_child(arm_r)
+
+	# Cast real directional sun shadow ONLY — invisible to first-person camera so it never clips view!
+	_set_shadow_mode(body_pivot, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+
+	# Grounded contact shadow disc right beneath feet
+	var contact_shadow := MeshInstance3D.new()
+	contact_shadow.mesh = _get_cyl_mesh(0.52, 0.52, 0.01, 16)
+	contact_shadow.material_override = mats["bot_shadow"]
+	contact_shadow.position = Vector3(0.0, 0.015, 0.0)
+	contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(contact_shadow)
+
+	return {
+		"root": root,
+		"body_pivot": body_pivot,
+		"leg_l": leg_l,
+		"leg_r": leg_r,
+		"arm_r": arm_r,
+		"gun_shadow": gun_shadow,
+		"contact_shadow": contact_shadow,
+	}
+
+static func build_c4_bomb() -> Dictionary:
+	var mats := _get_mats()
+	var root := Node3D.new()
+	root.name = "PlantedC4"
+
+	_add_rbox(root, 0.30, 0.10, 0.20, Vector3(0.0, 0.05, 0.0), mats["awp_olive"], Vector3.ZERO, 0.25)
+	_add_rbox(root, 0.16, 0.04, 0.12, Vector3(0.0, 0.11, 0.0), mats["polymer_black"], Vector3.ZERO, 0.20)
+	var led_mat := StandardMaterial3D.new()
+	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	led_mat.albedo_color = Color("#ff3b30")
+	var led := _add_sphere(root, 0.028, Vector3(0.05, 0.135, 0.02), led_mat, Vector3.ONE, 10, 6)
+	led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var ring := _add_torus(root, 0.36, 0.42, Vector3(0.0, 0.025, 0.0), led_mat, Vector3.ZERO, 20, 6)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	return {
+		"root": root,
+		"led": led,
+		"led_mat": led_mat,
+		"ring": ring,
 	}
 
 static func build_grenade_projectile(kind: String) -> Node3D:
@@ -512,7 +607,7 @@ static func _build_bot_leg(leg: Node3D, pants_mat: Material, armor_mat: Material
 	_add_cyl(leg, 0.086, 0.092, 0.14, Vector3(0, -0.71, 0.0), boot_mat, 0.0, 12)
 	_add_capsule(leg, 0.082, 0.27, Vector3(0, -0.785, 0.045), boot_mat, Vector3(PI * 0.5, 0, 0), 12, 5)
 
-static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype) -> Dictionary:
+static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype, team: GameTypes.Team = GameTypes.Team.T) -> Dictionary:
 	var mats := _get_mats()
 	var root := Node3D.new()
 	root.name = "Bot_" + bot_id
@@ -520,19 +615,28 @@ static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype) -> 
 	body_pivot.name = "BodyPivot"
 	root.add_child(body_pivot)
 
-	var primary_col := Color("#3b4c60")
-	if archetype == GameTypes.BotArchetype.ENTRY:
+	var primary_col := Color("#8c3e2c")
+	if team == GameTypes.Team.CT:
+		primary_col = Color("#1e3a5f")
+		if archetype == GameTypes.BotArchetype.ENTRY:
+			primary_col = Color("#2563eb")
+		elif archetype == GameTypes.BotArchetype.SNIPER:
+			primary_col = Color("#1e4e5f")
+	else:
 		primary_col = Color("#8c3e2c")
-	elif archetype == GameTypes.BotArchetype.SNIPER:
-		primary_col = Color("#31483b")
+		if archetype == GameTypes.BotArchetype.ANCHOR:
+			primary_col = Color("#6e4c2e")
+		elif archetype == GameTypes.BotArchetype.SNIPER:
+			primary_col = Color("#4a5335")
 
 	var armor_mat := _make_mat(primary_col, 0.70, 0.14)
 	var pants_mat: Material = mats["bot_pants"]
 	var boot_mat: Material = mats["bot_boot"]
 	var helmet_mat: Material = mats["bot_helmet"]
-	var visor_mat := _make_mat(Color("#f59e0b"), 0.22, 0.72)
+	var default_visor_col: Color = Color("#38bdf8") if team == GameTypes.Team.CT else Color("#f59e0b")
+	var visor_mat := _make_mat(default_visor_col, 0.22, 0.72)
 	visor_mat.emission_enabled = true
-	visor_mat.emission = Color("#d97706")
+	visor_mat.emission = default_visor_col.darkened(0.18)
 	visor_mat.emission_energy_multiplier = 0.75
 
 	# Sculpted Legs
