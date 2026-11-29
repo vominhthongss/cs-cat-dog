@@ -59,6 +59,9 @@ var active_slot: int = 1
 var he_count: int = 1
 var flash_count: int = 1
 var _fire_cooldown: float = 0.0
+var _equip_timer: float = 0.0
+var _equip_duration: float = 0.0
+var _equip_rack_sound_played: bool = false
 var _reload_timer: float = 0.0
 var is_reloading: bool = false
 var is_scoped: bool = false
@@ -235,6 +238,18 @@ func _ensure_player_shadow_matches_team() -> void:
 func is_round_frozen() -> bool:
 	return phase == GameTypes.GamePhase.PLAYING and _round_freeze_timer > 0.0
 
+func is_weapon_equipping() -> bool:
+	return _equip_timer > 0.0
+
+func _start_weapon_equip(weapon_id: String, play_audio: bool = true) -> void:
+	var spec: Dictionary = GameTypes.WEAPONS.get(weapon_id, {})
+	var dur: float = float(spec.get("equip_time", 0.60))
+	_equip_duration = maxf(0.15, dur)
+	_equip_timer = _equip_duration
+	_equip_rack_sound_played = false
+	if play_audio and _audio() != null:
+		_audio().play_weapon_draw(weapon_id, false)
+
 func _load_map_geometry(map_id: String) -> void:
 	var m: Dictionary = MapData.get_map(map_id)
 	selected_map_id = String(m["id"])
@@ -300,6 +315,9 @@ func _setup_view_models() -> void:
 		var vm: Dictionary = ProceduralModels.build_view_model(wid)
 		var vm_root: Node3D = vm["root"]
 		vm_root.visible = false
+		var sob: Node3D = vm.get("slide_or_bolt", null)
+		if sob != null:
+			vm["slide_base_pos"] = sob.position
 		view_model_mount.add_child(vm_root)
 		view_models[wid] = vm
 
@@ -423,7 +441,7 @@ func _create_bot_entry(
 		"vel": Vector3.ZERO,
 		"yaw": initial_yaw,
 		"lower_yaw": initial_yaw,
-		"torso_twist": 0.24,
+		"torso_twist": -0.18,
 		"head_yaw": 0.0,
 		"head_pitch": 0.0,
 		"recoil_kick": 0.0,
@@ -625,6 +643,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_round_banner_arg = banner_arg
 	_round_banner = Localization.format_banner(banner_key, banner_arg)
 	_round_banner_timer = 2.4
+	_start_weapon_equip(get_active_weapon_id(), false)
 	_update_visible_view_model()
 	push_hud_snapshot()
 
@@ -846,7 +865,7 @@ func _is_macos_ctrl_fire_click(event: InputEventMouseButton) -> bool:
 	)
 
 func _toggle_scope() -> void:
-	if _spectating or player_hp <= 0.0:
+	if _spectating or player_hp <= 0.0 or is_weapon_equipping():
 		return
 	var spec: Dictionary = GameTypes.WEAPONS[get_active_weapon_id()]
 	if bool(spec["can_scope"]) and not is_reloading:
@@ -871,12 +890,14 @@ func _play_click(freq: float) -> void:
 	if a != null:
 		a.play_metallic_click(freq)
 
-func select_slot(slot_idx: int) -> void:
+func select_slot(slot_idx: int, force_equip: bool = false) -> void:
 	if slots.get(slot_idx, null) == null:
 		return
 	if slot_idx == 4 and he_count <= 0:
 		return
 	if slot_idx == 5 and flash_count <= 0:
+		return
+	if slot_idx == active_slot and not force_equip:
 		return
 	if _grenade_charging and slot_idx != active_slot:
 		cancel_grenade_charge()
@@ -887,8 +908,8 @@ func select_slot(slot_idx: int) -> void:
 	_awp_bolt_timer = 0.0
 	camera.fov = 75.0
 	_spray_count = 0
-	_view_kick_z = -0.07
-	_play_click(880.0)
+	_view_kick_z = -0.05
+	_start_weapon_equip(get_active_weapon_id(), true)
 	_update_visible_view_model()
 	push_hud_snapshot()
 
@@ -925,7 +946,7 @@ func buy_item(item: String) -> Dictionary:
 		var spec: Dictionary = GameTypes.WEAPONS[item]
 		var slot_idx: int = int(spec["slot"])
 		slots[slot_idx] = GameTypes.create_weapon_instance(item)
-		select_slot(slot_idx)
+		select_slot(slot_idx, true)
 
 	push_hud_snapshot()
 	return {"ok": true, "cost": check["cost"], "reason": ""}
@@ -1102,6 +1123,8 @@ func step_simulation(dt: float) -> void:
 			push_hud_snapshot()
 
 func _try_start_reload() -> void:
+	if is_weapon_equipping():
+		return
 	var inst = slots.get(active_slot, null)
 	if inst == null:
 		return
@@ -1548,8 +1571,7 @@ func try_pickup_nearby_weapon() -> bool:
 		"ammo_in_mag": new_mag,
 		"reserve_ammo": new_res,
 	}
-	select_slot(slot_idx)
-	_play_click(1320.0)
+	select_slot(slot_idx, true)
 	_update_dropped_weapons(0.0)
 	push_hud_snapshot()
 	return true
@@ -2036,6 +2058,19 @@ func _update_player(dt: float) -> void:
 					b["time_since_heard"] = 0.0
 
 	_fire_cooldown = maxf(0.0, _fire_cooldown - dt)
+	var active_wid: String = get_active_weapon_id()
+	var equip_progress: float = 1.0
+	var equip_rack_pulse: float = 0.0
+	if _equip_timer > 0.0:
+		_equip_timer = maxf(0.0, _equip_timer - dt)
+		equip_progress = 1.0 - (_equip_timer / maxf(0.01, _equip_duration))
+		var rack_t: float = clampf((equip_progress - 0.46) / 0.44, 0.0, 1.0)
+		equip_rack_pulse = sin(rack_t * PI)
+		if not _equip_rack_sound_played and equip_progress >= 0.50:
+			_equip_rack_sound_played = true
+			if _audio() != null:
+				_audio().play_weapon_draw(active_wid, true)
+
 	_recoil_bloom = maxf(0.0, _recoil_bloom - dt * 3.8)
 	if _spray_reset_timer > 0.0:
 		_spray_reset_timer -= dt
@@ -2054,7 +2089,7 @@ func _update_player(dt: float) -> void:
 				_audio().play_bolt_cycle()
 		if _awp_bolt_timer <= 0.0 and _awp_rescope_pending:
 			_awp_rescope_pending = false
-			if get_active_weapon_id() == "awp" and not is_reloading and not buy_menu_open and phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0:
+			if active_wid == "awp" and not is_reloading and not is_weapon_equipping() and not buy_menu_open and phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0:
 				is_scoped = true
 				camera.fov = 28.0
 				_play_click(1450.0)
@@ -2064,8 +2099,21 @@ func _update_player(dt: float) -> void:
 	if view_models.has("awp"):
 		var bolt_node: Node3D = view_models["awp"].get("slide_or_bolt", null)
 		if bolt_node != null:
-			bolt_node.position = Vector3(0.030, 0.040 + bolt_pull_norm * 0.016, 0.04 + bolt_pull_norm * 0.075)
-			bolt_node.rotation.z = bolt_pull_norm * 0.85
+			var awp_rack: float = equip_rack_pulse * 0.72 if (active_wid == "awp" and _equip_timer > 0.0) else 0.0
+			var bolt_amt: float = maxf(bolt_pull_norm, awp_rack)
+			bolt_node.position = Vector3(0.030, 0.040 + bolt_amt * 0.016, 0.04 + bolt_amt * 0.075)
+			bolt_node.rotation.z = bolt_amt * 0.85
+
+	for slide_wid in ["nova", "deagle", "usps"]:
+		if view_models.has(slide_wid):
+			var vm_d: Dictionary = view_models[slide_wid]
+			var sob: Node3D = vm_d.get("slide_or_bolt", null)
+			if sob != null and vm_d.has("slide_base_pos"):
+				var base_p: Vector3 = vm_d["slide_base_pos"]
+				var pull_z: float = 0.0
+				if active_wid == slide_wid and _equip_timer > 0.0:
+					pull_z = equip_rack_pulse * (0.075 if slide_wid == "nova" else 0.048)
+				sob.position = base_p + Vector3(0.0, 0.0, pull_z)
 
 	if _grenade_charging:
 		_grenade_charge_ratio = minf(1.0, _grenade_charge_ratio + dt / GRENADE_CHARGE_TIME)
@@ -2095,7 +2143,7 @@ func _update_player(dt: float) -> void:
 		_reload_timer -= dt
 		if _reload_timer <= 0.0:
 			_finish_reload()
-	elif not frozen_now and not _grenade_charging:
+	elif not frozen_now and not _grenade_charging and not is_weapon_equipping():
 		var fire_down: bool = _mouse_down or _virtual_fire_down
 		var fire_just: bool = _mouse_just_pressed or _virtual_fire_just_pressed
 		var want_fire: bool = fire_down if bool(spec["automatic"]) else fire_just
@@ -2111,15 +2159,62 @@ func _update_player(dt: float) -> void:
 	var reload_dip: float = (sin((_reload_timer / maxf(0.1, float(spec["reload_time"]))) * PI) * 0.14) if is_reloading else 0.0
 	var knife_slash: float = (sin((_knife_swing_timer / 0.22) * PI) * 0.55) if _knife_swing_timer > 0.0 else 0.0
 	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
-	var bolt_tilt: float = bolt_pull_norm * 0.22 if get_active_weapon_id() == "awp" else 0.0
+	var bolt_tilt: float = bolt_pull_norm * 0.22 if active_wid == "awp" else 0.0
+
+	# Multi-stage procedural weapon draw / raise / chamber animation
+	var eq_pos := Vector3.ZERO
+	var eq_rot := Vector3.ZERO
+	if _equip_timer > 0.0:
+		var lift_t: float = clampf(equip_progress / 0.58, 0.0, 1.0)
+		var inv_l: float = 1.0 - lift_t
+		var ease_inv: float = inv_l * inv_l * inv_l
+		var settle_over: float = sin(lift_t * PI) * 0.016
+		var cat: GameTypes.WeaponCategory = spec["category"]
+		eq_pos.x = ease_inv * 0.09
+		eq_pos.y = -ease_inv * 0.29 + settle_over
+		eq_pos.z = ease_inv * 0.17
+		eq_rot.x = -ease_inv * 0.88
+		eq_rot.y = ease_inv * 0.34
+		eq_rot.z = -ease_inv * 0.42
+		if active_wid == "karambit":
+			var spin_s: float = sin(equip_progress * PI)
+			eq_pos.x -= spin_s * 0.04
+			eq_rot.x += spin_s * 0.36
+			eq_rot.y -= spin_s * 0.52
+			eq_rot.z += spin_s * 1.45
+		elif cat == GameTypes.WeaponCategory.GRENADE:
+			eq_pos.y += equip_rack_pulse * 0.022
+			eq_rot.z += equip_rack_pulse * 0.28
+		elif active_wid == "awp" or active_wid == "nova":
+			eq_pos.x -= equip_rack_pulse * 0.028
+			eq_pos.y -= equip_rack_pulse * 0.018
+			eq_pos.z += equip_rack_pulse * 0.042
+			eq_rot.x += equip_rack_pulse * 0.16
+			eq_rot.z += equip_rack_pulse * 0.38
+		elif cat == GameTypes.WeaponCategory.PISTOL:
+			eq_pos.z += equip_rack_pulse * 0.028
+			eq_rot.x += equip_rack_pulse * 0.14
+			eq_rot.z += equip_rack_pulse * 0.24
+		else:
+			# Rifles & SMGs: tactical cant + charging handle rack
+			eq_pos.x -= equip_rack_pulse * 0.024
+			eq_pos.y -= equip_rack_pulse * 0.014
+			eq_pos.z += equip_rack_pulse * 0.036
+			eq_rot.x += equip_rack_pulse * 0.12
+			eq_rot.z += equip_rack_pulse * 0.34
+
 	var idle_breath_y: float = sin(_elapsed * 2.1) * 0.0045
 	var idle_breath_x: float = cos(_elapsed * 1.15) * 0.0030
 	view_model_mount.position = Vector3(
-		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06 - bolt_tilt * 0.08,
-		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05,
-		-0.34 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14 + bolt_tilt * 0.06
+		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06 - bolt_tilt * 0.08 + eq_pos.x,
+		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05 + eq_pos.y,
+		-0.34 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14 + bolt_tilt * 0.06 + eq_pos.z
 	)
-	view_model_mount.rotation = Vector3(_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45, knife_slash * 0.9, knife_slash * 0.4 - charge_pull * 0.18 + bolt_tilt * 0.65)
+	view_model_mount.rotation = Vector3(
+		_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45 + eq_rot.x,
+		knife_slash * 0.9 + eq_rot.y,
+		knife_slash * 0.4 - charge_pull * 0.18 + bolt_tilt * 0.65 + eq_rot.z
+	)
 	_sync_player_shadow(h_speed, crouching)
 
 func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
@@ -2468,8 +2563,8 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		lower_yaw = lerp_angle(lower_yaw, desired_lower_yaw, 1.0 - exp(-7.5 * dt))
 		bot["lower_yaw"] = lower_yaw
 
-		# Torso twist toward aim direction + authentic bladed tactical FPS stance
-		var bladed_offset: float = 0.28 if is_engaging_now else 0.20
+		# Torso twist toward aim direction + authentic right-handed bladed tactical FPS stance (left shoulder forward)
+		var bladed_offset: float = -0.24 if is_engaging_now else -0.16
 		var raw_twist: float = clampf(angle_difference(lower_yaw, aim_yaw), -0.82, 0.82)
 		var smooth_twist: float = lerpf(float(bot.get("torso_twist", bladed_offset)), raw_twist + bladed_offset, 1.0 - exp(-12.0 * dt))
 		bot["torso_twist"] = smooth_twist
@@ -2480,8 +2575,8 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		var smooth_tilt: float = lerpf(float(bot.get("strafe_tilt", 0.0)), target_tilt, 1.0 - exp(-9.0 * dt))
 		bot["strafe_tilt"] = smooth_tilt
 
-		# Smooth head turn (compensates bladed torso so eyes lock on target, or scans smoothly!)
-		var desired_head_y: float = target_head_yaw - bladed_offset * (0.95 if is_engaging_now else 0.55)
+		# Smooth head turn (compensates bladed torso so eyes & cheek-weld align cleanly with rifle sights!)
+		var desired_head_y: float = target_head_yaw - bladed_offset * (0.95 if is_engaging_now else 0.65)
 		var smooth_head_y: float = lerpf(float(bot.get("head_yaw", 0.0)), desired_head_y, 1.0 - exp(-10.0 * dt))
 		var smooth_head_x: float = lerpf(float(bot.get("head_pitch", 0.0)), target_head_pitch, 1.0 - exp(-10.0 * dt))
 		bot["head_yaw"] = smooth_head_y
@@ -2519,20 +2614,21 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		# Torso twist, forward combat lean, strafe tilt & subtle recoil torso snap
 		if rig.has("torso_pivot"):
 			var torso_pivot: Node3D = rig["torso_pivot"]
-			var combat_lean: float = (0.08 if is_engaging_now else 0.04) + speed_norm * 0.06
+			var combat_lean: float = (0.09 if is_engaging_now else 0.045) + speed_norm * 0.06
 			torso_pivot.rotation.y = smooth_twist
 			torso_pivot.rotation.x = combat_lean - recoil_kick * 0.08
 			torso_pivot.rotation.z = smooth_tilt
 
-		# Smooth head rotation
+		# Smooth head rotation with subtle cheek-weld tilt when engaging
 		head_group.rotation.y = smooth_head_y
 		head_group.rotation.x = smooth_head_x + sin(_elapsed * 2.5 + anim_phase) * 0.015
+		head_group.rotation.z = (0.06 if is_engaging_now else 0.0)
 
-		# Weapon arms track aim pitch cleanly & kick back on shots
+		# Weapon arms fully counter-rotate bladed torso so barrel aims straight at target & kicks cleanly on shots
 		var arm_r: Node3D = rig["arm_r"]
-		arm_r.rotation.y = -bladed_offset * 0.45
-		arm_r.rotation.x = clampf(smooth_head_x * 0.72, -0.32, 0.32) - recoil_kick * 0.16 + sin(wd) * 0.025 * speed_norm
-		arm_r.position.z = 0.04 - recoil_kick * 0.048
+		arm_r.rotation.y = -bladed_offset
+		arm_r.rotation.x = clampf(smooth_head_x * 0.78, -0.34, 0.34) - recoil_kick * 0.14 + sin(wd) * 0.022 * speed_norm
+		arm_r.position.z = 0.02 - recoil_kick * 0.045
 
 		# Lively Dog/Cat tail sway
 		if rig.has("tail_pivot"):
@@ -2811,6 +2907,8 @@ func get_hud_snapshot() -> Dictionary:
 		"reserve_ammo": int(active_inst["reserve_ammo"]) if active_inst != null else 0,
 		"is_reloading": is_reloading,
 		"reload_progress": (1.0 - _reload_timer / maxf(0.1, float(spec["reload_time"]))) if is_reloading else 0.0,
+		"is_equipping": is_weapon_equipping(),
+		"equip_progress": (1.0 - _equip_timer / maxf(0.01, _equip_duration)) if is_weapon_equipping() else 1.0,
 		"is_scoped": is_scoped,
 		"crosshair_spread": spread,
 		"flash_alpha": _flash_alpha,

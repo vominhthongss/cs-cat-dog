@@ -133,6 +133,33 @@ static func _svg_for_item(item_id: String) -> String:
 			<!-- Front sight -->
 			<path d="M142,20 L148,15 L152,20 Z" fill="#334155"/>
 			"""
+		"usps":
+			body = """
+			<!-- Dark Tactical Slide -->
+			<path d="M36,24 L112,24 Q118,24 120,30 L120,37 L34,37 L34,27 Q34,24 36,24 Z" fill="#3b424c" stroke="#111418" stroke-width="1.6"/>
+			<line x1="42" y1="28.5" x2="110" y2="28.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+			<!-- Cylindrical Suppressor -->
+			<rect x="120" y="25" width="60" height="11" rx="5" fill="#64707d" stroke="#1d2126" stroke-width="1.5"/>
+			<line x1="126" y1="28.5" x2="174" y2="28.5" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+			<!-- Polymer Frame & Trigger Guard -->
+			<path d="M36,37 L116,37 L112,45 L78,45 Q75,54 64,54 L58,54 L50,71 Q44,73 37,70 L44,46 L36,44 Z" fill="#23272e" stroke="#0d0f12" stroke-width="1.5"/>
+			<rect x="61" y="43" width="12" height="6.5" rx="3" fill="#121417"/>
+			<!-- Grip texture -->
+			<path d="M44,48 L56,48 L48,68 L40,66 Z" fill="#181b20"/>
+			"""
+		"karambit":
+			body = """
+			<!-- Finger Ring -->
+			<circle cx="48" cy="54" r="11" fill="none" stroke="#d97706" stroke-width="5"/>
+			<circle cx="48" cy="54" r="11" fill="none" stroke="#451a03" stroke-width="1.3"/>
+			<!-- Curved Ergonomic Handle -->
+			<path d="M56,46 Q78,34 102,34 L106,46 Q84,48 64,58 Z" fill="#262a31" stroke="#0d0f12" stroke-width="1.6"/>
+			<circle cx="74" cy="45" r="2.2" fill="#94a3b8"/>
+			<circle cx="90" cy="41" r="2.2" fill="#94a3b8"/>
+			<!-- Swept Titanium Hawkbill Blade -->
+			<path d="M102,34 Q138,24 166,48 Q144,44 128,48 Q116,51 106,46 Z" fill="#cbd5e1" stroke="#334155" stroke-width="1.6"/>
+			<path d="M106,36 Q136,29 158,44" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+			"""
 		"he_grenade":
 			body = """
 			<!-- Fuse & Spoon Lever -->

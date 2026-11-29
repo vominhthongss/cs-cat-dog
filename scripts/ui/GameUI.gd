@@ -104,6 +104,10 @@ var _hp_label: Label
 var _hp_tag_label: Label
 var _armor_label: Label
 var _armor_tag_label: Label
+var _active_weapon_panel: PanelContainer
+var _active_weapon_icon: TextureRect
+var _active_weapon_icon_lbl: Label
+var _last_active_weapon_icon_id: String = ""
 var _br_box: VBoxContainer
 var _slots_row: HBoxContainer
 var _ammo_panel: PanelContainer
@@ -593,6 +597,16 @@ func _apply_hud_layout() -> void:
 		_vit_panel.offset_top = 188.0 + safe_t
 		_vit_panel.offset_bottom = 240.0 + safe_t
 
+		if _active_weapon_panel != null:
+			_active_weapon_panel.anchor_left = 0.0
+			_active_weapon_panel.anchor_right = 0.0
+			_active_weapon_panel.anchor_top = 0.0
+			_active_weapon_panel.anchor_bottom = 0.0
+			_active_weapon_panel.offset_left = 16.0 + safe_l
+			_active_weapon_panel.offset_right = 216.0 + safe_l
+			_active_weapon_panel.offset_top = 246.0 + safe_t
+			_active_weapon_panel.offset_bottom = 296.0 + safe_t
+
 		# Move weapon slots & ammo to bottom-center so bottom-right stays clear for Fire/Jump/Crouch/Reload.
 		_br_box.anchor_left = 0.5
 		_br_box.anchor_right = 0.5
@@ -618,6 +632,16 @@ func _apply_hud_layout() -> void:
 		_vit_panel.offset_top = -72.0 - safe_b
 		_vit_panel.offset_bottom = -16.0 - safe_b
 
+		if _active_weapon_panel != null:
+			_active_weapon_panel.anchor_left = 0.0
+			_active_weapon_panel.anchor_right = 0.0
+			_active_weapon_panel.anchor_top = 1.0
+			_active_weapon_panel.anchor_bottom = 1.0
+			_active_weapon_panel.offset_left = 16.0 + safe_l
+			_active_weapon_panel.offset_right = 216.0 + safe_l
+			_active_weapon_panel.offset_top = -134.0 - safe_b
+			_active_weapon_panel.offset_bottom = -78.0 - safe_b
+
 		_br_box.anchor_left = 1.0
 		_br_box.anchor_right = 1.0
 		_br_box.anchor_top = 1.0
@@ -638,8 +662,22 @@ func _apply_hud_layout() -> void:
 		sb.add_theme_font_size_override("font_size", 10 if _touch_active else 11)
 
 	if _pickup_prompt_panel != null:
-		_pickup_prompt_panel.offset_top = (-162.0 - safe_b) if _touch_active else (-136.0 - safe_b)
-		_pickup_prompt_panel.offset_bottom = (-126.0 - safe_b) if _touch_active else (-100.0 - safe_b)
+		_pickup_prompt_panel.anchor_left = 0.0
+		_pickup_prompt_panel.anchor_right = 0.0
+		if _touch_active:
+			_pickup_prompt_panel.anchor_top = 0.0
+			_pickup_prompt_panel.anchor_bottom = 0.0
+			_pickup_prompt_panel.offset_left = 16.0 + safe_l
+			_pickup_prompt_panel.offset_right = 216.0 + safe_l
+			_pickup_prompt_panel.offset_top = 300.0 + safe_t
+			_pickup_prompt_panel.offset_bottom = 324.0 + safe_t
+		else:
+			_pickup_prompt_panel.anchor_top = 1.0
+			_pickup_prompt_panel.anchor_bottom = 1.0
+			_pickup_prompt_panel.offset_left = 16.0 + safe_l
+			_pickup_prompt_panel.offset_right = 216.0 + safe_l
+			_pickup_prompt_panel.offset_top = -162.0 - safe_b
+			_pickup_prompt_panel.offset_bottom = -138.0 - safe_b
 	if _bomb_prompt_panel != null:
 		_bomb_prompt_panel.offset_top = (-224.0 - safe_b) if _touch_active else (-192.0 - safe_b)
 		_bomb_prompt_panel.offset_bottom = (-170.0 - safe_b) if _touch_active else (-140.0 - safe_b)
@@ -1258,6 +1296,40 @@ func _build_hud() -> void:
 	_killfeed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_right_box.add_child(_killfeed_box)
 
+	# BOTTOM-LEFT: Active Weapon Icon Card (above HP & Armor)
+	_active_weapon_panel = PanelContainer.new()
+	_active_weapon_panel.name = "ActiveWeaponIconPanel"
+	_active_weapon_panel.anchor_left = 0.0
+	_active_weapon_panel.anchor_right = 0.0
+	_active_weapon_panel.anchor_top = 1.0
+	_active_weapon_panel.anchor_bottom = 1.0
+	_active_weapon_panel.offset_left = 16
+	_active_weapon_panel.offset_right = 216
+	_active_weapon_panel.offset_top = -134
+	_active_weapon_panel.offset_bottom = -78
+	_active_weapon_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_weapon_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.86), Color(0.96, 0.62, 0.04, 0.42), 0, 1, 10, 5))
+	_hud_root.add_child(_active_weapon_panel)
+
+	var aw_h := HBoxContainer.new()
+	aw_h.add_theme_constant_override("separation", 8)
+	aw_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_weapon_panel.add_child(aw_h)
+
+	_active_weapon_icon = TextureRect.new()
+	_active_weapon_icon.custom_minimum_size = Vector2(106, 40)
+	_active_weapon_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_active_weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_active_weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aw_h.add_child(_active_weapon_icon)
+
+	_active_weapon_icon_lbl = _make_label("M4A1-S", 11, Color("#fcd34d"), true)
+	_active_weapon_icon_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_active_weapon_icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_active_weapon_icon_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_active_weapon_icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aw_h.add_child(_active_weapon_icon_lbl)
+
 	# BOTTOM-LEFT: HP & Armor
 	_vit_panel = PanelContainer.new()
 	_vit_panel.anchor_top = 1.0
@@ -1356,20 +1428,21 @@ func _build_hud() -> void:
 	_pointer_hint.add_child(_pointer_hint_lbl)
 	_hud_root.add_child(_pointer_hint)
 
-	# BOTTOM-CENTER (above slots): Nearby dropped weapon swap prompt
+	# BOTTOM-LEFT (compact badge): Nearby dropped weapon swap prompt
 	_pickup_prompt_panel = PanelContainer.new()
-	_pickup_prompt_panel.anchor_left = 0.5
-	_pickup_prompt_panel.anchor_right = 0.5
+	_pickup_prompt_panel.anchor_left = 0.0
+	_pickup_prompt_panel.anchor_right = 0.0
 	_pickup_prompt_panel.anchor_top = 1.0
 	_pickup_prompt_panel.anchor_bottom = 1.0
-	_pickup_prompt_panel.offset_left = -165
-	_pickup_prompt_panel.offset_right = 165
-	_pickup_prompt_panel.offset_top = -136
-	_pickup_prompt_panel.offset_bottom = -100
+	_pickup_prompt_panel.offset_left = 16
+	_pickup_prompt_panel.offset_right = 216
+	_pickup_prompt_panel.offset_top = -162
+	_pickup_prompt_panel.offset_bottom = -138
 	_pickup_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pickup_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.16, 0.11, 0.90), Color("#34d399"), 0, 1, 14, 6))
-	_pickup_prompt_lbl = _make_label("", 13, Color("#d1fae5"), true)
-	_pickup_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pickup_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.14, 0.10, 0.88), Color("#34d399"), 0, 1, 8, 3))
+	_pickup_prompt_lbl = _make_label("", 10, Color("#d1fae5"), true)
+	_pickup_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_pickup_prompt_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_pickup_prompt_panel.add_child(_pickup_prompt_lbl)
 	_pickup_prompt_panel.visible = false
 	_hud_root.add_child(_pickup_prompt_panel)
@@ -1431,7 +1504,7 @@ func _build_hud() -> void:
 	_spectator_panel.visible = false
 	_hud_root.add_child(_spectator_panel)
 
-	# CENTER-TOP: 3-Second Round Start Freeze Countdown & "LET'S GO!" Callout (sharp 0px)
+	# CENTER-TOP: 3-Second Round Start Freeze Countdown & "LET'S GO!" Callout (sharp 0px, number-only)
 	_freeze_panel = PanelContainer.new()
 	_freeze_panel.name = "FreezeCountdownPanel"
 	_freeze_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1439,15 +1512,15 @@ func _build_hud() -> void:
 	_freeze_panel.anchor_right = 0.5
 	_freeze_panel.anchor_top = 0.30
 	_freeze_panel.anchor_bottom = 0.30
-	_freeze_panel.offset_left = -210
-	_freeze_panel.offset_right = 210
-	_freeze_panel.offset_top = -54
-	_freeze_panel.offset_bottom = 54
-	_freeze_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.05, 0.06, 0.88), Color(0.98, 0.75, 0.14, 0.85), 0, 2, 22, 10))
+	_freeze_panel.offset_left = -130
+	_freeze_panel.offset_right = 130
+	_freeze_panel.offset_top = -42
+	_freeze_panel.offset_bottom = 42
+	_freeze_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.05, 0.06, 0.86), Color(0.98, 0.75, 0.14, 0.85), 0, 2, 18, 8))
 	var fz_v := VBoxContainer.new()
 	fz_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fz_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	fz_v.add_theme_constant_override("separation", 2)
+	fz_v.add_theme_constant_override("separation", 0)
 	_freeze_num_lbl = _make_label("3", 44, Color("#fde047"), true)
 	_freeze_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_freeze_num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1455,6 +1528,7 @@ func _build_hud() -> void:
 	_freeze_sub_lbl = _make_label("", 12, Color("#e7e5e4"), true)
 	_freeze_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_freeze_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_freeze_sub_lbl.visible = false
 	fz_v.add_child(_freeze_sub_lbl)
 	_freeze_panel.add_child(fz_v)
 	_freeze_panel.visible = false
@@ -2080,18 +2154,16 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	if _freeze_panel != null:
 		var fz_t: float = float(hud.get("freeze_timer", 0.0))
 		var go_t: float = float(hud.get("lets_go_timer", 0.0))
+		_freeze_sub_lbl.visible = false
 		if fz_t > 0.0 and not buy_open and not is_spec:
 			_freeze_panel.visible = true
 			var sec_left: int = maxi(1, int(ceil(fz_t)))
 			_freeze_num_lbl.text = str(sec_left)
 			_freeze_num_lbl.add_theme_color_override("font_color", Color("#f87171") if sec_left == 1 else Color("#fde047"))
-			_freeze_sub_lbl.text = Localization.tr_key("freeze_countdown_sub")
-			_freeze_sub_lbl.visible = true
 		elif go_t > 0.0 and not buy_open and not is_spec:
 			_freeze_panel.visible = true
 			_freeze_num_lbl.text = Localization.tr_key("lets_go_banner")
 			_freeze_num_lbl.add_theme_color_override("font_color", Color("#34d399"))
-			_freeze_sub_lbl.visible = false
 		else:
 			_freeze_panel.visible = false
 
@@ -2178,7 +2250,18 @@ func _on_hud_updated(hud: Dictionary) -> void:
 			else:
 				_style_button(btn, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#e7e5e4"))
 
-	_weapon_name_label.text = Localization.weapon_display_name(String(hud["active_weapon_id"])).to_upper()
+	var active_wid: String = String(hud["active_weapon_id"])
+	var active_wname: String = Localization.weapon_display_name(active_wid).to_upper()
+	_weapon_name_label.text = active_wname
+	if _active_weapon_panel != null:
+		_active_weapon_panel.visible = (not is_spec and hp_val > 0)
+		var icon_sig: String = "%s|%s" % [active_wid, cur_lang]
+		if _last_active_weapon_icon_id != icon_sig:
+			_last_active_weapon_icon_id = icon_sig
+			if _active_weapon_icon != null:
+				_active_weapon_icon.texture = WeaponIcons.get_icon(active_wid)
+			if _active_weapon_icon_lbl != null:
+				_active_weapon_icon_lbl.text = active_wname
 	_reload_bar.visible = bool(hud["is_reloading"])
 	_reload_bar.value = float(hud["reload_progress"]) * 100.0
 

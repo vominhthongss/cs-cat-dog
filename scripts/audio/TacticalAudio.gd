@@ -108,6 +108,25 @@ func play_bomb_beep(urgency: float = 0.0) -> void:
 func play_bolt_cycle() -> void:
 	_play_stream("click", 0.72, 0.78)
 
+func play_weapon_draw(weapon_id: String, is_rack_phase: bool = false) -> void:
+	if weapon_id == "karambit":
+		if not is_rack_phase:
+			_play_stream("karambit", 0.62, 1.22)
+		return
+	if weapon_id == "he_grenade" or weapon_id == "flashbang":
+		if not is_rack_phase:
+			_play_stream("click", 0.45, 0.92)
+		return
+	if not is_rack_phase:
+		# Initial holster/sling rustle + light latch click
+		var base_pitch: float = 0.72 if weapon_id == "awp" else (0.86 if weapon_id in ["ak47", "m4a1s", "nova"] else 1.05)
+		_play_stream("footstep", 0.45, base_pitch)
+		_play_stream("click", 0.42, base_pitch * 0.95)
+	else:
+		# Secondary charging-handle / slide / pump clack
+		var rack_pitch: float = 0.74 if weapon_id == "awp" else (0.94 if weapon_id in ["ak47", "m4a1s", "nova", "p90"] else 1.24)
+		_play_stream("click", 0.68, rack_pitch)
+
 func _play_voice(key: String, volume_linear: float = 1.15, pitch_scale: float = 1.0) -> void:
 	if muted or _ad_muted or _voice_player == null or not _streams.has(key):
 		return

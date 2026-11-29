@@ -10,6 +10,7 @@ static var _cyl_cache: Dictionary = {}
 static var _cap_cache: Dictionary = {}
 static var _sph_cache: Dictionary = {}
 static var _tor_cache: Dictionary = {}
+static var _organic_cache: Dictionary = {}
 
 static func _get_mats() -> Dictionary:
 	if not _mats.is_empty():
@@ -333,6 +334,333 @@ static func _add_limb_between(
 	parent.add_child(mi)
 	return mi
 
+static func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
+	var t2: float = t * t
+	var t3: float = t2 * t
+	return 0.5 * (
+		(2.0 * p1)
+		+ (-p0 + p2) * t
+		+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+	)
+
+## Generates a single continuous, seamless spline-swept organic tube mesh (with smooth domes & normals)
+## so arms, tails, whiskers, and curved anatomical parts have ZERO ball-joint seams.
+static func _make_spline_tube_mesh(
+	cache_key: String,
+	ctrl_pts: Array[Vector3],
+	ctrl_radii: Array[float],
+	radial_seg: int = 20,
+	sub_per_seg: int = 6,
+	cap_rings: int = 4
+) -> ArrayMesh:
+	if not cache_key.is_empty() and _organic_cache.has(cache_key):
+		return _organic_cache[cache_key]
+
+	var n_ctrl: int = ctrl_pts.size()
+	var sample_pts: Array[Vector3] = []
+	var sample_r: Array[float] = []
+	for seg in range(n_ctrl - 1):
+		var p0: Vector3 = ctrl_pts[maxi(0, seg - 1)]
+		var p1: Vector3 = ctrl_pts[seg]
+		var p2: Vector3 = ctrl_pts[seg + 1]
+		var p3: Vector3 = ctrl_pts[mini(n_ctrl - 1, seg + 2)]
+		var r1: float = ctrl_radii[seg]
+		var r2: float = ctrl_radii[seg + 1]
+		var steps: int = sub_per_seg if seg < n_ctrl - 2 else sub_per_seg + 1
+		for s in range(steps):
+			var t: float = float(s) / float(sub_per_seg)
+			sample_pts.append(_catmull_rom(p0, p1, p2, p3, t))
+			var sm_t: float = t * t * (3.0 - 2.0 * t)
+			sample_r.append(lerpf(r1, r2, sm_t))
+
+	var m: int = sample_pts.size()
+	var tangents: Array[Vector3] = []
+	for i in range(m):
+		var prev_p: Vector3 = sample_pts[maxi(0, i - 1)]
+		var next_p: Vector3 = sample_pts[mini(m - 1, i + 1)]
+		var tg: Vector3 = (next_p - prev_p)
+		tangents.append(tg.normalized() if tg.length_squared() > 1e-8 else Vector3.UP)
+
+	# Parallel-transport frame along the spline to avoid twisting through bends
+	var frames_u: Array[Vector3] = []
+	var frames_v: Array[Vector3] = []
+	var t0: Vector3 = tangents[0]
+	var ref_up: Vector3 = Vector3.UP if absf(t0.dot(Vector3.UP)) < 0.92 else Vector3.RIGHT
+	var u0: Vector3 = ref_up.cross(t0).normalized()
+	var v0: Vector3 = t0.cross(u0).normalized()
+	frames_u.append(u0)
+	frames_v.append(v0)
+	for i in range(1, m):
+		var prev_t: Vector3 = tangents[i - 1]
+		var cur_t: Vector3 = tangents[i]
+		var u_prev: Vector3 = frames_u[i - 1]
+		var axis: Vector3 = prev_t.cross(cur_t)
+		var u_cur: Vector3 = u_prev
+		if axis.length_squared() > 1e-10:
+			var ang: float = acos(clampf(prev_t.dot(cur_t), -1.0, 1.0))
+			u_cur = u_prev.rotated(axis.normalized(), ang)
+		u_cur = (u_cur - cur_t * u_cur.dot(cur_t)).normalized()
+		var v_cur: Vector3 = cur_t.cross(u_cur).normalized()
+		frames_u.append(u_cur)
+		frames_v.append(v_cur)
+
+	# Expand ring list with smooth hemispherical end-caps
+	var ring_centers: Array[Vector3] = []
+	var ring_u: Array[Vector3] = []
+	var ring_v: Array[Vector3] = []
+	var ring_rad: Array[float] = []
+	var ring_cap_n: Array[Vector3] = []
+	var ring_cap_blend: Array[float] = []
+
+	var start_t: Vector3 = tangents[0]
+	var start_r: float = sample_r[0]
+	for ci in range(cap_rings, 0, -1):
+		var frac: float = float(ci) / float(cap_rings)
+		var theta: float = frac * (PI * 0.5)
+		ring_centers.append(sample_pts[0] - start_t * (sin(theta) * start_r))
+		ring_u.append(frames_u[0])
+		ring_v.append(frames_v[0])
+		ring_rad.append(maxf(0.0005, cos(theta) * start_r))
+		ring_cap_n.append(-start_t)
+		ring_cap_blend.append(sin(theta))
+
+	for i in range(m):
+		ring_centers.append(sample_pts[i])
+		ring_u.append(frames_u[i])
+		ring_v.append(frames_v[i])
+		ring_rad.append(sample_r[i])
+		ring_cap_n.append(Vector3.ZERO)
+		ring_cap_blend.append(0.0)
+
+	var end_t: Vector3 = tangents[m - 1]
+	var end_r: float = sample_r[m - 1]
+	for ci in range(1, cap_rings + 1):
+		var frac: float = float(ci) / float(cap_rings)
+		var theta: float = frac * (PI * 0.5)
+		ring_centers.append(sample_pts[m - 1] + end_t * (sin(theta) * end_r))
+		ring_u.append(frames_u[m - 1])
+		ring_v.append(frames_v[m - 1])
+		ring_rad.append(maxf(0.0005, cos(theta) * end_r))
+		ring_cap_n.append(end_t)
+		ring_cap_blend.append(sin(theta))
+
+	var n_rings: int = ring_centers.size()
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var stride: int = radial_seg + 1
+
+	for ri in range(n_rings):
+		var c: Vector3 = ring_centers[ri]
+		var ru: Vector3 = ring_u[ri]
+		var rv: Vector3 = ring_v[ri]
+		var rad: float = ring_rad[ri]
+		var cap_n: Vector3 = ring_cap_n[ri]
+		var cb: float = ring_cap_blend[ri]
+		for si in range(stride):
+			var phi: float = (float(si) / float(radial_seg)) * TAU
+			var radial_dir: Vector3 = ru * cos(phi) + rv * sin(phi)
+			verts.append(c + radial_dir * rad)
+			var nrm: Vector3 = (radial_dir * (1.0 - cb) + cap_n * cb).normalized()
+			norms.append(nrm)
+
+	for ri in range(n_rings - 1):
+		var row0: int = ri * stride
+		var row1: int = (ri + 1) * stride
+		for si in range(radial_seg):
+			var a: int = row0 + si
+			var b: int = row0 + si + 1
+			var c_idx: int = row1 + si
+			var d: int = row1 + si + 1
+			indices.append(a)
+			indices.append(c_idx)
+			indices.append(b)
+			indices.append(b)
+			indices.append(c_idx)
+			indices.append(d)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if not cache_key.is_empty():
+		_organic_cache[cache_key] = mesh
+	return mesh
+
+static func _add_spline_tube(
+	parent: Node3D,
+	cache_key: String,
+	ctrl_pts: Array[Vector3],
+	ctrl_radii: Array[float],
+	mat: Material,
+	radial_seg: int = 20,
+	sub_per_seg: int = 6
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _make_spline_tube_mesh(cache_key, ctrl_pts, ctrl_radii, radial_seg, sub_per_seg)
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+## Generates a smooth elliptical lofted organic solid (e.g., seamless torso+pelvis+neck, sculpted snout, curved ears, tapered limbs).
+## Each entry in `slices` is [center: Vector3, rx: float, rz: float] stacked along the loft axis (default Y; set `along_z = true` for snouts).
+static func _make_organic_loft_mesh(
+	cache_key: String,
+	slices: Array,
+	radial_seg: int = 24,
+	along_z: bool = false,
+	cap_bottom: bool = true,
+	cap_top: bool = true
+) -> ArrayMesh:
+	if not cache_key.is_empty() and _organic_cache.has(cache_key):
+		return _organic_cache[cache_key]
+
+	var expanded: Array = []
+	var n_in: int = slices.size()
+	if cap_bottom and n_in >= 2:
+		var s0: Array = slices[0]
+		var p0: Vector3 = s0[0]
+		var rx0: float = float(s0[1])
+		var rz0: float = float(s0[2])
+		var step_dir: Vector3 = (slices[1][0] - p0).normalized()
+		var cap_d: float = minf(rx0, rz0) * 0.45
+		expanded.append([p0 - step_dir * cap_d, 0.001, 0.001])
+		expanded.append([p0 - step_dir * (cap_d * 0.48), rx0 * 0.72, rz0 * 0.72])
+	for s in slices:
+		expanded.append(s)
+	if cap_top and n_in >= 2:
+		var sn: Array = slices[n_in - 1]
+		var pn: Vector3 = sn[0]
+		var rxn: float = float(sn[1])
+		var rzn: float = float(sn[2])
+		var step_dir_t: Vector3 = (pn - slices[n_in - 2][0]).normalized()
+		var cap_dt: float = minf(rxn, rzn) * 0.45
+		expanded.append([pn + step_dir_t * (cap_dt * 0.48), rxn * 0.72, rzn * 0.72])
+		expanded.append([pn + step_dir_t * cap_dt, 0.001, 0.001])
+
+	var n_rings: int = expanded.size()
+	var flip_winding: bool = false
+	if n_rings >= 2:
+		var span_vec: Vector3 = expanded[n_rings - 1][0] - expanded[0][0]
+		if along_z:
+			flip_winding = (span_vec.z < 0.0)
+		else:
+			flip_winding = (span_vec.y < 0.0)
+	var stride: int = radial_seg + 1
+	var verts := PackedVector3Array()
+	verts.resize(n_rings * stride)
+	var norms := PackedVector3Array()
+	norms.resize(n_rings * stride)
+
+	for ri in range(n_rings):
+		var sl: Array = expanded[ri]
+		var center: Vector3 = sl[0]
+		var rx: float = float(sl[1])
+		var rz: float = float(sl[2])
+		for si in range(stride):
+			var phi: float = (float(si) / float(radial_seg)) * TAU
+			var cp: float = cos(phi)
+			var sp: float = sin(phi)
+			var offset: Vector3
+			if along_z:
+				offset = Vector3(cp * rx, sp * rz, 0.0)
+			else:
+				offset = Vector3(cp * rx, 0.0, sp * rz)
+			verts[ri * stride + si] = center + offset
+			norms[ri * stride + si] = Vector3.ZERO
+
+	var use_acb: bool = (along_z and not flip_winding) or ((not along_z) and flip_winding)
+	var indices := PackedInt32Array()
+	for ri in range(n_rings - 1):
+		var row0: int = ri * stride
+		var row1: int = (ri + 1) * stride
+		for si in range(radial_seg):
+			var a: int = row0 + si
+			var b: int = row0 + si + 1
+			var c_idx: int = row1 + si
+			var d: int = row1 + si + 1
+			var p_a: Vector3 = verts[a]
+			var p_b: Vector3 = verts[b]
+			var p_c: Vector3 = verts[c_idx]
+			var p_d: Vector3 = verts[d]
+			if use_acb:
+				indices.append(a)
+				indices.append(c_idx)
+				indices.append(b)
+				indices.append(b)
+				indices.append(c_idx)
+				indices.append(d)
+				var fn1: Vector3 = (p_b - p_a).cross(p_c - p_a)
+				norms[a] += fn1
+				norms[c_idx] += fn1
+				norms[b] += fn1
+				var fn2: Vector3 = (p_d - p_b).cross(p_c - p_b)
+				norms[b] += fn2
+				norms[c_idx] += fn2
+				norms[d] += fn2
+			else:
+				indices.append(a)
+				indices.append(b)
+				indices.append(c_idx)
+				indices.append(b)
+				indices.append(d)
+				indices.append(c_idx)
+				var fn1: Vector3 = (p_c - p_a).cross(p_b - p_a)
+				norms[a] += fn1
+				norms[b] += fn1
+				norms[c_idx] += fn1
+				var fn2: Vector3 = (p_c - p_b).cross(p_d - p_b)
+				norms[b] += fn2
+				norms[d] += fn2
+				norms[c_idx] += fn2
+
+	# Stitch seam normals between si=0 and si=radial_seg so lighting wraps 360 deg seamlessly
+	for ri in range(n_rings):
+		var i0: int = ri * stride
+		var i1: int = ri * stride + radial_seg
+		var avg: Vector3 = (norms[i0] + norms[i1])
+		norms[i0] = avg
+		norms[i1] = avg
+
+	for i in range(norms.size()):
+		var n: Vector3 = norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 1e-10 else Vector3.UP
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if not cache_key.is_empty():
+		_organic_cache[cache_key] = mesh
+	return mesh
+
+static func _add_organic_loft(
+	parent: Node3D,
+	cache_key: String,
+	slices: Array,
+	mat: Material,
+	pos: Vector3 = Vector3.ZERO,
+	rot: Vector3 = Vector3.ZERO,
+	radial_seg: int = 24,
+	along_z: bool = false,
+	cap_bottom: bool = true,
+	cap_top: bool = true
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _make_organic_loft_mesh(cache_key, slices, radial_seg, along_z, cap_bottom, cap_top)
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
 ## Builds an anatomical 5-finger hand (palm + thumb + 4 individually articulated fingers).
 ## `side`: 1.0 for Right hand, -1.0 for Left hand.
 ## `pose`: "grip" (pistol/rifle grip with trigger index finger), "cradle" (support hand under forend), "open" (guard/knife/pin pull).
@@ -387,6 +715,10 @@ static func _build_five_finger_hand(
 			# Curled upward/inward to hug handguard barrel cleanly
 			curl_base = -0.58 - float(i) * 0.05
 			curl_tip = -0.68
+		elif pose == "support":
+			# Natural palm-up cradle under rifle handguard (curls firmly toward palm)
+			curl_base = 0.56 + float(i) * 0.06
+			curl_tip = 0.68
 		elif pose == "open":
 			curl_base = 0.28 + float(i) * 0.07
 			curl_tip = 0.36
@@ -613,48 +945,82 @@ static func _set_shadow_mode(node: Node, mode: GeometryInstance3D.ShadowCastingS
 	for child in node.get_children():
 		_set_shadow_mode(child, mode)
 
-## Builds a sculpted human leg with separate knee joint & detailed tactical sneaker/shoe.
+## Helper: builds a right-handed orthonormal Basis where -Z aligns with `finger_dir` and +Y aligns with `back_dir`.
+static func _hand_basis(finger_dir: Vector3, back_dir: Vector3) -> Basis:
+	var z_axis: Vector3 = -finger_dir.normalized()
+	var y_approx: Vector3 = back_dir.normalized()
+	var x_axis: Vector3 = y_approx.cross(z_axis)
+	if x_axis.length_squared() < 1e-6:
+		x_axis = Vector3.UP.cross(z_axis)
+	x_axis = x_axis.normalized()
+	var y_axis: Vector3 = z_axis.cross(x_axis).normalized()
+	return Basis(x_axis, y_axis, z_axis)
+
+## Builds a sculpted seamless leg with an organic overlapping knee contour (no ball-joint seams) & sleek tactical shoe.
 static func _build_articulated_leg(
 	leg: Node3D,
 	pants_mat: Material,
-	knee_pad_mat: Material,
+	_knee_pad_mat: Material,
 	shoe_upper_mat: Material,
 	shoe_sole_mat: Material,
 	shoe_accent_mat: Material,
 	forward_sign: float = 1.0
 ) -> Node3D:
-	# Upper thigh
-	_add_capsule(leg, 0.092, 0.42, Vector3(0.0, -0.20, 0.0), pants_mat, Vector3.ZERO, 12, 4)
+	var f_tag: String = "p" if forward_sign >= 0.0 else "n"
+	# Seamless tapered athletic thigh flowing smoothly from hip socket into rounded knee blend
+	var thigh_slices: Array = [
+		[Vector3(0.0, -0.43, 0.004 * forward_sign), 0.074, 0.078],
+		[Vector3(0.0, -0.35, 0.008 * forward_sign), 0.084, 0.088],
+		[Vector3(0.0, -0.20, 0.005 * forward_sign), 0.096, 0.100],
+		[Vector3(0.0, -0.04, 0.0), 0.106, 0.108],
+		[Vector3(0.0, 0.05, 0.0), 0.102, 0.104],
+	]
+	_add_organic_loft(leg, "thigh_" + f_tag, thigh_slices, pants_mat, Vector3.ZERO, Vector3.ZERO, 20)
 
-	# Articulated Knee Pivot (rotates in X during walk/run cycle!)
+	# Articulated Knee Pivot nested cleanly inside the thigh's rounded lower blend (zero gap when bending!)
 	var knee := Node3D.new()
 	knee.name = "KneePivot"
 	knee.position = Vector3(0.0, -0.41, 0.0)
 	leg.add_child(knee)
 
-	# Knee pad + tapered calf
-	_add_sphere(knee, 0.082, Vector3(0.0, 0.01, 0.045 * forward_sign), knee_pad_mat, Vector3(0.95, 1.05, 0.62), 12, 6)
-	_add_capsule(knee, 0.078, 0.36, Vector3(0.0, -0.17, -0.01 * forward_sign), pants_mat, Vector3.ZERO, 12, 4)
+	# Seamless sculpted calf (rounded overlapping upper dome in same pants_mat -> muscular calf -> sleek ankle)
+	var calf_slices: Array = [
+		[Vector3(0.0, -0.36, -0.006 * forward_sign), 0.064, 0.068],
+		[Vector3(0.0, -0.24, -0.014 * forward_sign), 0.074, 0.080],
+		[Vector3(0.0, -0.11, -0.008 * forward_sign), 0.082, 0.086],
+		[Vector3(0.0, 0.01, 0.004 * forward_sign), 0.076, 0.080],
+	]
+	_add_organic_loft(knee, "calf_" + f_tag, calf_slices, pants_mat, Vector3.ZERO, Vector3.ZERO, 20)
 
-	# Detailed Tactical Shoe / Sneaker (ankle collar, upper, tongue, toe box, contrasting rubber sole & stripe)
+	# Detailed Tactical Shoe / Sneaker flowing smoothly out of the ankle cuff
 	var shoe := Node3D.new()
 	shoe.name = "Shoe"
 	shoe.position = Vector3(0.0, -0.37, 0.0)
 	knee.add_child(shoe)
-	# Padded shoe collar
-	_add_cyl(shoe, 0.078, 0.084, 0.11, Vector3(0.0, 0.025, -0.01 * forward_sign), shoe_upper_mat, 0.0, 12)
-	# Main shoe body & rounded toe box
-	_add_rbox(shoe, 0.145, 0.095, 0.28, Vector3(0.0, -0.032, 0.052 * forward_sign), shoe_upper_mat, Vector3.ZERO, 0.42)
-	_add_sphere(shoe, 0.068, Vector3(0.0, -0.036, 0.155 * forward_sign), shoe_upper_mat, Vector3(1.04, 0.68, 1.08), 12, 6)
-	# Contrasting thick athletic/tactical rubber midsole & tread
-	_add_rbox(shoe, 0.154, 0.034, 0.315, Vector3(0.0, -0.072, 0.058 * forward_sign), shoe_sole_mat, Vector3.ZERO, 0.30)
-	# Side stripe accent & laces tongue highlight
-	_add_rbox(shoe, 0.152, 0.022, 0.12, Vector3(0.0, -0.034, 0.055 * forward_sign), shoe_accent_mat, Vector3.ZERO, 0.35)
-	_add_rbox(shoe, 0.066, 0.032, 0.085, Vector3(0.0, 0.018, 0.055 * forward_sign), shoe_accent_mat, Vector3(-0.32 * forward_sign, 0.0, 0.0), 0.38)
+	# Smooth contoured ankle collar blending into upper
+	var collar_slices: Array = [
+		[Vector3(0.0, -0.025, 0.002 * forward_sign), 0.072, 0.082],
+		[Vector3(0.0, 0.025, -0.005 * forward_sign), 0.068, 0.074],
+		[Vector3(0.0, 0.060, -0.006 * forward_sign), 0.066, 0.070],
+	]
+	_add_organic_loft(shoe, "shoe_collar_" + f_tag, collar_slices, shoe_upper_mat, Vector3.ZERO, Vector3.ZERO, 18)
+	# Sleek aerodynamic shoe upper & rounded toe box
+	var shoe_upper_slices: Array = [
+		[Vector3(0.0, -0.032, -0.090 * forward_sign), 0.062, 0.044],
+		[Vector3(0.0, -0.026, 0.010 * forward_sign), 0.074, 0.052],
+		[Vector3(0.0, -0.034, 0.115 * forward_sign), 0.070, 0.042],
+		[Vector3(0.0, -0.042, 0.195 * forward_sign), 0.052, 0.028],
+	]
+	_add_organic_loft(shoe, "shoe_upper_" + f_tag, shoe_upper_slices, shoe_upper_mat, Vector3.ZERO, Vector3.ZERO, 18, true)
+	# Thick contrasting tactical rubber midsole
+	_add_rbox(shoe, 0.152, 0.032, 0.310, Vector3(0.0, -0.070, 0.052 * forward_sign), shoe_sole_mat, Vector3.ZERO, 0.38)
+	# Subtle side trim & contoured tongue accent
+	_add_rbox(shoe, 0.148, 0.018, 0.13, Vector3(0.0, -0.036, 0.048 * forward_sign), shoe_accent_mat, Vector3.ZERO, 0.42)
+	_add_rbox(shoe, 0.062, 0.026, 0.080, Vector3(0.0, 0.016, 0.048 * forward_sign), shoe_accent_mat, Vector3(-0.34 * forward_sign, 0.0, 0.0), 0.44)
 
 	return knee
 
-## Builds the Dog (CT Police) or Cat (T Robber) anthropomorphic head with ears, snout, visor & headgear.
+## Builds the smooth, sculpted Dog (CT Police) or Cat (T Robber) head with organic curved ears, seamless snout/cheeks & visor.
 static func _build_species_head(
 	head_group: Node3D,
 	team: GameTypes.Team,
@@ -663,80 +1029,130 @@ static func _build_species_head(
 	mats: Dictionary,
 	forward_sign: float = 1.0
 ) -> MeshInstance3D:
+	var f_tag: String = "p" if forward_sign >= 0.0 else "n"
 	var visor_mesh: MeshInstance3D
 	if team == GameTypes.Team.CT:
-		# === POLICE DOG (K9 Tactical) ===
-		# Cranium & furry cheeks
-		_add_sphere(head_group, 0.148, Vector3(0.0, 0.0, 0.0), mats["dog_fur"], Vector3(0.98, 1.02, 1.04), 18, 10)
-		_add_sphere(head_group, 0.065, Vector3(-0.10, -0.035, 0.05 * forward_sign), mats["dog_fur_light"], Vector3(0.85, 0.85, 1.0), 12, 6)
-		_add_sphere(head_group, 0.065, Vector3(0.10, -0.035, 0.05 * forward_sign), mats["dog_fur_light"], Vector3(0.85, 0.85, 1.0), 12, 6)
-		# Protruding canine snout / muzzle + dark nose bridge + black nose + lower jaw
-		_add_rbox(head_group, 0.112, 0.088, 0.165, Vector3(0.0, -0.036, 0.145 * forward_sign), mats["dog_fur_light"], Vector3(0.08 * forward_sign, 0.0, 0.0), 0.44)
-		_add_rbox(head_group, 0.072, 0.032, 0.135, Vector3(0.0, -0.002, 0.145 * forward_sign), mats["dog_fur_dark"], Vector3(0.10 * forward_sign, 0.0, 0.0), 0.42)
-		_add_rbox(head_group, 0.088, 0.042, 0.125, Vector3(0.0, -0.082, 0.132 * forward_sign), mats["dog_fur_dark"], Vector3.ZERO, 0.42)
-		_add_sphere(head_group, 0.034, Vector3(0.0, -0.020, 0.228 * forward_sign), mats["dog_nose"], Vector3(1.18, 0.85, 0.85), 14, 8)
+		# === POLICE DOG (K9 Tactical — Smooth Sculpted Canine Head) ===
+		# High-res sculpted skull & organic cheek-jaw contour
+		_add_sphere(head_group, 0.148, Vector3(0.0, 0.006, -0.005 * forward_sign), mats["dog_fur"], Vector3(0.98, 1.03, 1.06), 24, 14)
+		var dog_cheek_slices: Array = [
+			[Vector3(0.0, -0.095, 0.025 * forward_sign), 0.095, 0.098],
+			[Vector3(0.0, -0.045, 0.038 * forward_sign), 0.136, 0.125],
+			[Vector3(0.0, 0.010, 0.020 * forward_sign), 0.138, 0.132],
+		]
+		_add_organic_loft(head_group, "dog_cheek_" + f_tag, dog_cheek_slices, mats["dog_fur_light"], Vector3.ZERO, Vector3.ZERO, 22)
 
-		# Two upright K9 German Shepherd pointed ears (slightly angled outward & forward)
+		# ONE continuous organic lofted canine muzzle/snout flowing seamlessly from face to nose tip
+		var snout_slices: Array = [
+			[Vector3(0.0, -0.030, 0.045 * forward_sign), 0.088, 0.068],
+			[Vector3(0.0, -0.036, 0.105 * forward_sign), 0.066, 0.054],
+			[Vector3(0.0, -0.038, 0.165 * forward_sign), 0.052, 0.044],
+			[Vector3(0.0, -0.034, 0.212 * forward_sign), 0.038, 0.032],
+		]
+		_add_organic_loft(head_group, "dog_snout_" + f_tag, snout_slices, mats["dog_fur_light"], Vector3.ZERO, Vector3.ZERO, 22, true)
+		# Dark sculpted nose bridge ridge blended along top of muzzle
+		var bridge_slices: Array = [
+			[Vector3(0.0, 0.004, 0.065 * forward_sign), 0.044, 0.022],
+			[Vector3(0.0, -0.004, 0.135 * forward_sign), 0.034, 0.018],
+			[Vector3(0.0, -0.014, 0.195 * forward_sign), 0.026, 0.016],
+		]
+		_add_organic_loft(head_group, "dog_bridge_" + f_tag, bridge_slices, mats["dog_fur_dark"], Vector3.ZERO, Vector3.ZERO, 16, true)
+		# Smooth tucked lower jaw & glossy rounded canine nose pad
+		var jaw_slices: Array = [
+			[Vector3(0.0, -0.072, 0.060 * forward_sign), 0.058, 0.028],
+			[Vector3(0.0, -0.076, 0.135 * forward_sign), 0.042, 0.022],
+			[Vector3(0.0, -0.070, 0.185 * forward_sign), 0.028, 0.016],
+		]
+		_add_organic_loft(head_group, "dog_jaw_" + f_tag, jaw_slices, mats["dog_fur_dark"], Vector3.ZERO, Vector3.ZERO, 16, true)
+		_add_sphere(head_group, 0.031, Vector3(0.0, -0.024, 0.228 * forward_sign), mats["dog_nose"], Vector3(1.18, 0.84, 0.82), 18, 10)
+
+		# Two smoothly sculpted upright K9 German Shepherd ears (organic cupped profile, 18 segments)
+		var dog_ear_outer: Array = [
+			[Vector3(0.0, -0.015, 0.0), 0.052, 0.036],
+			[Vector3(0.0, 0.045, 0.004 * forward_sign), 0.046, 0.028],
+			[Vector3(0.0, 0.108, 0.008 * forward_sign), 0.030, 0.018],
+			[Vector3(0.0, 0.155, 0.010 * forward_sign), 0.012, 0.009],
+		]
+		var dog_ear_inner: Array = [
+			[Vector3(0.0, 0.002, 0.016 * forward_sign), 0.034, 0.016],
+			[Vector3(0.0, 0.052, 0.018 * forward_sign), 0.028, 0.014],
+			[Vector3(0.0, 0.105, 0.018 * forward_sign), 0.016, 0.009],
+			[Vector3(0.0, 0.136, 0.016 * forward_sign), 0.006, 0.005],
+		]
 		for sx in [-1.0, 1.0]:
 			var ear := Node3D.new()
-			ear.name = "DogEar_" + ("L" if sx < 0.0 else "R")
-			ear.position = Vector3(sx * 0.098, 0.135, -0.012 * forward_sign)
-			ear.rotation = Vector3(0.16 * forward_sign, sx * 0.18, -sx * 0.22)
+			ear.name = "DogEar_" + ("L" if sx * forward_sign > 0.0 else "R")
+			ear.position = Vector3(sx * 0.094, 0.112, -0.012 * forward_sign)
+			ear.rotation = Vector3(0.14 * forward_sign, sx * 0.16, -sx * 0.20)
 			head_group.add_child(ear)
-			_add_cyl(ear, 0.008, 0.056, 0.165, Vector3(0.0, 0.072, 0.0), mats["dog_fur_dark"], 0.0, 10)
-			_add_cyl(ear, 0.005, 0.036, 0.125, Vector3(0.0, 0.062, 0.016 * forward_sign), mats["dog_ear_inner"], 0.0, 8)
+			_add_organic_loft(ear, "dog_ear_out_" + f_tag, dog_ear_outer, mats["dog_fur_dark"], Vector3.ZERO, Vector3.ZERO, 18)
+			_add_organic_loft(ear, "dog_ear_in_" + f_tag, dog_ear_inner, mats["dog_ear_inner"], Vector3.ZERO, Vector3.ZERO, 14)
 
-		# Police SWAT tactical cap/helmet shell fitted cleanly between ears + front brim
-		_add_sphere(head_group, 0.156, Vector3(0.0, 0.048, -0.016 * forward_sign), helmet_mat, Vector3(1.02, 0.72, 1.04), 18, 10)
-		_add_rbox(head_group, 0.21, 0.022, 0.11, Vector3(0.0, 0.072, 0.125 * forward_sign), helmet_mat, Vector3(0.18 * forward_sign, 0.0, 0.0), 0.36)
-		_add_rbox(head_group, 0.044, 0.040, 0.018, Vector3(0.0, 0.112, 0.132 * forward_sign), mats["ct_badge"], Vector3.ZERO, 0.30)
+		# Sleek contoured Police SWAT tactical helmet/cap snugly fitted between ears + curved brim + gold K9 badge
+		_add_sphere(head_group, 0.155, Vector3(0.0, 0.050, -0.016 * forward_sign), helmet_mat, Vector3(1.01, 0.72, 1.05), 24, 14)
+		_add_rbox(head_group, 0.20, 0.018, 0.105, Vector3(0.0, 0.072, 0.122 * forward_sign), helmet_mat, Vector3(0.16 * forward_sign, 0.0, 0.0), 0.44)
+		_add_rbox(head_group, 0.042, 0.038, 0.016, Vector3(0.0, 0.114, 0.132 * forward_sign), mats["ct_badge"], Vector3.ZERO, 0.36)
 
-		# Glowing cyan police tactical goggles
-		visor_mesh = _add_capsule(head_group, 0.038, 0.225, Vector3(0.0, 0.030, 0.132 * forward_sign), visor_mat, Vector3(0.0, 0.0, PI * 0.5), 18, 6)
-		visor_mesh.scale = Vector3(0.86, 1.0, 0.55)
+		# Smooth contoured glowing cyan tactical goggles
+		visor_mesh = _add_capsule(head_group, 0.036, 0.222, Vector3(0.0, 0.028, 0.132 * forward_sign), visor_mat, Vector3(0.0, 0.0, PI * 0.5), 22, 8)
+		visor_mesh.scale = Vector3(0.86, 1.0, 0.56)
 	else:
-		# === ROBBER CAT (Alley Cat Tactical) ===
-		# Sleek feline head & cream muzzle cheeks
-		_add_sphere(head_group, 0.142, Vector3(0.0, 0.0, 0.0), mats["cat_fur"], Vector3(1.04, 0.96, 0.98), 18, 10)
-		_add_sphere(head_group, 0.056, Vector3(-0.044, -0.044, 0.125 * forward_sign), mats["cat_fur_light"], Vector3(1.12, 0.85, 0.90), 12, 6)
-		_add_sphere(head_group, 0.056, Vector3(0.044, -0.044, 0.125 * forward_sign), mats["cat_fur_light"], Vector3(1.12, 0.85, 0.90), 12, 6)
-		_add_sphere(head_group, 0.044, Vector3(0.0, -0.078, 0.112 * forward_sign), mats["cat_fur_light"], Vector3(1.0, 0.72, 0.85), 12, 6)
-		# Small triangular pink cat nose
-		_add_sphere(head_group, 0.022, Vector3(0.0, -0.024, 0.168 * forward_sign), mats["cat_nose"], Vector3(1.15, 0.80, 0.80), 12, 6)
+		# === ROBBER CAT (Alley Cat Tactical — Smooth Sculpted Feline Head) ===
+		# High-res sleek feline cranium & organically blended lower cheek-muzzle contour
+		_add_sphere(head_group, 0.144, Vector3(0.0, 0.004, 0.0), mats["cat_fur"], Vector3(1.06, 0.96, 0.99), 24, 14)
+		var cat_muzzle_slices: Array = [
+			[Vector3(0.0, -0.036, 0.065 * forward_sign), 0.108, 0.062],
+			[Vector3(0.0, -0.042, 0.118 * forward_sign), 0.082, 0.050],
+			[Vector3(0.0, -0.044, 0.156 * forward_sign), 0.048, 0.036],
+		]
+		_add_organic_loft(head_group, "cat_muzzle_" + f_tag, cat_muzzle_slices, mats["cat_fur_light"], Vector3.ZERO, Vector3.ZERO, 22, true)
+		_add_sphere(head_group, 0.046, Vector3(0.0, -0.078, 0.108 * forward_sign), mats["cat_fur_light"], Vector3(1.06, 0.68, 0.88), 16, 10)
+		# Delicate sculpted pink feline nose
+		_add_sphere(head_group, 0.021, Vector3(0.0, -0.026, 0.166 * forward_sign), mats["cat_nose"], Vector3(1.18, 0.78, 0.78), 16, 10)
 
-		# 6 Crisp White Cat Whiskers (3 each cheek)
+		# 6 Smooth Curved & Tapered Feline Whiskers (3 each cheek via spline tubes)
 		for sx in [-1.0, 1.0]:
 			for wi in range(3):
-				var wy: float = -0.030 - float(wi) * 0.015
-				var wz_ang: float = (0.14 - float(wi) * 0.14) * sx
-				_add_rbox(
-					head_group,
-					0.115,
-					0.005,
-					0.005,
-					Vector3(sx * 0.125, wy, 0.118 * forward_sign),
-					mats["cat_whisker"],
-					Vector3(0.0, -sx * 0.25 * forward_sign, wz_ang),
-					0.30
-				)
+				var wy: float = -0.032 - float(wi) * 0.013
+				var droop: float = (0.012 - float(wi) * 0.018)
+				var w_pts: Array[Vector3] = [
+					Vector3(sx * 0.062, wy, 0.132 * forward_sign),
+					Vector3(sx * 0.120, wy + droop * 0.5, 0.124 * forward_sign),
+					Vector3(sx * 0.178, wy + droop, 0.102 * forward_sign),
+				]
+				var w_rads: Array[float] = [0.0036, 0.0024, 0.0012]
+				var w_key: String = "cat_whisker_%s_%d_%d" % [f_tag, int(sx > 0.0), wi]
+				_add_spline_tube(head_group, w_key, w_pts, w_rads, mats["cat_whisker"], 8, 3)
 
-		# Two sharp pointed triangular Cat Ears (wider base, crisp tips, pink inner triangle)
+		# Two sleek pointed triangular Cat Ears (smooth organic loft, 18 segments, pink inner ear)
+		var cat_ear_outer: Array = [
+			[Vector3(0.0, -0.014, 0.0), 0.056, 0.038],
+			[Vector3(0.0, 0.042, 0.004 * forward_sign), 0.044, 0.026],
+			[Vector3(0.0, 0.098, 0.006 * forward_sign), 0.025, 0.015],
+			[Vector3(0.0, 0.140, 0.006 * forward_sign), 0.008, 0.007],
+		]
+		var cat_ear_inner: Array = [
+			[Vector3(0.0, 0.002, 0.017 * forward_sign), 0.036, 0.015],
+			[Vector3(0.0, 0.048, 0.018 * forward_sign), 0.026, 0.012],
+			[Vector3(0.0, 0.095, 0.016 * forward_sign), 0.013, 0.008],
+			[Vector3(0.0, 0.122, 0.014 * forward_sign), 0.005, 0.004],
+		]
 		for sx in [-1.0, 1.0]:
 			var ear := Node3D.new()
-			ear.name = "CatEar_" + ("L" if sx < 0.0 else "R")
-			ear.position = Vector3(sx * 0.095, 0.112, 0.005 * forward_sign)
+			ear.name = "CatEar_" + ("L" if sx * forward_sign > 0.0 else "R")
+			ear.position = Vector3(sx * 0.092, 0.098, 0.004 * forward_sign)
 			ear.rotation = Vector3(0.06 * forward_sign, sx * 0.12, -sx * 0.34)
 			head_group.add_child(ear)
-			_add_cyl(ear, 0.006, 0.062, 0.150, Vector3(0.0, 0.066, 0.0), mats["cat_fur_dark"], 0.0, 8)
-			_add_cyl(ear, 0.004, 0.040, 0.112, Vector3(0.0, 0.056, 0.018 * forward_sign), mats["cat_ear_inner"], 0.0, 8)
+			_add_organic_loft(ear, "cat_ear_out_" + f_tag, cat_ear_outer, mats["cat_fur_dark"], Vector3.ZERO, Vector3.ZERO, 18)
+			_add_organic_loft(ear, "cat_ear_in_" + f_tag, cat_ear_inner, mats["cat_ear_inner"], Vector3.ZERO, Vector3.ZERO, 14)
 
-		# Robber street beanie cap fitted between ears + red bandana collar
-		_add_sphere(head_group, 0.148, Vector3(0.0, 0.045, -0.014 * forward_sign), mats["t_bandana"], Vector3(1.03, 0.68, 1.02), 18, 10)
-		_add_torus(head_group, 0.022, 0.148, Vector3(0.0, 0.058, -0.008 * forward_sign), mats["cat_fur_dark"], Vector3.ZERO, 18, 8)
+		# Sleek fitted street robber beanie hugging crown smoothly between ears
+		_add_sphere(head_group, 0.148, Vector3(0.0, 0.046, -0.014 * forward_sign), mats["t_bandana"], Vector3(1.04, 0.68, 1.02), 24, 14)
+		_add_torus(head_group, 0.018, 0.147, Vector3(0.0, 0.056, -0.008 * forward_sign), mats["cat_fur_dark"], Vector3.ZERO, 24, 10)
 
-		# Fierce slanted amber feline tactical eye-visor
-		visor_mesh = _add_capsule(head_group, 0.032, 0.228, Vector3(0.0, 0.020, 0.130 * forward_sign), visor_mat, Vector3(0.0, 0.0, PI * 0.5), 18, 6)
-		visor_mesh.scale = Vector3(0.88, 0.85, 0.55)
+		# Fierce slanted amber feline tactical visor
+		visor_mesh = _add_capsule(head_group, 0.032, 0.228, Vector3(0.0, 0.020, 0.130 * forward_sign), visor_mat, Vector3(0.0, 0.0, PI * 0.5), 22, 8)
+		visor_mesh.scale = Vector3(0.88, 0.86, 0.56)
 	return visor_mesh
 
 static func build_player_shadow_body(team: GameTypes.Team = GameTypes.Team.CT) -> Dictionary:
@@ -751,57 +1167,82 @@ static func build_player_shadow_body(team: GameTypes.Team = GameTypes.Team.CT) -
 	var shadow_caster_mat: Material = mats["bot_pants"]
 
 	var leg_l := Node3D.new()
-	leg_l.position = Vector3(-0.145, 0.86, 0.0)
+	leg_l.position = Vector3(-0.132, 0.86, 0.0)
 	var knee_l := _build_articulated_leg(leg_l, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat, -1.0)
 	body_pivot.add_child(leg_l)
 
 	var leg_r := Node3D.new()
-	leg_r.position = Vector3(0.145, 0.86, 0.0)
+	leg_r.position = Vector3(0.132, 0.86, 0.0)
 	var knee_r := _build_articulated_leg(leg_r, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat, shadow_caster_mat, -1.0)
 	body_pivot.add_child(leg_r)
 
-	# Pelvis & species tail facing -Z (player forward)
-	_add_capsule(body_pivot, 0.140, 0.42, Vector3(0, 0.89, 0), shadow_caster_mat, Vector3(0, 0, PI * 0.5), 12, 4)
+	# Seamless pelvis & species tail facing -Z (player forward)
+	var pelvis_slices: Array = [
+		[Vector3(0.0, 0.80, 0.0), 0.195, 0.128],
+		[Vector3(0.0, 0.89, 0.0), 0.205, 0.138],
+		[Vector3(0.0, 0.96, 0.0), 0.185, 0.128],
+	]
+	_add_organic_loft(body_pivot, "shadow_pelvis", pelvis_slices, shadow_caster_mat, Vector3.ZERO, Vector3.ZERO, 18)
 	if team == GameTypes.Team.T:
-		_add_capsule(body_pivot, 0.032, 0.42, Vector3(0, 0.82, 0.24), shadow_caster_mat, Vector3(0.75, 0, 0), 10, 4)
+		_add_spline_tube(body_pivot, "shadow_tail_t", [
+			Vector3(0.0, 0.86, 0.12),
+			Vector3(0.0, 0.78, 0.28),
+			Vector3(0.0, 0.88, 0.44),
+			Vector3(0.0, 1.00, 0.50),
+		], [0.032, 0.028, 0.024, 0.018], shadow_caster_mat, 10, 4)
 	else:
-		_add_capsule(body_pivot, 0.038, 0.26, Vector3(0, 0.84, 0.20), shadow_caster_mat, Vector3(0.95, 0, 0), 10, 4)
+		_add_spline_tube(body_pivot, "shadow_tail_ct", [
+			Vector3(0.0, 0.86, 0.12),
+			Vector3(0.0, 0.80, 0.28),
+			Vector3(0.0, 0.85, 0.40),
+		], [0.044, 0.038, 0.022], shadow_caster_mat, 10, 4)
 
 	# Torso pivot rotated slightly into bladed FPS gun stance
 	var torso_pivot := Node3D.new()
 	torso_pivot.position = Vector3(0.0, 0.92, 0.0)
-	torso_pivot.rotation.y = -0.34
+	torso_pivot.rotation.y = -0.26
 	body_pivot.add_child(torso_pivot)
 
-	_add_rbox(torso_pivot, 0.44, 0.54, 0.26, Vector3(0, 0.28, 0.0), shadow_caster_mat, Vector3.ZERO, 0.40)
-	_add_rbox(torso_pivot, 0.28, 0.36, 0.15, Vector3(0, 0.30, 0.19), shadow_caster_mat, Vector3.ZERO, 0.42)
+	var torso_slices: Array = [
+		[Vector3(0.0, -0.04, 0.0), 0.188, 0.132],
+		[Vector3(0.0, 0.10, 0.0), 0.178, 0.126],
+		[Vector3(0.0, 0.28, 0.0), 0.220, 0.145],
+		[Vector3(0.0, 0.45, 0.0), 0.242, 0.142],
+		[Vector3(0.0, 0.56, 0.0), 0.125, 0.102],
+		[Vector3(0.0, 0.68, 0.0), 0.082, 0.082],
+	]
+	_add_organic_loft(torso_pivot, "shadow_torso", torso_slices, shadow_caster_mat, Vector3.ZERO, Vector3.ZERO, 18)
 
 	var head_group := Node3D.new()
 	head_group.position = Vector3(0.0, 0.72, 0.0)
-	head_group.rotation.y = 0.34
+	head_group.rotation.y = 0.26
 	_build_species_head(head_group, team, shadow_caster_mat, shadow_caster_mat, mats, -1.0)
 	torso_pivot.add_child(head_group)
 
-	# Angled tactical arms holding rifle forward (-Z in player space)
+	# Seamless continuous tactical arms holding rifle forward (-Z in player space)
 	var arm_r := Node3D.new()
-	arm_r.position = Vector3(0.24, 0.44, 0.06)
-	arm_r.rotation.y = 0.34
-	_add_limb_between(arm_r, Vector3.ZERO, Vector3(0.03, -0.14, -0.16), 0.064, shadow_caster_mat, 10)
-	_add_limb_between(arm_r, Vector3(0.03, -0.14, -0.16), Vector3(-0.08, -0.08, -0.36), 0.056, shadow_caster_mat, 10)
+	arm_r.position = Vector3(0.0, 0.44, -0.02)
+	arm_r.rotation.y = 0.26
+	_add_spline_tube(arm_r, "shadow_arm_r", [
+		Vector3(0.21, 0.01, 0.04),
+		Vector3(0.26, -0.15, -0.12),
+		Vector3(0.12, -0.10, -0.32),
+	], [0.080, 0.058, 0.044], shadow_caster_mat, 12, 4)
 	var gun_shadow := Node3D.new()
 	gun_shadow.name = "GunShadow"
-	_add_rbox(gun_shadow, 0.058, 0.086, 0.56, Vector3(-0.10, -0.04, -0.44), shadow_caster_mat, Vector3.ZERO, 0.35)
-	_add_cyl(gun_shadow, 0.016, 0.018, 0.44, Vector3(-0.10, -0.02, -0.84), shadow_caster_mat, PI * 0.5, 10)
+	_add_rbox(gun_shadow, 0.058, 0.086, 0.56, Vector3(0.11, -0.02, -0.44), shadow_caster_mat, Vector3.ZERO, 0.35)
+	_add_cyl(gun_shadow, 0.016, 0.018, 0.44, Vector3(0.11, 0.0, -0.84), shadow_caster_mat, PI * 0.5, 10)
 	arm_r.add_child(gun_shadow)
 	torso_pivot.add_child(arm_r)
 
-	# Support left arm reaching across to cradle barrel
 	var arm_l := Node3D.new()
-	arm_l.position = Vector3(-0.24, 0.44, -0.05)
-	arm_l.rotation.y = 0.34
-	_add_limb_between(arm_l, Vector3.ZERO, Vector3(-0.04, -0.14, -0.22), 0.064, shadow_caster_mat, 10)
-	_add_limb_between(arm_l, Vector3(-0.04, -0.14, -0.22), Vector3(0.24, -0.08, -0.50), 0.056, shadow_caster_mat, 10)
-	torso_pivot.add_child(arm_l)
+	arm_l.position = Vector3(0.0, 0.0, 0.0)
+	_add_spline_tube(arm_l, "shadow_arm_l", [
+		Vector3(-0.21, 0.01, -0.02),
+		Vector3(-0.19, -0.17, -0.30),
+		Vector3(0.09, -0.06, -0.58),
+	], [0.080, 0.058, 0.044], shadow_caster_mat, 12, 4)
+	arm_r.add_child(arm_l)
 
 	# Cast real directional sun shadow ONLY — invisible to first-person camera!
 	_set_shadow_mode(body_pivot, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
@@ -977,152 +1418,220 @@ static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype, tea
 	visor_mat.emission = default_visor_col.darkened(0.18)
 	visor_mat.emission_energy_multiplier = 0.75
 
-	# Sculpted Humanoid Legs with Articulated Knees & Detailed Sneakers/Boots
+	# Sculpted Seamless Legs (bot forward = +Z -> +X is Left, -X is Right!)
 	var leg_l := Node3D.new()
 	leg_l.name = "LegL"
-	leg_l.position = Vector3(-0.145, 0.86, 0.0)
+	leg_l.position = Vector3(0.132, 0.86, 0.0)
 	var knee_l := _build_articulated_leg(leg_l, pants_mat, helmet_mat, shoe_upper, shoe_sole, shoe_accent, 1.0)
 	_attach_hitbox(leg_l, Vector3(0.22, 0.86, 0.26), Vector3(0, -0.43, 0), GameTypes.HitRegion.LIMB, bot_id)
 	body_pivot.add_child(leg_l)
 
 	var leg_r := Node3D.new()
 	leg_r.name = "LegR"
-	leg_r.position = Vector3(0.145, 0.86, 0.0)
+	leg_r.position = Vector3(-0.132, 0.86, 0.0)
 	var knee_r := _build_articulated_leg(leg_r, pants_mat, helmet_mat, shoe_upper, shoe_sole, shoe_accent, 1.0)
 	_attach_hitbox(leg_r, Vector3(0.22, 0.86, 0.26), Vector3(0, -0.43, 0), GameTypes.HitRegion.LIMB, bot_id)
 	body_pivot.add_child(leg_r)
 
-	# Pelvis, Tactical Belt & Animated Species Tail
-	_add_capsule(body_pivot, 0.140, 0.42, Vector3(0, 0.89, 0), pants_mat, Vector3(0, 0, PI * 0.5), 16, 5)
-	_add_rbox(body_pivot, 0.45, 0.08, 0.29, Vector3(0, 0.92, 0.0), helmet_mat, Vector3.ZERO, 0.44)
+	# Seamless Contoured Pelvis/Hip Block & Smooth Tactical Belt (overlaps smoothly with thigh tops and lower torso)
+	var bot_pelvis_slices: Array = [
+		[Vector3(0.0, 0.78, 0.0), 0.195, 0.130],
+		[Vector3(0.0, 0.88, 0.0), 0.212, 0.142],
+		[Vector3(0.0, 0.96, 0.0), 0.190, 0.132],
+	]
+	_add_organic_loft(body_pivot, "bot_pelvis", bot_pelvis_slices, pants_mat, Vector3.ZERO, Vector3.ZERO, 22)
+	var bot_belt_slices: Array = [
+		[Vector3(0.0, 0.89, 0.0), 0.216, 0.148],
+		[Vector3(0.0, 0.94, 0.0), 0.214, 0.146],
+	]
+	_add_organic_loft(body_pivot, "bot_belt", bot_belt_slices, helmet_mat, Vector3.ZERO, Vector3.ZERO, 22)
 
+	# Seamless Continuous One-Piece Species Tail (Spline-Swept, ZERO kinks or joints!)
 	var tail_pivot := Node3D.new()
 	tail_pivot.name = "TailPivot"
-	tail_pivot.position = Vector3(0.0, 0.88, -0.16)
+	tail_pivot.position = Vector3(0.0, 0.88, -0.11)
 	body_pivot.add_child(tail_pivot)
 	if is_ct:
-		# Bushy K9 dog tail angled slightly down-back
-		_add_limb_between(tail_pivot, Vector3.ZERO, Vector3(0.0, -0.10, -0.22), 0.042, mats["dog_fur_dark"], 10)
-		_add_limb_between(tail_pivot, Vector3(0.0, -0.10, -0.22), Vector3(0.0, -0.04, -0.34), 0.030, mats["dog_fur"], 10)
+		# Bushy curved K9 shepherd tail
+		_add_spline_tube(tail_pivot, "bot_tail_dog", [
+			Vector3(0.0, 0.0, 0.0),
+			Vector3(0.0, -0.07, -0.14),
+			Vector3(0.0, -0.05, -0.28),
+			Vector3(0.0, 0.04, -0.37),
+		], [0.045, 0.042, 0.034, 0.018], mats["dog_fur_dark"], 14, 5)
 	else:
-		# Sleek S-curved robber cat tail
-		_add_limb_between(tail_pivot, Vector3.ZERO, Vector3(0.0, -0.08, -0.22), 0.028, mats["cat_fur"], 10)
-		_add_limb_between(tail_pivot, Vector3(0.0, -0.08, -0.22), Vector3(0.0, 0.06, -0.38), 0.023, mats["cat_fur_dark"], 10)
+		# Graceful S-curved alley cat tail
+		_add_spline_tube(tail_pivot, "bot_tail_cat", [
+			Vector3(0.0, 0.0, 0.0),
+			Vector3(0.0, -0.09, -0.15),
+			Vector3(0.0, -0.02, -0.30),
+			Vector3(0.0, 0.12, -0.40),
+			Vector3(0.0, 0.18, -0.44),
+		], [0.030, 0.028, 0.025, 0.022, 0.016], mats["cat_fur"], 14, 5)
 
-	# === INDEPENDENT UPPER-BODY TORSO PIVOT (rotates smoothly for torso twist, breathing & recoil!) ===
+	# === INDEPENDENT UPPER-BODY TORSO PIVOT (rotates smoothly for bladed stance, torso twist, breathing & recoil!) ===
 	var torso_pivot := Node3D.new()
 	torso_pivot.name = "TorsoPivot"
 	torso_pivot.position = Vector3(0.0, 0.92, 0.0)
 	body_pivot.add_child(torso_pivot)
 
-	# Chest, Tactical Vest, Mag Pouches & Backpack (angled slightly in bladed combat posture inside a sub-frame)
-	# Base torso yaw offset ~22 deg bladed stance is driven smoothly by FpsGameController; keep torso local forward = +Z
-	_add_rbox(torso_pivot, 0.45, 0.54, 0.26, Vector3(0, 0.28, 0.0), armor_mat, Vector3.ZERO, 0.44)
-	_add_rbox(torso_pivot, 0.39, 0.40, 0.31, Vector3(0, 0.30, 0.02), helmet_mat, Vector3.ZERO, 0.42)
-	for px in [-0.10, 0.0, 0.10]:
-		_add_rbox(torso_pivot, 0.072, 0.125, 0.062, Vector3(px, 0.20, 0.165), armor_mat, Vector3.ZERO, 0.42)
+	# ONE seamless organic lofted torso: waist -> ribcage -> broad athletic shoulders -> sloped trapezius -> collar!
+	var torso_body_slices: Array = [
+		[Vector3(0.0, -0.04, 0.0), 0.186, 0.130],
+		[Vector3(0.0, 0.08, 0.0), 0.176, 0.124],
+		[Vector3(0.0, 0.22, 0.006), 0.212, 0.144],
+		[Vector3(0.0, 0.38, 0.008), 0.246, 0.148],
+		[Vector3(0.0, 0.48, 0.004), 0.238, 0.136],
+		[Vector3(0.0, 0.55, 0.0), 0.148, 0.108],
+		[Vector3(0.0, 0.59, 0.0), 0.096, 0.092],
+	]
+	_add_organic_loft(torso_pivot, "bot_torso_body", torso_body_slices, armor_mat, Vector3.ZERO, Vector3.ZERO, 24)
+
+	# Sleek contoured tactical vest shell hugging the chest curve seamlessly
+	var vest_slices: Array = [
+		[Vector3(0.0, 0.11, 0.008), 0.194, 0.146],
+		[Vector3(0.0, 0.26, 0.014), 0.218, 0.162],
+		[Vector3(0.0, 0.42, 0.012), 0.220, 0.158],
+		[Vector3(0.0, 0.49, 0.006), 0.178, 0.132],
+	]
+	_add_organic_loft(torso_pivot, "bot_vest_shell", vest_slices, helmet_mat, Vector3.ZERO, Vector3.ZERO, 22)
+	for px in [-0.09, 0.0, 0.09]:
+		_add_rbox(torso_pivot, 0.064, 0.112, 0.044, Vector3(px, 0.21, 0.162), armor_mat, Vector3.ZERO, 0.44)
 	if is_ct:
-		# Golden Police K9 chest badge
-		_add_rbox(torso_pivot, 0.055, 0.065, 0.020, Vector3(0.11, 0.40, 0.168), mats["ct_badge"], Vector3.ZERO, 0.32)
+		# Golden Police K9 chest badge (left chest = +X)
+		_add_rbox(torso_pivot, 0.052, 0.060, 0.018, Vector3(0.095, 0.40, 0.165), mats["ct_badge"], Vector3.ZERO, 0.34)
 	else:
-		# Street robber scarf / bandana drape across collar
-		_add_torus(torso_pivot, 0.030, 0.125, Vector3(0.0, 0.54, 0.01), mats["t_bandana"], Vector3.ZERO, 16, 8)
-	_add_rbox(torso_pivot, 0.30, 0.38, 0.16, Vector3(0, 0.30, -0.19), pants_mat, Vector3.ZERO, 0.45)
-	_add_capsule(torso_pivot, 0.052, 0.28, Vector3(0, 0.50, -0.19), armor_mat, Vector3(0, 0, PI * 0.5), 14, 5)
-	# Fur neck
-	_add_cyl(torso_pivot, 0.078, 0.092, 0.13, Vector3(0, 0.60, 0.0), mats["dog_fur"] if is_ct else mats["cat_fur"], 0.0, 14)
+		# Soft draped street robber bandana scarf blending collar into shoulders
+		_add_torus(torso_pivot, 0.028, 0.122, Vector3(0.0, 0.54, 0.012), mats["t_bandana"], Vector3(0.14, 0.0, 0.0), 22, 10)
+	# Sleek contoured low-profile tactical backpack
+	var pack_slices: Array = [
+		[Vector3(0.0, 0.14, -0.175), 0.132, 0.072],
+		[Vector3(0.0, 0.30, -0.190), 0.145, 0.082],
+		[Vector3(0.0, 0.46, -0.175), 0.126, 0.068],
+	]
+	_add_organic_loft(torso_pivot, "bot_pack", pack_slices, pants_mat, Vector3.ZERO, Vector3.ZERO, 18)
+
+	# Seamless tapered fur neck flowing organically from collar into skull base
+	var neck_slices: Array = [
+		[Vector3(0.0, 0.56, 0.0), 0.092, 0.088],
+		[Vector3(0.0, 0.65, 0.0), 0.080, 0.080],
+		[Vector3(0.0, 0.73, 0.0), 0.084, 0.084],
+	]
+	_add_organic_loft(torso_pivot, "bot_neck", neck_slices, mats["dog_fur"] if is_ct else mats["cat_fur"], Vector3.ZERO, Vector3.ZERO, 20)
 	_attach_hitbox(torso_pivot, Vector3(0.52, 0.68, 0.38), Vector3(0, 0.26, -0.02), GameTypes.HitRegion.CHEST, bot_id)
 
-	# === INDEPENDENT HEAD GROUP (rotates smoothly to track targets / look around!) ===
+	# === INDEPENDENT HEAD GROUP (tracks targets & scans naturally!) ===
 	var head_group := Node3D.new()
 	head_group.name = "HeadGroup"
-	head_group.position = Vector3(0.0, 0.74, 0.0)
+	head_group.position = Vector3(0.0, 0.73, 0.0)
 	var visor_mesh: MeshInstance3D = _build_species_head(head_group, team, helmet_mat, visor_mat, mats, 1.0)
 	_attach_hitbox(head_group, Vector3(0.36, 0.34, 0.36), Vector3(0, 0.02, 0), GameTypes.HitRegion.HEAD, bot_id)
 	torso_pivot.add_child(head_group)
 
-	# === ANGLED TACTICAL FPS RIFLE STANCE (Bladed Right-Shoulder Aim Pose with 5-Finger Hands) ===
-	# Weapon & both arms sit in `arm_r` (upper weapon rig) so aiming pitch & recoil move both hands + rifle together cleanly!
+	# === PROPER RIGHT-SHOULDER TACTICAL FPS RIFLE STANCE (Seamless Spline Arms + Exact Hand-to-Weapon Anchors!) ===
+	# Bot faces +Z: Right shoulder = -X, Left shoulder = +X.
+	# Both seamless arms & rifle sit inside `arm_r` so aiming pitch/yaw compensation & recoil move together cleanly.
 	var arm_r := Node3D.new()
 	arm_r.name = "WeaponArmsPivot"
-	arm_r.position = Vector3(0.0, 0.44, 0.04)
+	arm_r.position = Vector3(0.0, 0.43, 0.02)
 	torso_pivot.add_child(arm_r)
 
-	# Weapon coordinates angled slightly inward across the chest from right shoulder toward forward +Z aim line
 	var gun_root := Node3D.new()
 	gun_root.name = "BotWeapon"
-	# Placed slightly right of center, buttstock nestled against right shoulder, canted subtly (~8 deg roll) like CS tactical rifle stance
-	gun_root.position = Vector3(0.11, -0.05, 0.34)
-	gun_root.rotation = Vector3(0.02, -0.14, -0.14)
+	# Buttstock tucked directly into right shoulder pocket (-X), barrel aimed straight along +Z with authentic ~4 deg cant
+	gun_root.position = Vector3(-0.125, -0.012, 0.35)
+	gun_root.rotation = Vector3(0.01, 0.04, 0.07)
 	arm_r.add_child(gun_root)
 
 	var is_sniper: bool = (archetype == GameTypes.BotArchetype.SNIPER)
 	var body_mat: Material = mats["awp_olive"] if is_sniper else (mats["gunmetal_dark"] if is_ct else mats["wood_walnut"])
-	# Buttstock tucked solidly into right shoulder pocket
-	_add_rbox(gun_root, 0.048, 0.095, 0.24, Vector3(0.0, -0.015, -0.25), body_mat, Vector3(-0.08, 0.0, 0.0), 0.40)
-	# Receiver & dust cover
-	_add_rbox(gun_root, 0.058, 0.082, 0.42, Vector3(0.0, 0.0, 0.04), mats["awp_olive"] if is_sniper else mats["gunmetal_dark"], Vector3.ZERO, 0.38)
+	# Contoured buttstock nestled squarely against right shoulder pocket (reaches back to z=-0.34 in gun space -> z=+0.01 at shoulder!)
+	_add_rbox(gun_root, 0.046, 0.092, 0.25, Vector3(0.0, -0.016, -0.23), body_mat, Vector3(-0.07, 0.0, 0.0), 0.42)
+	_add_capsule(gun_root, 0.022, 0.088, Vector3(0.0, -0.024, -0.345), mats["polymer_black"], Vector3(-0.07, 0.0, 0.0), 14, 5)
+	# Sleek receiver & top tactical rail
+	_add_rbox(gun_root, 0.056, 0.076, 0.38, Vector3(0.0, 0.002, 0.04), mats["awp_olive"] if is_sniper else mats["gunmetal_dark"], Vector3.ZERO, 0.40)
+	_add_rbox(gun_root, 0.036, 0.016, 0.36, Vector3(0.0, 0.044, 0.09), mats["polymer_black"], Vector3.ZERO, 0.38)
 	# Ergonomic pistol grip
-	_add_capsule(gun_root, 0.022, 0.11, Vector3(0.0, -0.085, -0.07), mats["polymer_black"], Vector3(0.32, 0.0, 0.0), 12, 4)
-	# Curved magazine
-	_add_rbox(gun_root, 0.034, 0.145, 0.064, Vector3(0.0, -0.10, 0.11), mats["gunmetal_steel"], Vector3(-0.20, 0.0, 0.0), 0.38)
-	# Handguard + Barrel
-	_add_capsule(gun_root, 0.028, 0.24, Vector3(0.0, 0.0, 0.32), body_mat, Vector3(PI * 0.5, 0.0, 0.0), 14, 5)
-	_add_cyl(gun_root, 0.015, 0.017, 0.56 if is_sniper else 0.36, Vector3(0.0, 0.012, 0.62 if is_sniper else 0.54), mats["gunmetal_steel"], PI * 0.5, 16)
+	_add_capsule(gun_root, 0.021, 0.112, Vector3(0.0, -0.078, -0.068), mats["polymer_black"], Vector3(0.32, 0.0, 0.0), 16, 5)
+	# Curved tactical magazine
+	_add_rbox(gun_root, 0.032, 0.148, 0.060, Vector3(0.0, -0.102, 0.115), mats["gunmetal_steel"], Vector3(-0.22, 0.0, 0.0), 0.40)
+	# Sculpted handguard + fluted barrel + muzzle brake/suppressor
+	_add_capsule(gun_root, 0.027, 0.25, Vector3(0.0, 0.002, 0.31), body_mat, Vector3(PI * 0.5, 0.0, 0.0), 18, 5)
+	_add_cyl(gun_root, 0.014, 0.016, 0.56 if is_sniper else 0.36, Vector3(0.0, 0.012, 0.62 if is_sniper else 0.54), mats["gunmetal_steel"], PI * 0.5, 18)
+	_add_cyl(gun_root, 0.018, 0.017, 0.05, Vector3(0.0, 0.012, 0.90 if is_sniper else 0.72), mats["gunmetal_dark"], PI * 0.5, 16)
 	if is_sniper:
-		_add_cyl(gun_root, 0.024, 0.020, 0.28, Vector3(0.0, 0.072, 0.08), mats["gunmetal_dark"], PI * 0.5, 16)
-		_add_cyl(gun_root, 0.020, 0.020, 0.012, Vector3(0.0, 0.072, 0.22), mats["scope_glass"], PI * 0.5, 14)
+		_add_cyl(gun_root, 0.024, 0.020, 0.28, Vector3(0.0, 0.074, 0.08), mats["gunmetal_dark"], PI * 0.5, 18)
+		_add_cyl(gun_root, 0.020, 0.020, 0.012, Vector3(0.0, 0.074, 0.22), mats["scope_glass"], PI * 0.5, 16)
+	else:
+		# Compact red-dot optic / reflex sight
+		_add_cyl(gun_root, 0.018, 0.018, 0.075, Vector3(0.0, 0.068, 0.06), mats["gunmetal_dark"], PI * 0.5, 16)
+		_add_cyl(gun_root, 0.014, 0.014, 0.010, Vector3(0.0, 0.068, 0.098), mats["scope_glass"], PI * 0.5, 14)
 
 	var muzzle_point := Node3D.new()
 	muzzle_point.name = "MuzzlePoint"
-	muzzle_point.position = Vector3(0.0, 0.012, 0.92 if is_sniper else 0.74)
+	muzzle_point.position = Vector3(0.0, 0.012, 0.93 if is_sniper else 0.75)
 	gun_root.add_child(muzzle_point)
 
-	# Right shoulder -> bent right elbow -> right wrist gripping pistol grip + 5-finger hand
-	var r_shoulder := Vector3(0.25, 0.02, -0.04)
-	var r_elbow := Vector3(0.29, -0.16, 0.06)
-	var r_wrist := Vector3(0.14, -0.13, 0.25)
-	_add_sphere(arm_r, 0.098, r_shoulder, armor_mat, Vector3(1.0, 0.92, 1.0), 14, 8)
-	_add_limb_between(arm_r, r_shoulder, r_elbow, 0.066, armor_mat, 14)
-	_add_sphere(arm_r, 0.062, r_elbow, helmet_mat, Vector3.ONE, 12, 6)
-	_add_limb_between(arm_r, r_elbow, r_wrist, 0.056, armor_mat, 14)
+	# Compute EXACT 3D grip & handguard anchor coordinates directly in `arm_r` space!
+	var gun_xform: Transform3D = gun_root.transform
+	var grip_anchor: Vector3 = gun_xform * Vector3(0.0, -0.082, -0.068)
+	var forend_anchor: Vector3 = gun_xform * Vector3(0.0, -0.024, 0.30)
+
+	# RIGHT SHOOTING ARM (-X side): ONE seamless continuous spline tube from shoulder -> tucked tactical elbow -> wrist (NO joint balls!)
+	var r_wrist: Vector3 = grip_anchor + Vector3(-0.022, -0.004, -0.052)
+	var r_arm_pts: Array[Vector3] = [
+		Vector3(-0.205, 0.015, -0.025),
+		Vector3(-0.268, -0.075, 0.035),
+		Vector3(-0.258, -0.162, 0.145),
+		Vector3(-0.195, -0.132, 0.215),
+		r_wrist,
+	]
+	var r_arm_rads: Array[float] = [0.084, 0.068, 0.058, 0.050, 0.041]
+	_add_spline_tube(arm_r, "bot_arm_r_seamless", r_arm_pts, r_arm_rads, armor_mat, 20, 6)
+
 	var bot_hand_r := _build_five_finger_hand(
 		arm_r,
 		"BotRightHand",
-		r_wrist,
-		Vector3(0.08, PI - 0.18, -1.25),
+		grip_anchor + Vector3(-0.016, 0.004, -0.018),
+		Vector3.ZERO,
 		1.0,
 		"grip",
 		mats["glove"],
 		fur_mat,
 		mats["glove_knuckle"],
-		1.12
+		1.08
 	)
+	bot_hand_r.basis = _hand_basis(Vector3(0.28, -0.14, 0.95), Vector3(-0.92, 0.34, 0.14))
 
-	# Left shoulder -> forward-angled left elbow -> left wrist cradling handguard + 5-finger hand
+	# LEFT SUPPORT ARM (+X side): ONE seamless continuous spline tube reaching across to cradle handguard cleanly (NO joint balls!)
 	var arm_l := Node3D.new()
 	arm_l.name = "LeftSupportArm"
 	arm_r.add_child(arm_l)
-	var l_shoulder := Vector3(-0.25, 0.02, -0.02)
-	var l_elbow := Vector3(-0.24, -0.15, 0.24)
-	var l_wrist := Vector3(0.02, -0.09, 0.54)
-	_add_sphere(arm_l, 0.098, l_shoulder, armor_mat, Vector3(1.0, 0.92, 1.0), 14, 8)
-	_add_limb_between(arm_l, l_shoulder, l_elbow, 0.066, armor_mat, 14)
-	_add_sphere(arm_l, 0.062, l_elbow, helmet_mat, Vector3.ONE, 12, 6)
-	_add_limb_between(arm_l, l_elbow, l_wrist, 0.056, armor_mat, 14)
+	var l_wrist: Vector3 = forend_anchor + Vector3(0.044, -0.032, -0.056)
+	var l_arm_pts: Array[Vector3] = [
+		Vector3(0.205, 0.015, 0.015),
+		Vector3(0.245, -0.085, 0.125),
+		Vector3(0.185, -0.175, 0.305),
+		Vector3(0.065, -0.122, 0.455),
+		l_wrist,
+	]
+	var l_arm_rads: Array[float] = [0.084, 0.068, 0.058, 0.050, 0.041]
+	_add_spline_tube(arm_l, "bot_arm_l_seamless", l_arm_pts, l_arm_rads, armor_mat, 20, 6)
+
 	var bot_hand_l := _build_five_finger_hand(
 		arm_l,
 		"BotLeftHand",
-		l_wrist,
-		Vector3(0.14, PI + 0.36, 0.50),
+		forend_anchor + Vector3(0.014, -0.018, -0.012),
+		Vector3.ZERO,
 		-1.0,
-		"cradle",
+		"support",
 		mats["glove"],
 		fur_mat,
 		mats["glove_knuckle"],
-		1.12
+		1.08
 	)
-	_attach_hitbox(torso_pivot, Vector3(0.20, 0.46, 0.24), Vector3(-0.28, 0.32, 0.10), GameTypes.HitRegion.LIMB, bot_id)
+	bot_hand_l.basis = _hand_basis(Vector3(-0.36, 0.10, 0.92), Vector3(0.42, -0.90, 0.08))
+	_attach_hitbox(torso_pivot, Vector3(0.20, 0.46, 0.24), Vector3(0.26, 0.32, 0.10), GameTypes.HitRegion.LIMB, bot_id)
 
 	# Grounded contact shadow disc
 	var contact_shadow := MeshInstance3D.new()

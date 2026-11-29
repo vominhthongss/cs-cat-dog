@@ -138,7 +138,7 @@ func _test_localization_vi_en() -> void:
 
 func _test_weapon_icons() -> void:
 	var ids: Array[String] = []
-	for w in GameTypes.BUYABLE_WEAPON_IDS:
+	for w in GameTypes.ALL_WEAPON_IDS:
 		ids.append(w)
 	ids.append("kevlar_helmet")
 	for item_id in ids:
@@ -384,6 +384,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(tc._move_finger == -1 and tc._look_finger == -1 and main_node._virtual_move == Vector2.ZERO, "Releasing multi-touch fingers resets movement and look cleanly")
 
 		main_node._round_freeze_timer = 0.0
+		main_node._equip_timer = 0.0
 		var start_pos: Vector3 = main_node.player_pos
 		var start_yaw: float = main_node.player_yaw
 		var ammo_before: int = int(main_node.slots[1]["ammo_in_mag"])
@@ -430,6 +431,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	# Verify crouching before firing works (including macOS Ctrl+Click remapped to MOUSE_BUTTON_RIGHT)
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
 	main_node._round_freeze_timer = 0.0
+	main_node._equip_timer = 0.0
 	main_node.set_touch_controls_enabled(false)
 	main_node._macos_checked = true
 	main_node._is_macos_cached = true
@@ -455,6 +457,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	# Verify genuine Right-Click without Ctrl still scopes AWP while crouched (e.g., via C key)
 	main_node.player_cash = 5000
 	main_node.buy_item("awp")
+	main_node._equip_timer = 0.0
 	var rmb_scope := InputEventMouseButton.new()
 	rmb_scope.button_index = MOUSE_BUTTON_RIGHT
 	rmb_scope.ctrl_pressed = false
@@ -479,6 +482,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	main_node.set_touch_controls_enabled(false)
 	main_node.player_cash = 6000
 	main_node.buy_item("awp")
+	main_node._equip_timer = 0.0
 	main_node.player_pos = Vector3(0.0, 0.0, 26.0)
 	main_node.player_vel = Vector3.ZERO
 	main_node.player_grounded = true
@@ -713,6 +717,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
 	main_node.player_cash = 6000
 	main_node.buy_item("awp")
+	main_node._equip_timer = 0.0
 	main_node.trigger_virtual_scope()
 	_assert(main_node.is_scoped == true, "AWP scoped before firing")
 	main_node._fire_cooldown = 0.0
@@ -973,6 +978,74 @@ func _test_scene_lighting_models_and_match() -> void:
 	audio_mgr.play_lets_go(GameTypes.Team.T)
 	audio_mgr.play_multikill(2, GameTypes.Team.CT)
 	audio_mgr.play_multikill(3, GameTypes.Team.T)
+
+	# 12) Bottom-Left Active Weapon Icon, Compact Bottom-Left Pickup Prompt, Number-Only Countdown, Equip Delay/Anim, Seamless Dog/Cat Rigs
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "killhouse", GameTypes.Team.CT)
+	if ui != null:
+		ui.set_touch_mode("off")
+		main_node.push_hud_snapshot()
+		# 12a: Active weapon icon card in bottom-left
+		_assert(ui._active_weapon_panel != null and ui._active_weapon_panel.visible, "Bottom-left active weapon icon panel is visible during PLAYING")
+		_assert(ui._active_weapon_panel.anchor_left == 0.0 and ui._active_weapon_panel.anchor_top == 1.0, "Active weapon icon panel is anchored at bottom-left on desktop")
+		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("m4a1s"), "Active weapon icon matches held M4A1-S")
+		main_node.select_slot(3)
+		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("karambit"), "Switching to Karambit updates bottom-left weapon icon")
+		main_node.select_slot(2)
+		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("usps"), "Switching to USP-S updates bottom-left weapon icon")
+		main_node.select_slot(1)
+
+		# 12b: Pickup prompt is compact and anchored at bottom-left (NOT center of screen)
+		_assert(ui._pickup_prompt_panel.anchor_left == 0.0 and ui._pickup_prompt_panel.anchor_top == 1.0, "Pickup prompt panel is anchored at bottom-left on desktop (not center)")
+		_assert(absf(ui._pickup_prompt_panel.offset_bottom - ui._pickup_prompt_panel.offset_top) <= 30.0, "Pickup prompt panel is compact in height")
+		ui.set_touch_mode("on")
+		_assert(ui._active_weapon_panel.anchor_left == 0.0 and ui._pickup_prompt_panel.anchor_left == 0.0, "Active weapon icon and pickup prompt stay on left side in touch mode")
+		ui.set_touch_mode("off")
+
+		# 12c: 3s freeze countdown shows ONLY number (3/2/1) then LET'S GO! without preparation subtitle
+		main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "killhouse", GameTypes.Team.CT)
+		main_node.push_hud_snapshot()
+		_assert(ui._freeze_panel.visible and ui._freeze_num_lbl.text == "3", "Freeze countdown displays 3 at round start")
+		_assert(ui._freeze_sub_lbl.visible == false, "Freeze countdown hides preparation/camera-only subtitle")
+		for _c12 in range(65):
+			main_node.step_simulation(0.05)
+		main_node.push_hud_snapshot()
+		_assert(ui._freeze_panel.visible and ui._freeze_num_lbl.text == "LET'S GO!" and ui._freeze_sub_lbl.visible == false, "Countdown finishes cleanly with LET'S GO! and no subtitle")
+
+	# 12d: Weapon switch equip delay & procedural draw animation
+	main_node._round_freeze_timer = 0.0
+	main_node.player_cash = 6000
+	main_node.buy_item("awp")
+	_assert(main_node.is_weapon_equipping() and main_node._equip_timer >= 0.85, "Equipping AWP triggers realistic draw delay (~0.92s)")
+	var eq_ammo_before: int = int(main_node.slots[1]["ammo_in_mag"])
+	main_node.trigger_virtual_scope()
+	_assert(main_node.is_scoped == false, "Scoping is blocked while weapon draw animation is playing")
+	main_node.set_virtual_fire(true)
+	main_node.step_simulation(0.05)
+	var vm_y_early: float = main_node.view_model_mount.position.y
+	_assert(int(main_node.slots[1]["ammo_in_mag"]) == eq_ammo_before, "Firing is blocked during weapon draw delay")
+	# Advance through draw animation and confirm viewmodel raises smoothly & unlocks firing/scoping
+	for _eq_step in range(25):
+		main_node.step_simulation(0.04)
+	main_node.set_virtual_fire(false)
+	var vm_y_ready: float = main_node.view_model_mount.position.y
+	_assert(not main_node.is_weapon_equipping(), "Weapon finishes equipping after draw duration")
+	_assert(vm_y_ready > vm_y_early + 0.08, "Weapon draw animation raises viewmodel smoothly from lowered position")
+	main_node.trigger_virtual_scope()
+	_assert(main_node.is_scoped == true, "Scoping succeeds once weapon draw finishes")
+
+	# 12e: Seamless sculpted Dog & Cat rigs with proper right-shoulder gun-holding posture
+	for sp_team in [GameTypes.Team.CT, GameTypes.Team.T]:
+		var s_rig: Dictionary = ProceduralModels.build_bot_rig("seamless_check", GameTypes.BotArchetype.ENTRY, sp_team)
+		var gun_n: Node3D = s_rig["arm_r"].get_node_or_null("BotWeapon")
+		var rh_n: Node3D = s_rig["hand_r"]
+		var lh_n: Node3D = s_rig["hand_l"]
+		_assert(gun_n != null and gun_n.position.x < 0.0, "Bot rifle is shouldered on right (-X in +Z forward space)")
+		var grip_p: Vector3 = gun_n.transform * Vector3(0.0, -0.082, -0.068)
+		var forend_p: Vector3 = gun_n.transform * Vector3(0.0, -0.024, 0.30)
+		_assert(rh_n.position.distance_to(grip_p) < 0.05, "Bot right hand wraps tightly onto rifle pistol grip")
+		_assert(lh_n.position.distance_to(forend_p) < 0.05, "Bot left support hand cradles tightly under rifle handguard")
+		_assert(_count_box_meshes(s_rig["root"]) == 0, "Seamless Dog/Cat rig has 0 raw BoxMesh primitives")
+		s_rig["root"].free()
 
 	main_node.free()
 	ad_mgr.free()
