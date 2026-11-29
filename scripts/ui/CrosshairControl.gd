@@ -9,19 +9,47 @@ var flash_alpha: float = 0.0
 var damage_flash_alpha: float = 0.0
 var hp: int = 100
 var hitmarker_type: String = "none"
+var grenade_charging: bool = false
+var grenade_charge_ratio: float = 0.0
+var grenade_charge_kind: String = ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func update_state(hud: Dictionary) -> void:
-	is_scoped = bool(hud["is_scoped"])
-	crosshair_spread = float(hud["crosshair_spread"])
-	flash_alpha = float(hud["flash_alpha"])
-	damage_flash_alpha = float(hud["damage_flash_alpha"])
-	hp = int(hud["hp"])
-	hitmarker_type = String(hud["hitmarker_type"])
-	queue_redraw()
+	var n_scoped: bool = bool(hud["is_scoped"])
+	var n_spread: float = float(hud["crosshair_spread"])
+	var n_flash: float = float(hud["flash_alpha"])
+	var n_dmg: float = float(hud["damage_flash_alpha"])
+	var n_hp: int = int(hud["hp"])
+	var n_hm: String = String(hud["hitmarker_type"])
+	var n_gchg: bool = bool(hud.get("grenade_charging", false))
+	var n_gratio: float = float(hud.get("grenade_charge_ratio", 0.0))
+	var n_gkind: String = String(hud.get("grenade_charge_kind", ""))
+
+	var changed: bool = (
+		n_scoped != is_scoped
+		or absf(n_spread - crosshair_spread) > 0.0004
+		or absf(n_flash - flash_alpha) > 0.004
+		or absf(n_dmg - damage_flash_alpha) > 0.004
+		or (n_hp <= 25) != (hp <= 25)
+		or n_hm != hitmarker_type
+		or n_gchg != grenade_charging
+		or absf(n_gratio - grenade_charge_ratio) > 0.008
+		or n_gkind != grenade_charge_kind
+	)
+	is_scoped = n_scoped
+	crosshair_spread = n_spread
+	flash_alpha = n_flash
+	damage_flash_alpha = n_dmg
+	hp = n_hp
+	hitmarker_type = n_hm
+	grenade_charging = n_gchg
+	grenade_charge_ratio = n_gratio
+	grenade_charge_kind = n_gkind
+	if changed:
+		queue_redraw()
 
 func _draw() -> void:
 	var sz: Vector2 = size
@@ -77,6 +105,20 @@ func _draw() -> void:
 		draw_line(center + Vector2(outer, -outer), center + Vector2(inner, -inner), hcol, 2.5)
 		draw_line(center + Vector2(-outer, outer), center + Vector2(-inner, inner), hcol, 2.5)
 		draw_line(center + Vector2(outer, outer), center + Vector2(inner, inner), hcol, 2.5)
+
+	# Grenade throw power charge bar (below crosshair)
+	if grenade_charging:
+		var ratio: float = clampf(grenade_charge_ratio, 0.0, 1.0)
+		var bar_w: float = 128.0
+		var bar_h: float = 8.0
+		var bx: float = center.x - bar_w * 0.5
+		var by: float = center.y + 38.0
+		draw_rect(Rect2(bx - 2.0, by - 2.0, bar_w + 4.0, bar_h + 4.0), Color(0.05, 0.045, 0.04, 0.85))
+		var fill_col: Color = Color("#38bdf8").lerp(Color("#e0f2fe"), ratio) if grenade_charge_kind == "flashbang" else Color("#f59e0b").lerp(Color("#ef4444"), ratio)
+		draw_rect(Rect2(bx, by, bar_w * ratio, bar_h), fill_col)
+		# Mid-range & max-range tick marks
+		draw_line(Vector2(bx + bar_w * 0.5, by - 1.0), Vector2(bx + bar_w * 0.5, by + bar_h + 1.0), Color(1, 1, 1, 0.45), 1.0)
+		draw_rect(Rect2(bx - 1.0, by - 1.0, bar_w + 2.0, bar_h + 2.0), Color(1.0, 0.92, 0.75, 0.65), false, 1.2)
 
 	# Damage / Low HP vignette
 	var dmg_a: float = maxf(damage_flash_alpha, 0.35 if hp <= 25 else 0.0)

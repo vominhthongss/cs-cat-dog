@@ -76,10 +76,22 @@ var _reload_bar: ProgressBar
 var _ammo_label: Label
 var _pointer_hint: PanelContainer
 var _pointer_hint_lbl: Label
+var _pickup_prompt_panel: PanelContainer
+var _pickup_prompt_lbl: Label
 
 var _touch_mode: String = "auto"
 var _touch_device_detected: bool = false
 var _touch_active: bool = false
+
+# UI performance caches (avoid per-tick StyleBox/Control allocation churn)
+var _btn_style_cache: Dictionary = {}
+var _killfeed_panel_style: StyleBoxFlat
+var _last_killfeed_version: int = -1
+var _last_killfeed_lang: String = ""
+var _slot_state_cache: Dictionary = {}
+var _last_buy_key: String = ""
+var _last_pickup_key: String = ""
+var _last_hp_low: bool = false
 
 # Buy menu references
 var _buy_title_lbl: Label
@@ -119,6 +131,8 @@ var _go_kills_val: Label
 var _go_hs_val: Label
 var _go_acc_val: Label
 var _go_dmg_val: Label
+var _go_ad_bonus_btn: Button
+var _go_ad_claimed: bool = false
 var _go_replay_btn: Button
 var _go_menu_btn: Button
 
@@ -210,6 +224,25 @@ func _on_ad_bonus_cash_reward(earned: bool) -> void:
 	game.grant_ad_bonus_cash(1500)
 	_show_toast(Localization.tr_key("ad_bonus_granted"))
 
+func _request_next_match_ad_bonus() -> void:
+	if _go_ad_claimed:
+		return
+	var ad := _ad_manager()
+	if ad == null:
+		_show_toast(Localization.tr_key("ad_not_ready"))
+		return
+	ad.show_rewarded("gameover_next_match_bonus", _on_next_match_ad_bonus_reward)
+
+func _on_next_match_ad_bonus_reward(earned: bool) -> void:
+	if not earned or game == null:
+		return
+	_go_ad_claimed = true
+	game.queue_next_match_bonus_cash(1500)
+	if _go_ad_bonus_btn != null:
+		_go_ad_bonus_btn.disabled = true
+		_go_ad_bonus_btn.text = Localization.tr_key("ad_next_match_claimed")
+	_show_toast(Localization.tr_key("ad_next_match_granted"))
+
 func _load_fonts() -> void:
 	if ResourceLoader.exists("res://assets/fonts/ui_font.ttf"):
 		_font_regular = load("res://assets/fonts/ui_font.ttf")
@@ -268,10 +301,22 @@ func _style_box(bg: Color, border: Color, radius: int = 4, border_w: int = 1, pa
 
 func _style_button(btn: Button, bg: Color, hover_bg: Color, border: Color, text_col: Color, bold: bool = true) -> void:
 	_apply_font(btn, bold)
-	btn.add_theme_stylebox_override("normal", _style_box(bg, border, 5, 1, 12, 7))
-	btn.add_theme_stylebox_override("hover", _style_box(hover_bg, border.lightened(0.22), 5, 1, 12, 7))
-	btn.add_theme_stylebox_override("pressed", _style_box(hover_bg.darkened(0.1), border, 5, 1, 12, 7))
-	btn.add_theme_stylebox_override("disabled", _style_box(Color(0.08, 0.07, 0.06, 0.65), Color(0.2, 0.19, 0.18, 0.5), 5, 1, 12, 7))
+	var style_key: String = "%s_%s_%s" % [bg.to_html(true), hover_bg.to_html(true), border.to_html(true)]
+	var pair: Dictionary
+	if _btn_style_cache.has(style_key):
+		pair = _btn_style_cache[style_key]
+	else:
+		pair = {
+			"normal": _style_box(bg, border, 5, 1, 12, 7),
+			"hover": _style_box(hover_bg, border.lightened(0.22), 5, 1, 12, 7),
+			"pressed": _style_box(hover_bg.darkened(0.1), border, 5, 1, 12, 7),
+			"disabled": _style_box(Color(0.08, 0.07, 0.06, 0.65), Color(0.2, 0.19, 0.18, 0.5), 5, 1, 12, 7),
+		}
+		_btn_style_cache[style_key] = pair
+	btn.add_theme_stylebox_override("normal", pair["normal"])
+	btn.add_theme_stylebox_override("hover", pair["hover"])
+	btn.add_theme_stylebox_override("pressed", pair["pressed"])
+	btn.add_theme_stylebox_override("disabled", pair["disabled"])
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
@@ -349,6 +394,18 @@ func _wire_touch_controls() -> void:
 	_touch_controls.grenade_pressed.connect(func(kind: String):
 		if game != null:
 			game.trigger_virtual_grenade(kind)
+	)
+	_touch_controls.grenade_charge_started.connect(func(kind: String):
+		if game != null:
+			game.start_grenade_charge(kind, "touch_" + kind)
+	)
+	_touch_controls.grenade_charge_released.connect(func(kind: String):
+		if game != null:
+			game.release_grenade_charge("touch_" + kind)
+	)
+	_touch_controls.pickup_pressed.connect(func():
+		if game != null:
+			game.trigger_virtual_pickup()
 	)
 	_touch_controls.touch_input_detected.connect(_on_touch_input_detected)
 
@@ -448,6 +505,10 @@ func _apply_hud_layout() -> void:
 	for s in _slot_buttons.keys():
 		var sb: Button = _slot_buttons[s]
 		sb.custom_minimum_size = Vector2(0, 34) if _touch_active else Vector2.ZERO
+
+	if _pickup_prompt_panel != null:
+		_pickup_prompt_panel.offset_top = (-168.0 - safe_b) if _touch_active else (-136.0)
+		_pickup_prompt_panel.offset_bottom = (-132.0 - safe_b) if _touch_active else (-100.0)
 
 func _build_title_screen() -> void:
 	_title_root = Control.new()
@@ -871,6 +932,26 @@ func _build_hud() -> void:
 	_pointer_hint.add_child(_pointer_hint_lbl)
 	_hud_root.add_child(_pointer_hint)
 
+	# BOTTOM-CENTER (above slots): Nearby dropped weapon swap prompt
+	_pickup_prompt_panel = PanelContainer.new()
+	_pickup_prompt_panel.anchor_left = 0.5
+	_pickup_prompt_panel.anchor_right = 0.5
+	_pickup_prompt_panel.anchor_top = 1.0
+	_pickup_prompt_panel.anchor_bottom = 1.0
+	_pickup_prompt_panel.offset_left = -165
+	_pickup_prompt_panel.offset_right = 165
+	_pickup_prompt_panel.offset_top = -136
+	_pickup_prompt_panel.offset_bottom = -100
+	_pickup_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pickup_prompt_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.16, 0.11, 0.90), Color("#34d399"), 6, 1, 14, 6))
+	_pickup_prompt_lbl = _make_label("", 13, Color("#d1fae5"), true)
+	_pickup_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pickup_prompt_panel.add_child(_pickup_prompt_lbl)
+	_pickup_prompt_panel.visible = false
+	_hud_root.add_child(_pickup_prompt_panel)
+
+	_killfeed_panel_style = _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 3, 1, 8, 3)
+
 func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(262, 134)
@@ -1148,6 +1229,12 @@ func _build_gameover_modal() -> void:
 	_go_dmg_title = b4["title"]
 	_go_dmg_val = b4["val"]
 
+	_go_ad_bonus_btn = Button.new()
+	_go_ad_bonus_btn.custom_minimum_size.y = 38
+	_style_button(_go_ad_bonus_btn, Color(0.06, 0.25, 0.16, 0.95), Color(0.08, 0.34, 0.22, 0.98), Color("#34d399"), Color("#d1fae5"))
+	_go_ad_bonus_btn.pressed.connect(_request_next_match_ad_bonus)
+	v.add_child(_go_ad_bonus_btn)
+
 	_go_replay_btn = Button.new()
 	_go_replay_btn.custom_minimum_size.y = 42
 	_style_button(_go_replay_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
@@ -1238,8 +1325,14 @@ func _apply_localization() -> void:
 	_go_hs_title.text = Localization.tr_key("headshots")
 	_go_acc_title.text = Localization.tr_key("accuracy")
 	_go_dmg_title.text = Localization.tr_key("total_damage")
+	if _go_ad_bonus_btn != null:
+		_go_ad_bonus_btn.text = Localization.tr_key("ad_next_match_claimed") if _go_ad_claimed else Localization.tr_key("ad_next_match_btn")
 	_go_menu_btn.text = Localization.tr_key("main_menu")
 
+	_last_killfeed_version = -1
+	_slot_state_cache.clear()
+	_last_buy_key = ""
+	_last_pickup_key = ""
 	_refresh_title_buttons()
 
 func _localize_token(tok: String) -> String:
@@ -1288,7 +1381,14 @@ func _on_phase_changed(p: GameTypes.GamePhase) -> void:
 	if p != GameTypes.GamePhase.PLAYING:
 		buy_open = false
 		_buy_root.visible = false
+	if p == GameTypes.GamePhase.GAMEOVER:
+		_go_ad_claimed = false
+		if _go_ad_bonus_btn != null:
+			_go_ad_bonus_btn.disabled = false
+			_go_ad_bonus_btn.text = Localization.tr_key("ad_next_match_btn")
 	_update_touch_controls_state()
+	if not _last_hud.is_empty():
+		_refresh_phase_modals(_last_hud)
 
 	var ad := _ad_manager()
 	if ad != null:
@@ -1297,12 +1397,6 @@ func _on_phase_changed(p: GameTypes.GamePhase) -> void:
 			_title_ad_privacy_btn.visible = show_gdpr
 		if _pause_ad_privacy_btn != null:
 			_pause_ad_privacy_btn.visible = show_gdpr
-		if p == GameTypes.GamePhase.TITLE:
-			ad.show_banner()
-			if _title_margin != null:
-				_title_margin.add_theme_constant_override("margin_bottom", 30 + int(ceilf(ad.banner_reserved_height())))
-		else:
-			ad.hide_banner()
 
 func _on_hud_updated(hud: Dictionary) -> void:
 	_last_hud = hud
@@ -1325,24 +1419,32 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_banner_panel.visible = not banner.is_empty()
 	_banner_label.text = banner
 
-	# Killfeed
-	for child in _killfeed_box.get_children():
-		child.queue_free()
-	for k in hud["killfeed"]:
-		var kp := PanelContainer.new()
-		kp.size_flags_horizontal = Control.SIZE_SHRINK_END
-		kp.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 3, 1, 8, 3))
-		var hs_tag: String = " [HS]" if bool(k["headshot"]) else ""
-		var killer_str: String = _localize_token(String(k["killer"]))
-		var victim_str: String = _localize_token(String(k["victim"]))
-		var weap_str: String = _localize_token(String(k["weapon"]))
-		var kl := _make_label("%s  [%s]%s  %s" % [killer_str, weap_str, hs_tag, victim_str], 11, Color("#e7e5e4"))
-		kp.add_child(kl)
-		_killfeed_box.add_child(kp)
+	# Killfeed (dirty-checked: only rebuild when a new kill event occurred or language changed)
+	var kf_ver: int = int(hud.get("killfeed_version", 0))
+	var cur_lang: String = Localization.get_language()
+	if kf_ver != _last_killfeed_version or cur_lang != _last_killfeed_lang:
+		_last_killfeed_version = kf_ver
+		_last_killfeed_lang = cur_lang
+		for child in _killfeed_box.get_children():
+			child.queue_free()
+		for k in hud["killfeed"]:
+			var kp := PanelContainer.new()
+			kp.size_flags_horizontal = Control.SIZE_SHRINK_END
+			kp.add_theme_stylebox_override("panel", _killfeed_panel_style)
+			var hs_tag: String = " [HS]" if bool(k["headshot"]) else ""
+			var killer_str: String = _localize_token(String(k["killer"]))
+			var victim_str: String = _localize_token(String(k["victim"]))
+			var weap_str: String = _localize_token(String(k["weapon"]))
+			var kl := _make_label("%s  [%s]%s  %s" % [killer_str, weap_str, hs_tag, victim_str], 11, Color("#e7e5e4"))
+			kp.add_child(kl)
+			_killfeed_box.add_child(kp)
 
 	var hp_val: int = int(hud["hp"])
 	_hp_label.text = str(hp_val)
-	_hp_label.add_theme_color_override("font_color", Color("#fb7185") if hp_val <= 25 else Color("#f5f5f4"))
+	var hp_low: bool = (hp_val <= 25)
+	if hp_low != _last_hp_low:
+		_last_hp_low = hp_low
+		_hp_label.add_theme_color_override("font_color", Color("#fb7185") if hp_low else Color("#f5f5f4"))
 	_armor_label.text = str(int(hud["armor"]))
 	_armor_tag_label.text = Localization.tr_key("kevlar_plus") if bool(hud["has_helmet"]) else Localization.tr_key("armor")
 
@@ -1351,13 +1453,18 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	for s in [1, 2, 3, 4, 5]:
 		var btn: Button = _slot_buttons[s]
 		var item = hud_slots.get(s, null)
-		btn.disabled = (item == null)
-		var s_name: String = _localize_token(String(item["name"])) if item != null else "—"
-		btn.text = s_name if _touch_active else ("[%d] %s" % [s, s_name])
-		if s == active_s:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fcd34d"), Color("#0c0a09"))
-		else:
-			_style_button(btn, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#e7e5e4"))
+		var is_active_slot: bool = (s == active_s)
+		var item_name_tok: String = String(item["name"]) if item != null else ""
+		var state_sig: String = "%s|%s|%s|%s" % [str(is_active_slot), item_name_tok, str(_touch_active), cur_lang]
+		if _slot_state_cache.get(s, "") != state_sig:
+			_slot_state_cache[s] = state_sig
+			btn.disabled = (item == null)
+			var s_name: String = _localize_token(item_name_tok) if item != null else "—"
+			btn.text = s_name if _touch_active else ("[%d] %s" % [s, s_name])
+			if is_active_slot:
+				_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fcd34d"), Color("#0c0a09"))
+			else:
+				_style_button(btn, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#e7e5e4"))
 
 	_weapon_name_label.text = Localization.weapon_display_name(String(hud["active_weapon_id"])).to_upper()
 	_reload_bar.visible = bool(hud["is_reloading"])
@@ -1374,10 +1481,35 @@ func _on_hud_updated(hud: Dictionary) -> void:
 
 	_pointer_hint.visible = not bool(hud["pointer_locked"]) and not buy_open and not _touch_active
 
-	if buy_open:
-		_refresh_buy_menu(hud)
+	# Dropped weapon pickup prompt (dirty-checked)
+	var nearby_wid: String = String(hud.get("nearby_pickup_weapon_id", ""))
+	var pickup_sig: String = "%s|%s|%s|%s" % [nearby_wid, str(_touch_active), str(buy_open), cur_lang]
+	if pickup_sig != _last_pickup_key and _pickup_prompt_panel != null:
+		_last_pickup_key = pickup_sig
+		if nearby_wid.is_empty() or buy_open:
+			_pickup_prompt_panel.visible = false
+		else:
+			var w_disp: String = Localization.weapon_display_name(nearby_wid).to_upper()
+			var fmt: String = Localization.tr_key("pickup_prompt_touch") if _touch_active else Localization.tr_key("pickup_prompt_desktop")
+			_pickup_prompt_lbl.text = fmt % w_disp
+			_pickup_prompt_panel.visible = true
 
-	# Update Pause & GameOver stats
+	if buy_open:
+		var s1_id: String = String(hud_slots[1]["id"]) if hud_slots.get(1, null) != null else ""
+		var s2_id: String = String(hud_slots[2]["id"]) if hud_slots.get(2, null) != null else ""
+		var buy_sig: String = "%d|%d|%s|%s|%s|%d|%d|%s|%s" % [
+			int(hud["cash"]), int(hud["armor"]), str(bool(hud["has_helmet"])),
+			s1_id, s2_id, int(hud["he_count"]), int(hud["flash_count"]), str(_touch_active), cur_lang
+		]
+		if buy_sig != _last_buy_key:
+			_last_buy_key = buy_sig
+			_refresh_buy_menu(hud)
+
+	if game != null and (game.phase == GameTypes.GamePhase.PAUSED or game.phase == GameTypes.GamePhase.GAMEOVER):
+		_refresh_phase_modals(hud)
+
+func _refresh_phase_modals(hud: Dictionary) -> void:
+	# Update Pause & GameOver stats only when visible
 	var shots_f: int = int(hud["shots_fired"])
 	var shots_h: int = int(hud["shots_hit"])
 	var k_cnt: int = int(hud["kills"])

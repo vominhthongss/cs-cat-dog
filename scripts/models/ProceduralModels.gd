@@ -5,6 +5,10 @@ extends RefCounted
 
 static var _mats: Dictionary = {}
 static var _rbox_cache: Dictionary = {}
+static var _cyl_cache: Dictionary = {}
+static var _cap_cache: Dictionary = {}
+static var _sph_cache: Dictionary = {}
+static var _tor_cache: Dictionary = {}
 
 static func _get_mats() -> Dictionary:
 	if not _mats.is_empty():
@@ -28,6 +32,28 @@ static func _get_mats() -> Dictionary:
 	_mats["he_body"] = _make_mat(Color("#415239"), 0.58, 0.26)
 	_mats["flash_body"] = _make_mat(Color("#9aa4ae"), 0.36, 0.72)
 	_mats["grenade_band"] = _make_mat(Color("#d97706"), 0.42, 0.38)
+	var he_band_unshaded := StandardMaterial3D.new()
+	he_band_unshaded.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	he_band_unshaded.albedo_color = Color("#f59e0b")
+	_mats["he_band_glow"] = he_band_unshaded
+	var flash_band_unshaded := StandardMaterial3D.new()
+	flash_band_unshaded.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_band_unshaded.albedo_color = Color("#38bdf8")
+	_mats["flash_band_glow"] = flash_band_unshaded
+	# Shared static bot materials (reused across all bots & rounds to prevent per-round GPU allocation churn)
+	_mats["bot_pants"] = _make_mat(Color("#2d3239"), 0.84, 0.05)
+	_mats["bot_boot"] = _make_mat(Color("#191b1f"), 0.88, 0.08)
+	_mats["bot_helmet"] = _make_mat(Color("#23282e"), 0.46, 0.42)
+	var shadow_mat := StandardMaterial3D.new()
+	shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat.albedo_color = Color(0.04, 0.035, 0.03, 0.40)
+	_mats["bot_shadow"] = shadow_mat
+	var pickup_ring_mat := StandardMaterial3D.new()
+	pickup_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pickup_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pickup_ring_mat.albedo_color = Color(0.98, 0.75, 0.14, 0.55)
+	_mats["pickup_ring"] = pickup_ring_mat
 	return _mats
 
 static func _make_mat(col: Color, rough: float, metal: float) -> StandardMaterial3D:
@@ -104,6 +130,55 @@ static func _add_rbox(
 	parent.add_child(mi)
 	return mi
 
+static func _get_cyl_mesh(rt: float, rb: float, h: float, seg: int) -> CylinderMesh:
+	var key := "%.4f_%.4f_%.4f_%d" % [rt, rb, h, seg]
+	if _cyl_cache.has(key):
+		return _cyl_cache[key]
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = rt
+	mesh.bottom_radius = rb
+	mesh.height = h
+	mesh.radial_segments = seg
+	_cyl_cache[key] = mesh
+	return mesh
+
+static func _get_capsule_mesh(radius: float, height: float, radial_seg: int, rings: int) -> CapsuleMesh:
+	var h: float = maxf(height, radius * 2.0 + 0.002)
+	var key := "%.4f_%.4f_%d_%d" % [radius, h, radial_seg, rings]
+	if _cap_cache.has(key):
+		return _cap_cache[key]
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = h
+	mesh.radial_segments = radial_seg
+	mesh.rings = rings
+	_cap_cache[key] = mesh
+	return mesh
+
+static func _get_sphere_mesh(radius: float, radial_seg: int, rings: int) -> SphereMesh:
+	var key := "%.4f_%d_%d" % [radius, radial_seg, rings]
+	if _sph_cache.has(key):
+		return _sph_cache[key]
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = radial_seg
+	mesh.rings = rings
+	_sph_cache[key] = mesh
+	return mesh
+
+static func _get_torus_mesh(inner_r: float, outer_r: float, rings: int, ring_seg: int) -> TorusMesh:
+	var key := "%.4f_%.4f_%d_%d" % [inner_r, outer_r, rings, ring_seg]
+	if _tor_cache.has(key):
+		return _tor_cache[key]
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner_r
+	mesh.outer_radius = outer_r
+	mesh.rings = rings
+	mesh.ring_segments = ring_seg
+	_tor_cache[key] = mesh
+	return mesh
+
 static func _add_cyl(
 	parent: Node3D,
 	rt: float,
@@ -112,15 +187,10 @@ static func _add_cyl(
 	pos: Vector3,
 	mat: Material,
 	rx: float = PI * 0.5,
-	seg: int = 24
+	seg: int = 18
 ) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = rt
-	mesh.bottom_radius = rb
-	mesh.height = h
-	mesh.radial_segments = seg
-	mi.mesh = mesh
+	mi.mesh = _get_cyl_mesh(rt, rb, h, seg)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation.x = rx
@@ -134,16 +204,11 @@ static func _add_capsule(
 	pos: Vector3,
 	mat: Material,
 	rot: Vector3 = Vector3.ZERO,
-	radial_seg: int = 22,
-	rings: int = 8
+	radial_seg: int = 16,
+	rings: int = 6
 ) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = maxf(height, radius * 2.0 + 0.002)
-	mesh.radial_segments = radial_seg
-	mesh.rings = rings
-	mi.mesh = mesh
+	mi.mesh = _get_capsule_mesh(radius, height, radial_seg, rings)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation = rot
@@ -156,16 +221,11 @@ static func _add_sphere(
 	pos: Vector3,
 	mat: Material,
 	scl: Vector3 = Vector3.ONE,
-	radial_seg: int = 24,
-	rings: int = 14
+	radial_seg: int = 16,
+	rings: int = 10
 ) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = radial_seg
-	mesh.rings = rings
-	mi.mesh = mesh
+	mi.mesh = _get_sphere_mesh(radius, radial_seg, rings)
 	mi.material_override = mat
 	mi.position = pos
 	mi.scale = scl
@@ -179,16 +239,11 @@ static func _add_torus(
 	pos: Vector3,
 	mat: Material,
 	rot: Vector3 = Vector3.ZERO,
-	rings: int = 24,
-	ring_seg: int = 12
+	rings: int = 18,
+	ring_seg: int = 10
 ) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = inner_r
-	mesh.outer_radius = outer_r
-	mesh.rings = rings
-	mesh.ring_segments = ring_seg
-	mi.mesh = mesh
+	mi.mesh = _get_torus_mesh(inner_r, outer_r, rings, ring_seg)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation = rot
@@ -359,6 +414,79 @@ static func build_view_model(weapon_id: String) -> Dictionary:
 		"slide_or_bolt": slide_or_bolt,
 	}
 
+static func build_grenade_projectile(kind: String) -> Node3D:
+	var mats := _get_mats()
+	var mesh := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = _get_cyl_mesh(0.06, 0.06, 0.14, 10)
+	body.material_override = mats["he_body"] if kind == "he_grenade" else mats["flash_body"]
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.add_child(body)
+
+	var band := MeshInstance3D.new()
+	band.mesh = _get_cyl_mesh(0.064, 0.064, 0.03, 10)
+	band.material_override = mats["he_band_glow"] if kind == "he_grenade" else mats["flash_band_glow"]
+	band.position.y = 0.02
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.add_child(band)
+	return mesh
+
+static func build_world_weapon_pickup(weapon_id: String) -> Node3D:
+	var mats := _get_mats()
+	var root := Node3D.new()
+	root.name = "Pickup_" + weapon_id
+
+	# Subtle tactical highlight ring resting on the ground
+	var ring := _add_torus(root, 0.34, 0.40, Vector3(0.0, 0.03, 0.0), mats["pickup_ring"], Vector3.ZERO, 20, 6)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var gun := Node3D.new()
+	gun.name = "GunVisual"
+	gun.position = Vector3(0.0, 0.16, 0.0)
+	gun.rotation = Vector3(0.0, 0.0, PI * 0.42)
+	root.add_child(gun)
+
+	if weapon_id == "awp":
+		_add_rbox(gun, 0.062, 0.088, 0.62, Vector3(0, 0, -0.04), mats["awp_olive"], Vector3.ZERO, 0.40)
+		_add_rbox(gun, 0.056, 0.098, 0.28, Vector3(0, -0.018, 0.30), mats["awp_olive"], Vector3.ZERO, 0.42)
+		_add_cyl(gun, 0.015, 0.018, 0.64, Vector3(0, 0.024, -0.58), mats["gunmetal_steel"], PI * 0.5, 14)
+		_add_cyl(gun, 0.024, 0.020, 0.32, Vector3(0, 0.095, -0.05), mats["gunmetal_dark"], PI * 0.5, 14)
+		_add_cyl(gun, 0.021, 0.021, 0.012, Vector3(0, 0.095, -0.21), mats["scope_glass"], PI * 0.5, 12)
+	elif weapon_id == "ak47":
+		_add_rbox(gun, 0.058, 0.078, 0.42, Vector3(0, 0, -0.04), mats["gunmetal_dark"], Vector3.ZERO, 0.38)
+		_add_rbox(gun, 0.050, 0.088, 0.26, Vector3(0, -0.02, 0.26), mats["wood_walnut"], Vector3(0.12, 0, 0), 0.42)
+		_add_capsule(gun, 0.030, 0.25, Vector3(0, 0.0, -0.32), mats["wood_walnut"], Vector3(PI * 0.5, 0, 0), 14, 5)
+		_add_cyl(gun, 0.013, 0.014, 0.42, Vector3(0, 0.016, -0.56), mats["gunmetal_steel"], PI * 0.5, 12)
+		_add_rbox(gun, 0.034, 0.19, 0.068, Vector3(0, -0.12, -0.12), mats["gunmetal_steel"], Vector3(0.30, 0, 0), 0.40)
+	elif weapon_id == "m4a1s":
+		_add_rbox(gun, 0.056, 0.076, 0.40, Vector3(0, 0, -0.04), mats["gunmetal_dark"], Vector3.ZERO, 0.38)
+		_add_rbox(gun, 0.052, 0.078, 0.22, Vector3(0, -0.01, 0.25), mats["polymer_black"], Vector3.ZERO, 0.42)
+		_add_capsule(gun, 0.030, 0.26, Vector3(0, 0.005, -0.32), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 14, 5)
+		_add_cyl(gun, 0.021, 0.021, 0.30, Vector3(0, 0.010, -0.58), mats["gunmetal_steel"], PI * 0.5, 14)
+		_add_rbox(gun, 0.032, 0.16, 0.060, Vector3(0, -0.11, -0.11), mats["gunmetal_steel"], Vector3(0.08, 0, 0), 0.38)
+		_add_cyl(gun, 0.020, 0.020, 0.085, Vector3(0, 0.076, -0.05), mats["gunmetal_dark"], PI * 0.5, 12)
+	elif weapon_id == "p90":
+		_add_rbox(gun, 0.062, 0.098, 0.48, Vector3(0, 0, -0.04), mats["polymer_black"], Vector3.ZERO, 0.44)
+		_add_capsule(gun, 0.026, 0.32, Vector3(0, 0.05, -0.04), mats["gunmetal_steel"], Vector3(PI * 0.5, 0, 0), 14, 5)
+		_add_cyl(gun, 0.015, 0.015, 0.16, Vector3(0, 0.01, -0.34), mats["gunmetal_steel"], PI * 0.5, 12)
+	elif weapon_id == "nova":
+		_add_rbox(gun, 0.058, 0.076, 0.34, Vector3(0, 0, -0.02), mats["gunmetal_dark"], Vector3.ZERO, 0.40)
+		_add_rbox(gun, 0.050, 0.088, 0.26, Vector3(0, -0.024, 0.24), mats["polymer_black"], Vector3(0.16, 0, 0), 0.44)
+		_add_cyl(gun, 0.017, 0.017, 0.54, Vector3(0, 0.022, -0.40), mats["gunmetal_steel"], PI * 0.5, 14)
+		_add_capsule(gun, 0.029, 0.20, Vector3(0, -0.014, -0.34), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 14, 5)
+	elif weapon_id == "deagle":
+		_add_rbox(gun, 0.048, 0.050, 0.28, Vector3(0, 0.01, -0.06), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
+		_add_rbox(gun, 0.052, 0.048, 0.32, Vector3(0, 0.04, -0.08), mats["chrome_slide"], Vector3.ZERO, 0.34)
+		_add_capsule(gun, 0.024, 0.13, Vector3(0, -0.06, 0.03), mats["polymer_black"], Vector3(-0.28, 0, 0), 12, 4)
+	else:
+		# USP-S or fallback pistol
+		_add_rbox(gun, 0.042, 0.040, 0.22, Vector3(0, 0.01, -0.04), mats["polymer_black"], Vector3.ZERO, 0.38)
+		_add_rbox(gun, 0.044, 0.038, 0.24, Vector3(0, 0.036, -0.05), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
+		_add_cyl(gun, 0.017, 0.017, 0.20, Vector3(0, 0.030, -0.25), mats["gunmetal_steel"], PI * 0.5, 12)
+		_add_capsule(gun, 0.020, 0.11, Vector3(0, -0.052, 0.03), mats["polymer_black"], Vector3(-0.25, 0, 0), 12, 4)
+
+	return root
+
 static func _attach_hitbox(parent: Node3D, size: Vector3, pos: Vector3, region: GameTypes.HitRegion, bot_id: String) -> Area3D:
 	var area := Area3D.new()
 	area.collision_layer = 2
@@ -378,11 +506,11 @@ static func _attach_hitbox(parent: Node3D, size: Vector3, pos: Vector3, region: 
 
 static func _build_bot_leg(leg: Node3D, pants_mat: Material, armor_mat: Material, boot_mat: Material) -> void:
 	# Rounded thigh, knee pad, tapered calf & sculpted combat boot
-	_add_capsule(leg, 0.095, 0.42, Vector3(0, -0.18, 0.0), pants_mat, Vector3.ZERO, 20, 7)
-	_add_sphere(leg, 0.088, Vector3(0, -0.37, 0.045), armor_mat, Vector3(0.95, 1.05, 0.65), 18, 10)
-	_add_capsule(leg, 0.082, 0.38, Vector3(0, -0.54, -0.01), pants_mat, Vector3.ZERO, 20, 7)
-	_add_cyl(leg, 0.086, 0.092, 0.14, Vector3(0, -0.71, 0.0), boot_mat, 0.0, 20)
-	_add_capsule(leg, 0.082, 0.27, Vector3(0, -0.785, 0.045), boot_mat, Vector3(PI * 0.5, 0, 0), 18, 6)
+	_add_capsule(leg, 0.095, 0.42, Vector3(0, -0.18, 0.0), pants_mat, Vector3.ZERO, 12, 5)
+	_add_sphere(leg, 0.088, Vector3(0, -0.37, 0.045), armor_mat, Vector3(0.95, 1.05, 0.65), 12, 7)
+	_add_capsule(leg, 0.082, 0.38, Vector3(0, -0.54, -0.01), pants_mat, Vector3.ZERO, 12, 5)
+	_add_cyl(leg, 0.086, 0.092, 0.14, Vector3(0, -0.71, 0.0), boot_mat, 0.0, 12)
+	_add_capsule(leg, 0.082, 0.27, Vector3(0, -0.785, 0.045), boot_mat, Vector3(PI * 0.5, 0, 0), 12, 5)
 
 static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype) -> Dictionary:
 	var mats := _get_mats()
@@ -399,9 +527,9 @@ static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype) -> 
 		primary_col = Color("#31483b")
 
 	var armor_mat := _make_mat(primary_col, 0.70, 0.14)
-	var pants_mat := _make_mat(Color("#2d3239"), 0.84, 0.05)
-	var boot_mat := _make_mat(Color("#191b1f"), 0.88, 0.08)
-	var helmet_mat := _make_mat(Color("#23282e"), 0.46, 0.42)
+	var pants_mat: Material = mats["bot_pants"]
+	var boot_mat: Material = mats["bot_boot"]
+	var helmet_mat: Material = mats["bot_helmet"]
 	var visor_mat := _make_mat(Color("#f59e0b"), 0.22, 0.72)
 	visor_mat.emission_enabled = true
 	visor_mat.emission = Color("#d97706")
@@ -480,19 +608,10 @@ static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype) -> 
 	arm_r.add_child(muzzle_point)
 	body_pivot.add_child(arm_r)
 
-	# Grounded contact shadow disc
+	# Grounded contact shadow disc (cached mesh + shared material)
 	var contact_shadow := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.55
-	disc.bottom_radius = 0.55
-	disc.height = 0.01
-	disc.radial_segments = 24
-	contact_shadow.mesh = disc
-	var shadow_mat := StandardMaterial3D.new()
-	shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shadow_mat.albedo_color = Color(0.04, 0.035, 0.03, 0.40)
-	contact_shadow.material_override = shadow_mat
+	contact_shadow.mesh = _get_cyl_mesh(0.55, 0.55, 0.01, 16)
+	contact_shadow.material_override = mats["bot_shadow"]
 	contact_shadow.position = Vector3(0.0, 0.015, 0.0)
 	contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(contact_shadow)

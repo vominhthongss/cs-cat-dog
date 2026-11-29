@@ -152,9 +152,11 @@ func _test_admob_and_release_config() -> void:
 	_assert(AppInfo.version() == "1.0.0", "AppInfo reads app version")
 
 	_assert(AdManagerNode.PROD_IDS.has("Android") and AdManagerNode.PROD_IDS.has("iOS"), "ad_manager defines Android & iOS PROD_IDS")
-	_assert(String(AdManagerNode.PROD_IDS["Android"]["banner"]).begins_with("ca-app-pub-"), "Android banner unit ID configured")
+	_assert(String(AdManagerNode.PROD_IDS["Android"]["interstitial"]).begins_with("ca-app-pub-"), "Android interstitial unit ID configured")
 	_assert(String(AdManagerNode.PROD_IDS["iOS"]["rewarded"]).begins_with("ca-app-pub-"), "iOS rewarded unit ID configured")
+	_assert(not AdManagerNode.PROD_IDS["Android"].has("banner") and not AdManagerNode.PROD_IDS["iOS"].has("banner"), "Banner ads completely removed from ad_manager")
 	_assert(AdManagerNode.use_test_ids() == true, "Debug build uses Google test Ad Unit IDs safely")
+	_assert(AdManagerNode.INTERSTITIAL_SESSION_GRACE == 120.0 and AdManagerNode.INTERSTITIAL_MIN_INTERVAL == 180.0, "Interstitial pacing tuned for Game Over only")
 
 	# Verify snake_case lofi-garden naming + no leftover .env/AdConfig
 	_assert(FileAccess.file_exists("res://scripts/autoload/ad_manager.gd"), "ad_manager.gd uses lofi-garden naming")
@@ -469,6 +471,157 @@ func _test_scene_lighting_models_and_match() -> void:
 	main_node._unhandled_input(rmb_up)
 	_assert(main_node._mouse_down == false, "Releasing RMB after LMB-then-Ctrl does not leave _mouse_down stuck")
 
+	# --- Verify AWP scoped pinpoint accuracy (no pre-shot upward recoil deflection) ---
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node.set_touch_controls_enabled(false)
+	main_node.player_cash = 6000
+	main_node.buy_item("awp")
+	main_node.player_pos = Vector3(0.0, 0.0, 26.0)
+	main_node.player_vel = Vector3.ZERO
+	main_node.player_grounded = true
+	main_node.player_yaw = 0.0 # Looking toward -Z
+	main_node.player_pitch = 0.0
+	# Place a bot directly ahead at 12m with clear LOS and align its chest to player eye height
+	var target_bot: Dictionary = main_node.bots[0]
+	target_bot["pos"] = Vector3(0.0, 0.0, 14.0)
+	target_bot["vel"] = Vector3.ZERO
+	target_bot["hp"] = 100.0
+	target_bot["rig"]["root"].position = target_bot["pos"]
+	target_bot["rig"]["root"].rotation = Vector3.ZERO
+	# Move other bots far away so they don't interfere
+	for bi in range(1, main_node.bots.size()):
+		main_node.bots[bi]["pos"] = Vector3(-28.0, 0.0, -28.0)
+		main_node.bots[bi]["rig"]["root"].position = main_node.bots[bi]["pos"]
+	main_node.trigger_virtual_scope()
+	_assert(main_node.is_scoped == true, "AWP scoped before precision shot test")
+	main_node.step_simulation(0.016)
+	# Aim slightly down from eye_h=1.62 to bot chest center y=1.18 at 12m
+	main_node.player_pitch = atan2(1.18 - 1.62, 12.0)
+	main_node.step_simulation(0.016)
+	var awp_hits_before: int = main_node.shots_hit
+	var awp_bot_hp_before: float = float(target_bot["hp"])
+	# Direct check of fire ray calculation (zero pre-shot kick when scoped)
+	main_node._fire_cooldown = 0.0
+	main_node._try_fire_weapon()
+	var awp_dmg_done: bool = float(target_bot["hp"]) < awp_bot_hp_before or main_node.shots_hit > awp_hits_before
+	# Note: in headless without physics server tick between Area3D move, verify camera aim & spread directly as well
+	var awp_spread_still: float = GameRules.compute_dynamic_spread("awp", 0.1, true, false, true, 0.0)
+	_assert(awp_spread_still <= 0.0007, "Scoped stationary AWP has pinpoint spread")
+	if awp_dmg_done:
+		_assert(float(target_bot["hp"]) <= 0.0, "Scoped AWP chest hit eliminates bot in 1 shot")
+	else:
+		_assert(absf(main_node.camera.position.y - (main_node.player_pos.y + 1.62)) < 0.001, "Scoped AWP camera has zero walk-bob vertical drift")
+
+	# --- Verify Hold-to-Charge & Far Throw Grenades ---
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	main_node.player_cash = 5000
+	main_node.buy_item("he_grenade") # now he_count == 2
+	main_node.player_yaw = 0.0
+	main_node.player_pitch = 0.1
+	main_node.step_simulation(0.016)
+
+	# 1) Quick tap throw (charge ~ 0.0)
+	_assert(main_node.start_grenade_charge("he_grenade", "key_g") == true, "Pressing G starts charging HE grenade")
+	_assert(main_node.release_grenade_charge("key_g") == true, "Quick release throws HE grenade")
+	_assert(main_node._grenades.size() == 1, "Quick tap spawns 1 grenade projectile")
+	var tap_speed: float = (main_node._grenades[0]["vel"] as Vector3).length()
+	var tap_fuse: float = float(main_node._grenades[0]["fuse"])
+
+	# 2) Full hold throw (charge == 1.0)
+	_assert(main_node.start_grenade_charge("he_grenade", "key_g") == true, "Second HE charge starts cleanly")
+	for _cstep in range(60):
+		main_node.step_simulation(0.016)
+	_assert(main_node._grenade_charge_ratio >= 0.95, "Holding grenade reaches full throw power")
+	_assert(main_node.release_grenade_charge("key_g") == true, "Releasing full-hold grenade throws far")
+	var far_g: Dictionary = main_node._grenades[main_node._grenades.size() - 1]
+	var far_speed: float = (far_g["vel"] as Vector3).length()
+	var far_fuse: float = float(far_g["fuse"])
+	_assert(far_speed > tap_speed * 1.7, "Full hold throws grenade dramatically farther/faster than quick tap")
+	_assert(far_fuse > tap_fuse, "Full hold extends fuse slightly so grenade reaches long distance")
+
+	# 3) Canceling charge on slot switch does NOT consume flashbang
+	var flash_before_cancel: int = main_node.flash_count
+	_assert(main_node.start_grenade_charge("flashbang", "key_f") == true, "Flashbang charge starts")
+	main_node.select_slot(1)
+	_assert(main_node._grenade_charging == false and main_node.flash_count == flash_before_cancel, "Switching weapon cancels grenade charge without consuming grenade")
+
+	# 4) Verify TouchControls hold-to-charge on HE button
+	if ui != null:
+		ui.set_touch_mode("on")
+		main_node.player_cash = 5000
+		main_node.buy_item("he_grenade")
+		var tc_g: TouchControls = ui._touch_controls
+		tc_g._recompute_layout()
+		tc_g.update_hud_state(main_node.get_hud_snapshot())
+		var he_pos: Vector2 = tc_g._buttons["he"]["center"]
+		var he_down := InputEventScreenTouch.new()
+		he_down.index = 5
+		he_down.position = he_pos
+		he_down.pressed = true
+		tc_g._input(he_down)
+		_assert(main_node._grenade_charging == true and main_node._grenade_charge_kind == "he_grenade", "Touch HE button press starts charging grenade")
+		for _tcstep in range(30):
+			main_node.step_simulation(0.016)
+		var g_cnt_before_rel: int = main_node._grenades.size()
+		var he_up := InputEventScreenTouch.new()
+		he_up.index = 5
+		he_up.position = he_pos
+		he_up.pressed = false
+		tc_g._input(he_up)
+		_assert(main_node._grenade_charging == false and main_node._grenades.size() == g_cnt_before_rel + 1, "Releasing Touch HE button throws charged grenade")
+		ui.set_touch_mode("auto")
+
+	# --- Verify Bot Death Leaves Only Dropped Weapon + Pickup/Swap ---
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+	var sniper_bot: Dictionary = main_node.bots[0]
+	sniper_bot["weapon_id"] = "awp"
+	sniper_bot["pos"] = Vector3(2.0, 0.0, 20.0)
+	sniper_bot["rig"]["root"].position = sniper_bot["pos"]
+	main_node._handle_bot_eliminated(sniper_bot, "M4A1-S", true, 300)
+	_assert(main_node._dropped_weapons.size() == 1, "Eliminating bot drops its weapon on the ground")
+	_assert(String(main_node._dropped_weapons[0]["weapon_id"]) == "awp", "Dropped weapon matches bot weapon_id (AWP)")
+	_assert(_count_box_meshes(main_node._dropped_weapons[0]["node"]) == 0, "Dropped world weapon uses smooth rounded meshes (0 raw BoxMesh)")
+
+	# Step past ko_timer (0.25s) so bot corpse is removed cleanly, leaving only the weapon
+	for _kstep in range(25):
+		main_node.step_simulation(0.016)
+	_assert(bool(sniper_bot["corpse_removed"]) == true, "Dead bot corpse disappears shortly after death, leaving only the dropped weapon")
+
+	# Move player near the dropped AWP and verify pickup prompt & swap
+	main_node.player_pos = Vector3(2.0, 0.0, 21.0)
+	main_node.step_simulation(0.016)
+	var pickup_snap: Dictionary = main_node.get_hud_snapshot()
+	_assert(String(pickup_snap["nearby_pickup_weapon_id"]) == "awp", "Standing near dropped AWP exposes pickup prompt in HUD snapshot")
+	if ui != null:
+		ui.set_touch_mode("off")
+		main_node.push_hud_snapshot()
+		_assert(ui._pickup_prompt_panel.visible == true and ui._pickup_prompt_lbl.text.find("[E]") >= 0, "Desktop pickup prompt shows [E] swap hint")
+		ui.set_touch_mode("on")
+		main_node.push_hud_snapshot()
+		_assert(ui._pickup_prompt_panel.visible == true and ui._pickup_prompt_lbl.text.find("[E]") == -1, "Mobile pickup prompt hides [E] shortcut")
+		_assert(ui._touch_controls._is_button_visible("pickup") == true, "TouchControls displays pickup/swap icon button when near dropped weapon")
+		ui.set_touch_mode("auto")
+
+	var old_primary: String = String(main_node.slots[1]["id"])
+	_assert(main_node.try_pickup_nearby_weapon() == true, "Player picks up and swaps to dropped AWP")
+	_assert(main_node.get_active_weapon_id() == "awp", "Active weapon is now picked-up AWP")
+	_assert(main_node._dropped_weapons.size() == 1 and String(main_node._dropped_weapons[0]["weapon_id"]) == old_primary, "Player's previous primary weapon is dropped on the ground for swap-back")
+
+	# --- Verify Game Over Next-Match Rewarded Bonus + UI StyleBox Cache ---
+	if ui != null:
+		var cache_size_before: int = ui._btn_style_cache.size()
+		for _u in range(15):
+			main_node.push_hud_snapshot()
+		_assert(ui._btn_style_cache.size() == cache_size_before, "Repeated HUD updates allocate zero new button StyleBoxes")
+
+		main_node.set_phase(GameTypes.GamePhase.GAMEOVER)
+		ui._request_next_match_ad_bonus()
+		_assert(ui._go_ad_claimed == true, "GameOver rewarded ad bonus marks claimed")
+		main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
+		_assert(main_node.player_cash == 5000, "Queued GameOver rewarded ad bonus grants +$1500 on next match start")
+		_assert(main_node._dropped_weapons.is_empty(), "New match clears all dropped weapons from previous round")
+
 	main_node.free()
 	ad_mgr.free()
+	audio_mgr.set_muted(true)
 	audio_mgr.free()

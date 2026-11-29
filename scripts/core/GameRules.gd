@@ -75,8 +75,12 @@ static func compute_dynamic_spread(
 	var spec: Dictionary = GameTypes.WEAPONS[weapon_id]
 	var spread: float = float(spec["base_spread"])
 
-	if bool(spec["can_scope"]) and not is_scoped:
-		spread += 0.042
+	if bool(spec["can_scope"]):
+		if not is_scoped:
+			spread += 0.042
+		elif is_grounded and horizontal_speed < 0.35:
+			# Precision sniper optics while stationary/crouched: pinpoint first-shot accuracy
+			return spread * (0.65 if is_crouching else 1.0)
 
 	spread += horizontal_speed * float(spec["move_spread_factor"])
 	if not is_grounded:
@@ -275,37 +279,76 @@ static func get_difficulty_tuning(difficulty: GameTypes.BotDifficulty) -> Dictio
 			}
 	return get_difficulty_tuning(GameTypes.BotDifficulty.TACTICAL)
 
-## Checks if a segment (p1 -> p2) intersects an AABB (slab method).
+## Checks if a segment (p1 -> p2) intersects an AABB (zero-allocation slab method).
 ## Returns normalized t in [0, 1] or -1.0 if no intersection.
 static func intersect_segment_aabb(p1: Vector3, p2: Vector3, box: Dictionary) -> float:
-	var d: Vector3 = p2 - p1
+	var dx: float = p2.x - p1.x
+	var dy: float = p2.y - p1.y
+	var dz: float = p2.z - p1.z
 	var tmin: float = 0.0
 	var tmax: float = 1.0
 
-	var axes: Array = [
-		[p1.x, d.x, float(box["min_x"]), float(box["max_x"])],
-		[p1.y, d.y, float(box["min_y"]), float(box["max_y"])],
-		[p1.z, d.z, float(box["min_z"]), float(box["max_z"])],
-	]
+	# X slab
+	var bmin_x: float = float(box["min_x"])
+	var bmax_x: float = float(box["max_x"])
+	if absf(dx) < 1e-8:
+		if p1.x < bmin_x or p1.x > bmax_x:
+			return -1.0
+	else:
+		var inv_x: float = 1.0 / dx
+		var tx1: float = (bmin_x - p1.x) * inv_x
+		var tx2: float = (bmax_x - p1.x) * inv_x
+		if tx1 > tx2:
+			var tmp_x: float = tx1
+			tx1 = tx2
+			tx2 = tmp_x
+		if tx1 > tmin:
+			tmin = tx1
+		if tx2 < tmax:
+			tmax = tx2
+		if tmin > tmax:
+			return -1.0
 
-	for axis in axes:
-		var origin: float = axis[0]
-		var dir: float = axis[1]
-		var bmin: float = axis[2]
-		var bmax: float = axis[3]
-		if absf(dir) < 1e-8:
-			if origin < bmin or origin > bmax:
-				return -1.0
-		else:
-			var t1: float = (bmin - origin) / dir
-			var t2: float = (bmax - origin) / dir
-			if t1 > t2:
-				var tmp: float = t1
-				t1 = t2
-				t2 = tmp
-			tmin = maxf(tmin, t1)
-			tmax = minf(tmax, t2)
-			if tmin > tmax:
-				return -1.0
+	# Y slab
+	var bmin_y: float = float(box["min_y"])
+	var bmax_y: float = float(box["max_y"])
+	if absf(dy) < 1e-8:
+		if p1.y < bmin_y or p1.y > bmax_y:
+			return -1.0
+	else:
+		var inv_y: float = 1.0 / dy
+		var ty1: float = (bmin_y - p1.y) * inv_y
+		var ty2: float = (bmax_y - p1.y) * inv_y
+		if ty1 > ty2:
+			var tmp_y: float = ty1
+			ty1 = ty2
+			ty2 = tmp_y
+		if ty1 > tmin:
+			tmin = ty1
+		if ty2 < tmax:
+			tmax = ty2
+		if tmin > tmax:
+			return -1.0
+
+	# Z slab
+	var bmin_z: float = float(box["min_z"])
+	var bmax_z: float = float(box["max_z"])
+	if absf(dz) < 1e-8:
+		if p1.z < bmin_z or p1.z > bmax_z:
+			return -1.0
+	else:
+		var inv_z: float = 1.0 / dz
+		var tz1: float = (bmin_z - p1.z) * inv_z
+		var tz2: float = (bmax_z - p1.z) * inv_z
+		if tz1 > tz2:
+			var tmp_z: float = tz1
+			tz1 = tz2
+			tz2 = tmp_z
+		if tz1 > tmin:
+			tmin = tz1
+		if tz2 < tmax:
+			tmax = tz2
+		if tmin > tmax:
+			return -1.0
 
 	return tmin

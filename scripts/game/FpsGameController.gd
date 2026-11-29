@@ -9,6 +9,12 @@ signal phase_changed(next_phase: GameTypes.GamePhase)
 const MAX_ROUNDS: int = 5
 const TRACER_POOL_SIZE: int = 16
 const PARTICLE_POOL_SIZE: int = 96
+const GRENADE_CHARGE_TIME: float = 0.90
+const GRENADE_MIN_SPEED: float = 14.5
+const GRENADE_MAX_SPEED: float = 31.5
+const GRENADE_MIN_UP_BOOST: float = 3.2
+const GRENADE_MAX_UP_BOOST: float = 6.2
+const PICKUP_INTERACT_RADIUS: float = 2.6
 
 var phase: GameTypes.GamePhase = GameTypes.GamePhase.TITLE
 var difficulty: GameTypes.BotDifficulty = GameTypes.BotDifficulty.TACTICAL
@@ -19,6 +25,7 @@ var _colliders: Array[Dictionary] = []
 var _textures: Dictionary = {}
 var _elapsed: float = 0.0
 var _hud_sync_timer: float = 0.0
+var _pending_next_match_bonus_cash: int = 0
 
 # Player state
 var player_pos: Vector3 = MapData.PLAYER_SPAWN
@@ -50,6 +57,10 @@ var _spray_reset_timer: float = 0.0
 var _view_kick_z: float = 0.0
 var _view_kick_rot: float = 0.0
 var _knife_swing_timer: float = 0.0
+var _grenade_charging: bool = false
+var _grenade_charge_kind: String = ""
+var _grenade_charge_ratio: float = 0.0
+var _grenade_charge_source: String = ""
 
 # Juice & feedback
 var _hitstop_timer: float = 0.0
@@ -76,6 +87,7 @@ var _round_end_delay: float = 0.0
 var _round_pending_state: String = "none"
 var killfeed: Array[Dictionary] = []
 var _next_kill_id: int = 1
+var _killfeed_version: int = 0
 
 # Input state
 var _mouse_down: bool = false
@@ -99,16 +111,24 @@ var _muzzle_flash_mesh: MeshInstance3D
 var _muzzle_flash_timer: float = 0.0
 var _bots_container: Node3D
 var _grenades_container: Node3D
+var _pickups_container: Node3D
 var _fx_container: Node3D
 
 var bots: Array[Dictionary] = []
 var _bots_by_id: Dictionary = {}
 var _grenades: Array[Dictionary] = []
+var _dropped_weapons: Array[Dictionary] = []
+var _next_pickup_id: int = 1
+var _nearby_pickup_id: int = -1
+var _nearby_pickup_weapon_id: String = ""
+var _bot_laser_mesh: BoxMesh
+var _bot_laser_mat: StandardMaterial3D
 var _tracer_pool: Array[Dictionary] = []
 var _tracer_cursor: int = 0
 var _particle_mmi: MultiMeshInstance3D
 var _particles: Array[Dictionary] = []
 var _particle_cursor: int = 0
+var _active_particle_count: int = 0
 
 func _ready() -> void:
 	_colliders = MapData.get_map_colliders()
@@ -134,9 +154,20 @@ func _ready() -> void:
 	_grenades_container.name = "Grenades"
 	add_child(_grenades_container)
 
+	_pickups_container = Node3D.new()
+	_pickups_container.name = "WeaponPickups"
+	add_child(_pickups_container)
+
 	_fx_container = Node3D.new()
 	_fx_container.name = "Effects"
 	add_child(_fx_container)
+
+	_bot_laser_mesh = BoxMesh.new()
+	_bot_laser_mesh.size = Vector3(0.015, 0.015, 1.0)
+	_bot_laser_mat = StandardMaterial3D.new()
+	_bot_laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_bot_laser_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_bot_laser_mat.albedo_color = Color(1.0, 0.23, 0.19, 0.78)
 
 	_setup_fx_pools()
 	_init_default_loadout()
@@ -248,13 +279,6 @@ func _spawn_round_bots() -> void:
 	var spawns: Array[Dictionary] = MapData.get_bot_spawns()
 	var count: int = mini(bot_count, spawns.size())
 
-	var laser_box := BoxMesh.new()
-	laser_box.size = Vector3(0.015, 0.015, 1.0)
-	var laser_mat := StandardMaterial3D.new()
-	laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	laser_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	laser_mat.albedo_color = Color(1.0, 0.23, 0.19, 0.78)
-
 	for i in range(count):
 		var spec: Dictionary = spawns[i]
 		var bid: String = spec["id"]
@@ -267,8 +291,8 @@ func _spawn_round_bots() -> void:
 
 		var wid: String = "awp" if arch == GameTypes.BotArchetype.SNIPER else ("ak47" if arch == GameTypes.BotArchetype.ENTRY else "m4a1s")
 		var laser := MeshInstance3D.new()
-		laser.mesh = laser_box
-		laser.material_override = laser_mat
+		laser.mesh = _bot_laser_mesh
+		laser.material_override = _bot_laser_mat
 		laser.visible = false
 		laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_bots_container.add_child(laser)
@@ -293,6 +317,11 @@ func _spawn_round_bots() -> void:
 			"blind_timer": 0.0,
 			"hit_flash_timer": 0.0,
 			"ko_timer": 0.0,
+			"corpse_removed": false,
+			"los_timer": float(i) * 0.015,
+			"cached_can_see": false,
+			"cover_timer": 0.0,
+			"cached_cover_spot": MapData.COVER_SPOTS[0],
 			"state": GameTypes.BotAIState.PATROL,
 			"patrol_route": spec["patrol_route"],
 			"patrol_idx": 0,
@@ -319,8 +348,10 @@ func start_new_match(diff: GameTypes.BotDifficulty = difficulty, count: int = bo
 	shots_fired = 0
 	shots_hit = 0
 	damage_dealt = 0
-	player_cash = 3500
+	player_cash = mini(16000, 3500 + _pending_next_match_bonus_cash)
+	_pending_next_match_bonus_cash = 0
 	killfeed.clear()
+	_killfeed_version += 1
 
 	_init_default_loadout()
 	_reset_round_state("banner_round_1", 1)
@@ -348,6 +379,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_damage_flash_alpha = 0.0
 	_round_pending_state = "none"
 	_round_end_delay = 0.0
+	cancel_grenade_charge()
 	reset_virtual_inputs()
 
 	for s in [1, 2]:
@@ -360,6 +392,8 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	for child in _grenades_container.get_children():
 		child.queue_free()
 	_grenades.clear()
+
+	_clear_dropped_weapons()
 
 	_spawn_round_bots()
 	_round_banner_key = banner_key
@@ -374,6 +408,7 @@ func set_phase(next_phase: GameTypes.GamePhase) -> void:
 	_mouse_down = false
 	_mouse_just_pressed = false
 	_is_dragging_look = false
+	cancel_grenade_charge()
 	reset_virtual_inputs()
 	if next_phase != GameTypes.GamePhase.PLAYING:
 		buy_menu_open = false
@@ -392,6 +427,7 @@ func set_buy_menu_open(open_state: bool) -> void:
 	_mouse_down = false
 	_is_dragging_look = false
 	if open_state:
+		cancel_grenade_charge()
 		reset_virtual_inputs()
 		release_pointer_lock()
 	elif phase == GameTypes.GamePhase.PLAYING and not _touch_controls_enabled:
@@ -426,6 +462,7 @@ func reset_virtual_inputs() -> void:
 	_virtual_fire_just_pressed = false
 	_virtual_crouch = false
 	_virtual_jump_queued = false
+	cancel_grenade_charge()
 
 func set_virtual_move(move_vec: Vector2) -> void:
 	_virtual_move = move_vec.limit_length(1.0)
@@ -439,6 +476,15 @@ func apply_virtual_look(delta_px: Vector2) -> void:
 
 func set_virtual_fire(pressed: bool) -> void:
 	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
+		_virtual_fire_down = false
+		_virtual_fire_just_pressed = false
+		return
+	var active_id: String = get_active_weapon_id()
+	if active_id == "he_grenade" or active_id == "flashbang":
+		if pressed:
+			start_grenade_charge(active_id, "fire")
+		else:
+			release_grenade_charge("fire")
 		_virtual_fire_down = false
 		_virtual_fire_just_pressed = false
 		return
@@ -462,15 +508,63 @@ func trigger_virtual_scope() -> void:
 	if phase == GameTypes.GamePhase.PLAYING and not buy_menu_open:
 		_toggle_scope()
 
-func trigger_virtual_grenade(kind: String) -> void:
+func start_grenade_charge(kind: String, source: String = "touch") -> bool:
+	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
+		return false
+	if kind == "he_grenade":
+		if he_count <= 0:
+			return false
+		if active_slot != 4:
+			select_slot(4)
+	elif kind == "flashbang":
+		if flash_count <= 0:
+			return false
+		if active_slot != 5:
+			select_slot(5)
+	else:
+		return false
+	_grenade_charging = true
+	_grenade_charge_kind = kind
+	_grenade_charge_ratio = 0.0
+	_grenade_charge_source = source
+	_play_click(1180.0)
+	push_hud_snapshot()
+	return true
+
+func release_grenade_charge(source: String = "") -> bool:
+	if not _grenade_charging:
+		return false
+	if not source.is_empty() and source != _grenade_charge_source:
+		return false
+	var kind: String = _grenade_charge_kind
+	var charge: float = _grenade_charge_ratio
+	_grenade_charging = false
+	_grenade_charge_kind = ""
+	_grenade_charge_ratio = 0.0
+	_grenade_charge_source = ""
+	_throw_active_grenade(kind, charge)
+	return true
+
+func cancel_grenade_charge() -> void:
+	if not _grenade_charging:
+		return
+	_grenade_charging = false
+	_grenade_charge_kind = ""
+	_grenade_charge_ratio = 0.0
+	_grenade_charge_source = ""
+
+func trigger_virtual_grenade(kind: String, charge: float = 0.35) -> void:
 	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
 		return
 	if kind == "he_grenade" and he_count > 0:
 		select_slot(4)
-		_throw_active_grenade("he_grenade")
+		_throw_active_grenade("he_grenade", charge)
 	elif kind == "flashbang" and flash_count > 0:
 		select_slot(5)
-		_throw_active_grenade("flashbang")
+		_throw_active_grenade("flashbang", charge)
+
+func trigger_virtual_pickup() -> bool:
+	return try_pickup_nearby_weapon()
 
 func _is_player_crouching() -> bool:
 	return Input.is_action_pressed("crouch") or _virtual_crouch
@@ -521,6 +615,8 @@ func select_slot(slot_idx: int) -> void:
 		return
 	if slot_idx == 5 and flash_count <= 0:
 		return
+	if _grenade_charging and slot_idx != active_slot:
+		cancel_grenade_charge()
 	active_slot = slot_idx
 	is_reloading = false
 	is_scoped = false
@@ -576,50 +672,70 @@ func grant_ad_bonus_cash(amount: int = 1500) -> void:
 	_play_click(1420.0)
 	push_hud_snapshot()
 
+func queue_next_match_bonus_cash(amount: int = 1500) -> void:
+	if amount <= 0:
+		return
+	_pending_next_match_bonus_cash = mini(6000, _pending_next_match_bonus_cash + amount)
+	_play_click(1420.0)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
 		return
 
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and not event.echo:
 		var kc: Key = event.physical_keycode
-		if kc == KEY_1:
-			select_slot(1)
-		elif kc == KEY_2:
-			select_slot(2)
-		elif kc == KEY_3:
-			select_slot(3)
-		elif kc == KEY_4:
-			select_slot(4)
-		elif kc == KEY_5:
-			select_slot(5)
-		elif kc == KEY_G:
-			if he_count > 0:
+		if event.pressed:
+			if kc == KEY_1:
+				select_slot(1)
+			elif kc == KEY_2:
+				select_slot(2)
+			elif kc == KEY_3:
+				select_slot(3)
+			elif kc == KEY_4:
 				select_slot(4)
-				_throw_active_grenade("he_grenade")
-		elif kc == KEY_F:
-			if flash_count > 0:
+			elif kc == KEY_5:
 				select_slot(5)
-				_throw_active_grenade("flashbang")
-		elif kc == KEY_R:
-			_try_start_reload()
+			elif kc == KEY_G:
+				start_grenade_charge("he_grenade", "key_g")
+			elif kc == KEY_F:
+				start_grenade_charge("flashbang", "key_f")
+			elif kc == KEY_E:
+				try_pickup_nearby_weapon()
+			elif kc == KEY_R:
+				_try_start_reload()
+		else:
+			if kc == KEY_G:
+				release_grenade_charge("key_g")
+			elif kc == KEY_F:
+				release_grenade_charge("key_f")
 	elif event is InputEventMouseButton:
 		# Ignore emulated or synthetic mouse events when touch controls are active so screen taps never fire or jerk aim.
 		if event.device == InputEvent.DEVICE_ID_EMULATION or _touch_controls_enabled:
 			return
 		var is_fire_click: bool = (event.button_index == MOUSE_BUTTON_LEFT) or _is_macos_ctrl_fire_click(event)
 		if is_fire_click:
+			var cur_wid: String = get_active_weapon_id()
+			var holding_grenade: bool = (cur_wid == "he_grenade" or cur_wid == "flashbang")
 			if event.pressed:
-				_mouse_down = true
-				_mouse_just_pressed = true
-				_is_dragging_look = true
+				if holding_grenade:
+					start_grenade_charge(cur_wid, "fire")
+				else:
+					_mouse_down = true
+					_mouse_just_pressed = true
+					_is_dragging_look = true
 				if not _touch_controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 					request_pointer_lock()
 			else:
+				if _grenade_charging and _grenade_charge_source == "fire":
+					release_grenade_charge("fire")
 				_mouse_down = false
 				_is_dragging_look = false
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if event.pressed:
-				_toggle_scope()
+				if _grenade_charging:
+					cancel_grenade_charge()
+				else:
+					_toggle_scope()
 			elif _mouse_down and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 				# Guard against stuck fire if Ctrl was pressed mid-spray before releasing LMB on macOS.
 				_mouse_down = false
@@ -658,6 +774,7 @@ func step_simulation(dt: float) -> void:
 				_update_player(dt)
 			_update_bots(dt, true)
 			_update_grenades(dt)
+			_update_dropped_weapons(dt)
 			_update_effects(dt)
 
 		if _round_pending_state != "none":
@@ -715,7 +832,7 @@ func _try_fire_weapon() -> void:
 	var cat: GameTypes.WeaponCategory = spec["category"]
 
 	if cat == GameTypes.WeaponCategory.GRENADE:
-		_throw_active_grenade(wid)
+		_throw_active_grenade(wid, 0.35)
 		return
 
 	if cat != GameTypes.WeaponCategory.MELEE:
@@ -729,7 +846,26 @@ func _try_fire_weapon() -> void:
 	_fire_cooldown = 60.0 / float(spec["fire_rate_rpm"])
 	_spray_reset_timer = 0.4
 
-	var kick: Vector2 = GameRules.get_recoil_for_shot(wid, _spray_count)
+	var shot_idx: int = _spray_count
+	var kick: Vector2 = GameRules.get_recoil_for_shot(wid, shot_idx)
+	var crouching: bool = _is_player_crouching()
+	var horiz_speed: float = Vector2(player_vel.x, player_vel.z).length()
+	var spread: float = GameRules.compute_dynamic_spread(wid, horiz_speed, player_grounded, crouching, is_scoped, _recoil_bloom)
+	if wid == "awp" and is_scoped and player_grounded and horiz_speed < 0.35:
+		spread = 0.0
+
+	# Capture exact current camera origin & forward axis BEFORE applying post-shot recoil kick
+	var eye_origin: Vector3 = camera.global_position
+	var cam_basis: Basis = camera.global_transform.basis
+	var cam_fwd: Vector3 = (-cam_basis.z).normalized()
+	var cam_right: Vector3 = cam_basis.x.normalized()
+	var cam_up: Vector3 = cam_basis.y.normalized()
+
+	# First shot (and scoped sniper shots) fires straight down the crosshair; spray kick only shifts subsequent rapid shots
+	var apply_spray_kick: bool = (shot_idx > 0 and not is_scoped and cat != GameTypes.WeaponCategory.SNIPER)
+	var kick_rx: float = deg_to_rad(kick.x * 0.35) if apply_spray_kick else 0.0
+	var kick_ry: float = deg_to_rad(kick.y * 0.35) if apply_spray_kick else 0.0
+
 	_recoil_yaw += kick.x
 	_recoil_pitch += kick.y
 	_spray_count += 1
@@ -755,16 +891,6 @@ func _try_fire_weapon() -> void:
 	if _audio() != null:
 		_audio().play_gunshot(wid, 1.0)
 
-	var crouching: bool = _is_player_crouching()
-	var horiz_speed: float = Vector2(player_vel.x, player_vel.z).length()
-	var spread: float = GameRules.compute_dynamic_spread(wid, horiz_speed, player_grounded, crouching, is_scoped, _recoil_bloom)
-
-	var eye_origin := Vector3(player_pos.x, player_pos.y + (1.25 if crouching else 1.62), player_pos.z)
-	var cam_basis: Basis = camera.global_transform.basis
-	var cam_fwd: Vector3 = (-cam_basis.z).normalized()
-	var cam_right: Vector3 = cam_basis.x.normalized()
-	var cam_up: Vector3 = cam_basis.y.normalized()
-
 	var hit_something: bool = false
 	var best_hit_type: String = "body"
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -772,8 +898,8 @@ func _try_fire_weapon() -> void:
 	var wall_pen: float = float(spec["wall_penetration"])
 
 	for _p in range(int(spec["pellets"])):
-		var rx: float = randf_range(-spread, spread) + deg_to_rad(kick.x * 0.35)
-		var ry: float = randf_range(-spread, spread) + deg_to_rad(kick.y * 0.35)
+		var rx: float = (randf_range(-spread, spread) if spread > 0.0 else 0.0) + kick_rx
+		var ry: float = (randf_range(-spread, spread) if spread > 0.0 else 0.0) + kick_ry
 		var ray_dir: Vector3 = (cam_fwd + cam_right * rx + cam_up * ry).normalized()
 		var ray_end: Vector3 = eye_origin + ray_dir * max_range
 
@@ -866,7 +992,7 @@ func _try_fire_weapon() -> void:
 		camera.fov = 75.0
 		_update_visible_view_model()
 
-func _throw_active_grenade(kind: String) -> void:
+func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 	if kind == "he_grenade":
 		if he_count <= 0:
 			return
@@ -883,49 +1009,27 @@ func _throw_active_grenade(kind: String) -> void:
 	if _audio() != null:
 		_audio().play_gunshot("karambit", 0.8)
 
-	var mesh := Node3D.new()
-	var body := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.06
-	cyl.bottom_radius = 0.06
-	cyl.height = 0.14
-	cyl.radial_segments = 10
-	body.mesh = cyl
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color("#45583a") if kind == "he_grenade" else Color("#b0bac5")
-	body_mat.roughness = 0.45
-	body_mat.metallic = 0.5
-	body.material_override = body_mat
-	mesh.add_child(body)
-
-	var band := MeshInstance3D.new()
-	var bcyl := CylinderMesh.new()
-	bcyl.top_radius = 0.064
-	bcyl.bottom_radius = 0.064
-	bcyl.height = 0.03
-	bcyl.radial_segments = 10
-	band.mesh = bcyl
-	var band_mat := StandardMaterial3D.new()
-	band_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	band_mat.albedo_color = Color("#f59e0b") if kind == "he_grenade" else Color("#38bdf8")
-	band.material_override = band_mat
-	band.position.y = 0.02
-	mesh.add_child(band)
-
+	var c: float = clampf(charge, 0.0, 1.0)
+	var mesh: Node3D = ProceduralModels.build_grenade_projectile(kind)
 	var forward: Vector3 = (-camera.global_transform.basis.z).normalized()
-	var start_pos := Vector3(player_pos.x, player_pos.y + 1.55, player_pos.z) + forward * 0.6
+	var start_pos: Vector3 = camera.global_position + forward * 0.62
 	mesh.position = start_pos
 	_grenades_container.add_child(mesh)
 
-	var throw_vel: Vector3 = forward * 17.5
-	throw_vel.y += 4.2
+	var throw_speed: float = lerpf(GRENADE_MIN_SPEED, GRENADE_MAX_SPEED, c)
+	var up_boost: float = lerpf(GRENADE_MIN_UP_BOOST, GRENADE_MAX_UP_BOOST, c)
+	var throw_vel: Vector3 = forward * throw_speed
+	throw_vel.x += player_vel.x * 0.35
+	throw_vel.z += player_vel.z * 0.35
+	throw_vel.y += up_boost
 
+	var fuse_sec: float = lerpf(1.45, 2.05, c) if kind == "he_grenade" else lerpf(1.20, 1.75, c)
 	_grenades.append({
 		"kind": kind,
 		"mesh": mesh,
 		"pos": start_pos,
 		"vel": throw_vel,
-		"fuse": 1.55 if kind == "he_grenade" else 1.25,
+		"fuse": fuse_sec,
 		"active": true,
 	})
 
@@ -1003,12 +1107,148 @@ func _disable_bot_hitboxes(node: Node) -> void:
 	for child in node.get_children():
 		_disable_bot_hitboxes(child)
 
+func _clear_dropped_weapons() -> void:
+	if _pickups_container != null:
+		for child in _pickups_container.get_children():
+			child.queue_free()
+	_dropped_weapons.clear()
+	_nearby_pickup_id = -1
+	_nearby_pickup_weapon_id = ""
+
+func _spawn_dropped_weapon(weapon_id: String, world_pos: Vector3, ammo_in_mag: int = -1, reserve_ammo: int = -1) -> Dictionary:
+	if not GameTypes.WEAPONS.has(weapon_id):
+		return {}
+	var spec: Dictionary = GameTypes.WEAPONS[weapon_id]
+	var cat: GameTypes.WeaponCategory = spec["category"]
+	if cat == GameTypes.WeaponCategory.MELEE or cat == GameTypes.WeaponCategory.GRENADE:
+		return {}
+
+	var floor_y: float = GameRules.get_support_floor_y(world_pos.x, world_pos.z, world_pos.y + 0.5, 0.3, _colliders, 0.55)
+	var drop_pos := Vector3(world_pos.x, floor_y, world_pos.z)
+	var mag_size: int = int(spec["magazine_size"])
+	var res_max: int = int(spec["reserve_max"])
+	var final_mag: int = clampi(ammo_in_mag, 0, mag_size) if ammo_in_mag >= 0 else maxi(1, int(ceil(float(mag_size) * 0.6)))
+	var final_res: int = clampi(reserve_ammo, 0, res_max) if reserve_ammo >= 0 else int(ceil(float(res_max) * 0.5))
+
+	var pickup_node: Node3D = ProceduralModels.build_world_weapon_pickup(weapon_id)
+	pickup_node.position = drop_pos
+	pickup_node.rotation.y = randf() * TAU
+	_pickups_container.add_child(pickup_node)
+
+	var entry: Dictionary = {
+		"id": _next_pickup_id,
+		"weapon_id": weapon_id,
+		"pos": drop_pos,
+		"ammo_in_mag": final_mag,
+		"reserve_ammo": final_res,
+		"node": pickup_node,
+		"gun_visual": pickup_node.get_node_or_null("GunVisual"),
+	}
+	_next_pickup_id += 1
+	_dropped_weapons.append(entry)
+	return entry
+
+func _update_dropped_weapons(dt: float) -> void:
+	if _dropped_weapons.is_empty():
+		_nearby_pickup_id = -1
+		_nearby_pickup_weapon_id = ""
+		return
+
+	var cam_fwd: Vector3 = Vector3(-sin(player_yaw), 0.0, -cos(player_yaw)).normalized()
+	var best_id: int = -1
+	var best_wid: String = ""
+	var best_score: float = 1e9
+
+	for item in _dropped_weapons:
+		var gv: Node3D = item["gun_visual"]
+		if is_instance_valid(gv):
+			gv.rotation.y += dt * 1.15
+			gv.position.y = 0.17 + sin(_elapsed * 2.6 + float(item["id"])) * 0.025
+		var pos: Vector3 = item["pos"]
+		var dx: float = pos.x - player_pos.x
+		var dz: float = pos.z - player_pos.z
+		var dy: float = absf(pos.y - player_pos.y)
+		var dist_h: float = sqrt(dx * dx + dz * dz)
+		if dist_h <= PICKUP_INTERACT_RADIUS and dy <= 1.8:
+			var to_item := Vector3(dx, 0.0, dz)
+			var align_bonus: float = 0.0
+			if dist_h > 0.05:
+				align_bonus = -to_item.normalized().dot(cam_fwd) * 0.65
+			var score: float = dist_h + align_bonus
+			if score < best_score:
+				best_score = score
+				best_id = int(item["id"])
+				best_wid = String(item["weapon_id"])
+
+	_nearby_pickup_id = best_id
+	_nearby_pickup_weapon_id = best_wid
+
+func try_pickup_nearby_weapon() -> bool:
+	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
+		return false
+	if _nearby_pickup_id == -1:
+		_update_dropped_weapons(0.0)
+	if _nearby_pickup_id == -1:
+		return false
+
+	var found_idx: int = -1
+	for i in range(_dropped_weapons.size()):
+		if int(_dropped_weapons[i]["id"]) == _nearby_pickup_id:
+			found_idx = i
+			break
+	if found_idx == -1:
+		_nearby_pickup_id = -1
+		_nearby_pickup_weapon_id = ""
+		return false
+
+	var pickup: Dictionary = _dropped_weapons[found_idx]
+	var new_wid: String = String(pickup["weapon_id"])
+	var new_mag: int = int(pickup["ammo_in_mag"])
+	var new_res: int = int(pickup["reserve_ammo"])
+	var drop_pos: Vector3 = pickup["pos"]
+	var node: Node3D = pickup["node"]
+	if is_instance_valid(node):
+		node.queue_free()
+	_dropped_weapons.remove_at(found_idx)
+
+	var spec: Dictionary = GameTypes.WEAPONS[new_wid]
+	var slot_idx: int = int(spec["slot"])
+	var old_inst = slots.get(slot_idx, null)
+	if old_inst != null:
+		_spawn_dropped_weapon(
+			String(old_inst["id"]),
+			drop_pos,
+			int(old_inst["ammo_in_mag"]),
+			int(old_inst["reserve_ammo"])
+		)
+
+	slots[slot_idx] = {
+		"id": new_wid,
+		"ammo_in_mag": new_mag,
+		"reserve_ammo": new_res,
+	}
+	select_slot(slot_idx)
+	_play_click(1320.0)
+	_update_dropped_weapons(0.0)
+	push_hud_snapshot()
+	return true
+
 func _handle_bot_eliminated(bot: Dictionary, weapon_short: String, is_hs: bool, reward: int) -> void:
 	bot["state"] = GameTypes.BotAIState.KO
-	bot["ko_timer"] = 0.38
+	bot["ko_timer"] = 0.25
+	bot["corpse_removed"] = false
 	var laser: Node3D = bot["laser"]
-	laser.visible = false
-	_disable_bot_hitboxes(bot["rig"]["root"])
+	if is_instance_valid(laser):
+		laser.visible = false
+	if is_instance_valid(bot["rig"]["root"]):
+		_disable_bot_hitboxes(bot["rig"]["root"])
+
+	# Drop the bot's weapon on the ground so players can pick it up and swap
+	var bot_wid: String = String(bot["weapon_id"])
+	var bot_spec: Dictionary = GameTypes.WEAPONS[bot_wid]
+	var drop_mag: int = maxi(int(bot["ammo_in_mag"]), maxi(1, int(ceil(float(bot_spec["magazine_size"]) * 0.5))))
+	var drop_res: int = int(ceil(float(bot_spec["reserve_max"]) * 0.5))
+	_spawn_dropped_weapon(bot_wid, bot["pos"], drop_mag, drop_res)
 
 	kills += 1
 	if is_hs:
@@ -1023,6 +1263,7 @@ func _handle_bot_eliminated(bot: Dictionary, weapon_short: String, is_hs: bool, 
 		"timestamp": _elapsed,
 	})
 	_next_kill_id += 1
+	_killfeed_version += 1
 	if killfeed.size() > 4:
 		killfeed.resize(4)
 
@@ -1074,6 +1315,7 @@ func _apply_player_damage(raw_dmg: int) -> void:
 		_round_banner = Localization.format_banner(_round_banner_key, 0)
 		_round_banner_timer = 1.8
 		_next_kill_id += 1
+		_killfeed_version += 1
 		if killfeed.size() > 4:
 			killfeed.resize(4)
 		if _audio() != null:
@@ -1112,6 +1354,8 @@ func _spawn_particle_burst(origin: Vector3, col: Color, count: int) -> void:
 		var idx: int = _particle_cursor
 		var p: Dictionary = _particles[idx]
 		_particle_cursor = (_particle_cursor + 1) % _particles.size()
+		if not bool(p["active"]):
+			_active_particle_count += 1
 		p["active"] = true
 		p["pos"] = origin
 		p["vel"] = Vector3(randf_range(-3.5, 3.5), randf_range(1.5, 6.0), randf_range(-3.5, 3.5))
@@ -1220,16 +1464,8 @@ func _update_player(dt: float) -> void:
 		if _spray_reset_timer <= 0.0:
 			_spray_count = 0
 
-	if is_reloading:
-		_reload_timer -= dt
-		if _reload_timer <= 0.0:
-			_finish_reload()
-	else:
-		var fire_down: bool = _mouse_down or _virtual_fire_down
-		var fire_just: bool = _mouse_just_pressed or _virtual_fire_just_pressed
-		var want_fire: bool = fire_down if bool(spec["automatic"]) else fire_just
-		if want_fire and _fire_cooldown <= 0.0:
-			_try_fire_weapon()
+	if _grenade_charging:
+		_grenade_charge_ratio = minf(1.0, _grenade_charge_ratio + dt / GRENADE_CHARGE_TIME)
 
 	_recoil_pitch = lerpf(_recoil_pitch, 0.0, 1.0 - exp(-10.0 * dt))
 	_recoil_yaw = lerpf(_recoil_yaw, 0.0, 1.0 - exp(-10.0 * dt))
@@ -1238,11 +1474,13 @@ func _update_player(dt: float) -> void:
 	_knife_swing_timer = maxf(0.0, _knife_swing_timer - dt)
 
 	var eye_h: float = 1.25 if crouching else 1.62
-	var bob_y: float = (sin(_walk_bob_phase) * 0.035 * minf(1.0, h_speed / 5.0)) if player_grounded else 0.0
+	# Keep scoped optics completely steady (no vertical walk-bob drift while aiming through AWP scope)
+	var bob_y: float = (sin(_walk_bob_phase) * 0.035 * minf(1.0, h_speed / 5.0)) if (player_grounded and not is_scoped) else 0.0
 	var shake: float = _camera_trauma * _camera_trauma
 	var shake_x: float = randf_range(-0.03, 0.03) * shake
 	var shake_y: float = randf_range(-0.03, 0.03) * shake
 
+	# Sync camera transform BEFORE firing so flick shots & AWP raycasts use exact current-frame aim
 	camera.position = Vector3(player_pos.x, player_pos.y + eye_h + bob_y, player_pos.z)
 	camera.rotation = Vector3(
 		player_pitch + deg_to_rad(_recoil_pitch) + shake_x,
@@ -1250,20 +1488,61 @@ func _update_player(dt: float) -> void:
 		0.0
 	)
 
+	if is_reloading:
+		_reload_timer -= dt
+		if _reload_timer <= 0.0:
+			_finish_reload()
+	elif not _grenade_charging:
+		var fire_down: bool = _mouse_down or _virtual_fire_down
+		var fire_just: bool = _mouse_just_pressed or _virtual_fire_just_pressed
+		var want_fire: bool = fire_down if bool(spec["automatic"]) else fire_just
+		if want_fire and _fire_cooldown <= 0.0:
+			_try_fire_weapon()
+			# Immediately reflect post-shot recoil & trauma visually on the camera
+			camera.rotation = Vector3(
+				player_pitch + deg_to_rad(_recoil_pitch) + shake_x,
+				player_yaw + deg_to_rad(_recoil_yaw) + shake_y,
+				0.0
+			)
+
 	var reload_dip: float = (sin((_reload_timer / maxf(0.1, float(spec["reload_time"]))) * PI) * 0.14) if is_reloading else 0.0
 	var knife_slash: float = (sin((_knife_swing_timer / 0.22) * PI) * 0.55) if _knife_swing_timer > 0.0 else 0.0
+	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
 	view_model_mount.position = Vector3(
-		0.24 + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25,
-		-0.22 + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip,
-		-0.35 + _view_kick_z - knife_slash * 0.2
+		0.24 + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06,
+		-0.22 + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05,
+		-0.35 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14
 	)
-	view_model_mount.rotation = Vector3(_view_kick_rot - reload_dip * 1.4, knife_slash * 0.9, knife_slash * 0.4)
+	view_model_mount.rotation = Vector3(_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35, knife_slash * 0.9, knife_slash * 0.4 - charge_pull * 0.18)
 
 func _update_bots(dt: float, combat_mode: bool) -> void:
 	var tuning: Dictionary = GameRules.get_difficulty_tuning(difficulty)
 	var player_eye := Vector3(player_pos.x, player_pos.y + 1.5, player_pos.z)
 
 	for bot in bots:
+		if bot["state"] == GameTypes.BotAIState.KO:
+			if bool(bot.get("corpse_removed", false)):
+				continue
+			bot["ko_timer"] = maxf(0.0, float(bot["ko_timer"]) - dt)
+			var ko_rig: Dictionary = bot["rig"]
+			var ko_root: Node3D = ko_rig["root"]
+			var ko_laser: MeshInstance3D = bot["laser"]
+			if float(bot["ko_timer"]) <= 0.0:
+				bot["corpse_removed"] = true
+				_spawn_particle_burst(bot["pos"] + Vector3(0.0, 0.7, 0.0), Color("#a8a29e"), 8)
+				if is_instance_valid(ko_root):
+					ko_root.queue_free()
+				if is_instance_valid(ko_laser):
+					ko_laser.queue_free()
+			elif is_instance_valid(ko_root):
+				var ko_pivot: Node3D = ko_rig["body_pivot"]
+				ko_pivot.rotation.x = lerpf(ko_pivot.rotation.x, -PI * 0.48, 1.0 - exp(-14.0 * dt))
+				ko_pivot.position.y = lerpf(ko_pivot.position.y, 0.18, 1.0 - exp(-14.0 * dt))
+				ko_rig["contact_shadow"].visible = false
+				if is_instance_valid(ko_laser):
+					ko_laser.visible = false
+			continue
+
 		var rig: Dictionary = bot["rig"]
 		var armor_mat: StandardMaterial3D = rig["armor_mat"]
 		if float(bot["hit_flash_timer"]) > 0.0:
@@ -1274,15 +1553,7 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		else:
 			armor_mat.emission_enabled = false
 
-		var body_pivot: Node3D = rig["body_pivot"]
 		var laser: MeshInstance3D = bot["laser"]
-		if bot["state"] == GameTypes.BotAIState.KO:
-			bot["ko_timer"] = maxf(0.0, float(bot["ko_timer"]) - dt)
-			body_pivot.rotation.x = lerpf(body_pivot.rotation.x, -PI * 0.48, 1.0 - exp(-12.0 * dt))
-			body_pivot.position.y = lerpf(body_pivot.position.y, 0.2, 1.0 - exp(-12.0 * dt))
-			rig["contact_shadow"].visible = false
-			laser.visible = false
-			continue
 
 		bot["time_since_heard"] = float(bot["time_since_heard"]) + dt
 		bot["fire_cooldown"] = maxf(0.0, float(bot["fire_cooldown"]) - dt)
@@ -1296,12 +1567,18 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 		var b_pos: Vector3 = bot["pos"]
 		var bot_eye := Vector3(b_pos.x, b_pos.y + 1.62, b_pos.z)
 		var dist_to_player: float = bot_eye.distance_to(player_eye)
-		var can_see: bool = (
-			combat_mode
-			and player_hp > 0.0
-			and dist_to_player < 56.0
-			and _has_line_of_sight(bot_eye, player_eye)
-		)
+		var los_timer: float = float(bot["los_timer"]) - dt
+		var can_see: bool = false
+		if not combat_mode or player_hp <= 0.0 or dist_to_player >= 56.0:
+			bot["cached_can_see"] = false
+			bot["los_timer"] = 0.0
+		elif los_timer <= 0.0:
+			can_see = _has_line_of_sight(bot_eye, player_eye)
+			bot["cached_can_see"] = can_see
+			bot["los_timer"] = 0.08
+		else:
+			bot["los_timer"] = los_timer
+			can_see = bool(bot["cached_can_see"])
 		if can_see:
 			bot["last_heard_pos"] = player_pos
 			bot["time_since_heard"] = 0.0
@@ -1370,16 +1647,22 @@ func _update_bots(dt: float, combat_mode: bool) -> void:
 			if float(bot["reaction_timer"]) >= float(tuning["reaction_delay"]) and float(bot["fire_cooldown"]) <= 0.0:
 				_fire_bot_weapon(bot, float(tuning["aim_error_rad"]), float(tuning["headshot_chance"]))
 		elif next_state == GameTypes.BotAIState.TAKE_COVER or next_state == GameTypes.BotAIState.RELOAD:
-			var best_spot: Vector3 = MapData.COVER_SPOTS[0]
-			var best_score: float = -1e9
-			for c in MapData.COVER_SPOTS:
-				var d_bot: float = Vector2(c.x - b_pos.x, c.z - b_pos.z).length()
-				var blocked: bool = not _has_line_of_sight(Vector3(c.x, c.y + 1.4, c.z), player_eye)
-				var score: float = (30.0 if blocked else 0.0) - d_bot
-				if score > best_score:
-					best_score = score
-					best_spot = c
-			move_target = best_spot
+			var c_timer: float = float(bot["cover_timer"]) - dt
+			if c_timer <= 0.0 or prev_state != next_state:
+				var best_spot: Vector3 = MapData.COVER_SPOTS[0]
+				var best_score: float = -1e9
+				for c in MapData.COVER_SPOTS:
+					var d_bot: float = Vector2(c.x - b_pos.x, c.z - b_pos.z).length()
+					var blocked: bool = not _has_line_of_sight(Vector3(c.x, c.y + 1.4, c.z), player_eye)
+					var score: float = (30.0 if blocked else 0.0) - d_bot
+					if score > best_score:
+						best_score = score
+						best_spot = c
+				bot["cached_cover_spot"] = best_spot
+				bot["cover_timer"] = 0.30
+			else:
+				bot["cover_timer"] = c_timer
+			move_target = bot["cached_cover_spot"]
 			has_target = true
 			move_speed *= 1.1
 		elif next_state == GameTypes.BotAIState.INVESTIGATE or next_state == GameTypes.BotAIState.FLANK:
@@ -1501,6 +1784,8 @@ func _fire_bot_weapon(bot: Dictionary, aim_error_rad: float, headshot_chance: fl
 	_spawn_tracer(muzzle_pos, end_pt)
 
 func _update_grenades(dt: float) -> void:
+	if _grenades.is_empty():
+		return
 	var kept: Array[Dictionary] = []
 	for g in _grenades:
 		if not bool(g["active"]):
@@ -1568,24 +1853,26 @@ func _update_effects(dt: float) -> void:
 			if life <= 0.0:
 				t["mesh"].visible = false
 
-	var mm: MultiMesh = _particle_mmi.multimesh
-	for i in range(_particles.size()):
-		var p: Dictionary = _particles[i]
-		if not bool(p["active"]):
-			continue
-		var life: float = float(p["life"]) - dt
-		p["life"] = life
-		if life <= 0.0:
-			p["active"] = false
-			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0)))
-			continue
-		var vel: Vector3 = p["vel"]
-		vel.y -= 11.0 * dt
-		var pos: Vector3 = p["pos"] + vel * dt
-		p["vel"] = vel
-		p["pos"] = pos
-		var s: float = float(p["scale"]) * (life / float(p["max_life"]))
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), pos))
+	if _active_particle_count > 0:
+		var mm: MultiMesh = _particle_mmi.multimesh
+		for i in range(_particles.size()):
+			var p: Dictionary = _particles[i]
+			if not bool(p["active"]):
+				continue
+			var life: float = float(p["life"]) - dt
+			p["life"] = life
+			if life <= 0.0:
+				p["active"] = false
+				_active_particle_count = maxi(0, _active_particle_count - 1)
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0)))
+				continue
+			var vel: Vector3 = p["vel"]
+			vel.y -= 11.0 * dt
+			var pos: Vector3 = p["pos"] + vel * dt
+			p["vel"] = vel
+			p["pos"] = pos
+			var s: float = float(p["scale"]) * (life / float(p["max_life"]))
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), pos))
 
 	_camera_trauma = maxf(0.0, _camera_trauma - dt * 1.8)
 	_flash_alpha = maxf(0.0, _flash_alpha - dt * 0.55)
@@ -1666,6 +1953,7 @@ func get_hud_snapshot() -> Dictionary:
 		"round_banner_key": _round_banner_key,
 		"round_banner_arg": _round_banner_arg,
 		"killfeed": killfeed,
+		"killfeed_version": _killfeed_version,
 		"radar_blips": radar_blips,
 		"player_x": player_pos.x,
 		"player_z": player_pos.z,
@@ -1673,6 +1961,10 @@ func get_hud_snapshot() -> Dictionary:
 		"pointer_locked": _pointer_locked,
 		"is_crouching": _is_player_crouching(),
 		"touch_controls_enabled": _touch_controls_enabled,
+		"grenade_charging": _grenade_charging,
+		"grenade_charge_ratio": _grenade_charge_ratio,
+		"grenade_charge_kind": _grenade_charge_kind,
+		"nearby_pickup_weapon_id": _nearby_pickup_weapon_id,
 		"is_victory": player_score >= bot_score,
 		"difficulty": difficulty,
 		"bot_count": bot_count,

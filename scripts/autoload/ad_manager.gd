@@ -7,11 +7,11 @@ extends Node
 ## - KHÔNG tham chiếu trực tiếp class của plugin => project vẫn chạy/biên dịch sạch
 ##   khi chưa cài plugin hoặc bản Web (bỏ addons/). Các class được nạp động qua global class list.
 ## - Chưa có plugin + bản debug: giả lập quảng cáo để test luồng thưởng.
-## - Quảng cáo phù hợp game FPS chiến thuật:
-##     * Rewarded (người chơi tự chọn bấm): nhận tiếp tế +$1500 trong Kho Vũ Khí (Buy Menu).
-##     * Interstitial: chỉ ở điểm dừng tự nhiên sau thao tác người chơi (Chơi lại / Về menu từ Game Over),
-##       giới hạn tần suất chặt (3 phút đầu không hiện, cách nhau >= 4 phút, tối đa 6 lần/phiên).
-##     * Banner: chỉ ở màn hình chính (Title), ẩn hoàn toàn khi vào trận (PLAYING) để không che HUD/ngắm bắn.
+## - Quảng cáo tối ưu cho game FPS chiến thuật màn hình ngang (Landscape):
+##     * Rewarded (chủ lực — người chơi tự nguyện chọn): nhận tiếp tế +$1500 trong Kho Vũ Khí (Buy Menu)
+##       và tùy chọn +$1500 khởi đầu trận kế tiếp ở màn hình Game Over.
+##     * Interstitial (phụ trợ có kiểm soát): chỉ ở điểm dừng tự nhiên sau kết thúc trận (Chơi lại / Về menu từ Game Over),
+##       tuyệt đối không chèn giữa các hiệp đấu. Giới hạn chặt (2 phút đầu không hiện, cách nhau >= 3 phút, tối đa 6 lần/phiên).
 ## - Xin consent (UMP / GDPR) trước khi khởi tạo SDK.
 
 signal rewarded_finished(tag: String, earned: bool)
@@ -23,26 +23,20 @@ signal status_message(message: String)
 ##   - Bản export release (bỏ tick "Export With Debug", bản nộp store) -> quảng cáo THẬT trong PROD_IDS.
 ## Muốn bản release vẫn chạy quảng cáo test (vd gửi bạn bè thử qua TestFlight / thử nghiệm kín) thì đổi thành true.
 const FORCE_TEST_IDS: bool = false
-const BANNER_ENABLED: bool = true
-const BANNER_GAP: float = 24.0
-const BANNER_FALLBACK_DP: Vector2 = Vector2(320, 50)
-const SIMULATE_BANNER_IN_DEBUG: bool = false
 ## Mức nội dung quảng cáo cao nhất được phép: "G", "PG", "T" (thiếu niên — hợp FPS chiến thuật), "MA".
 const MAX_AD_CONTENT_RATING: String = "T"
-const INTERSTITIAL_MIN_INTERVAL: float = 240.0 # giây giữa 2 lần interstitial
-const INTERSTITIAL_SESSION_GRACE: float = 180.0 # 3 phút đầu phiên không hiện interstitial
+const INTERSTITIAL_MIN_INTERVAL: float = 180.0 # giây giữa 2 lần interstitial (3 phút)
+const INTERSTITIAL_SESSION_GRACE: float = 120.0 # 2 phút đầu phiên không hiện interstitial
 const INTERSTITIAL_MAX_PER_SESSION: int = 6
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 
 const TEST_IDS: Dictionary = {
 	"Android": {
-		"banner": "ca-app-pub-3940256099942544/6300978111",
 		"interstitial": "ca-app-pub-3940256099942544/1033173712",
 		"rewarded": "ca-app-pub-3940256099942544/5224354917",
 	},
 	"iOS": {
-		"banner": "ca-app-pub-3940256099942544/2934735716",
 		"interstitial": "ca-app-pub-3940256099942544/4411468910",
 		"rewarded": "ca-app-pub-3940256099942544/1712485313",
 	},
@@ -52,12 +46,10 @@ const TEST_IDS: Dictionary = {
 ## Hiện đang để tạm Google Test ID để không bị lỗi khi thử; thay bằng ID thật của CS-PROTOCOL trước khi nộp Store!
 const PROD_IDS: Dictionary = {
 	"Android": {
-		"banner": "ca-app-pub-3940256099942544/6300978111",
 		"interstitial": "ca-app-pub-3940256099942544/1033173712",
 		"rewarded": "ca-app-pub-3940256099942544/5224354917",
 	},
 	"iOS": {
-		"banner": "ca-app-pub-3940256099942544/2934735716",
 		"interstitial": "ca-app-pub-3940256099942544/4411468910",
 		"rewarded": "ca-app-pub-3940256099942544/1712485313",
 	},
@@ -76,8 +68,6 @@ var _initialized: bool = false
 var _sdk_ready: bool = false
 var _interstitial: Variant = null
 var _rewarded: Variant = null
-var _banner: Variant = null
-var _banner_wanted: bool = false
 var _loading_interstitial: bool = false
 var _loading_rewarded: bool = false
 var _reward_tag: String = ""
@@ -87,9 +77,15 @@ var _session_start: float = 0.0
 var _last_interstitial: float = -99999.0
 var _interstitial_count: int = 0
 var _consent_form: Variant = null
-var _keep_alive: Array = []
-var _banner_dp: Vector2 = Vector2.ZERO
-var _fake_banner: Control = null
+# Dedicated strong references for active AdMob listeners/loaders (replaces unbounded _keep_alive array to prevent leaks)
+var _init_listener: Variant = null
+var _rewarded_loader: Variant = null
+var _rewarded_load_cb: Variant = null
+var _rewarded_fs_cb: Variant = null
+var _rewarded_earn_listener: Variant = null
+var _interstitial_loader: Variant = null
+var _interstitial_load_cb: Variant = null
+var _interstitial_fs_cb: Variant = null
 
 
 func _ready() -> void:
@@ -303,7 +299,7 @@ func _init_sdk() -> void:
 		return
 	var listener: Variant = listener_cls.new()
 	listener.set("on_initialization_complete", _on_sdk_ready)
-	_keep_alive.append(listener)
+	_init_listener = listener
 	mobile_ads.initialize(listener)
 
 
@@ -314,8 +310,6 @@ func _on_sdk_ready(_status: Variant = null) -> void:
 	_load_rewarded()
 	if ads_enabled_for_user():
 		_load_interstitial()
-	if _banner_wanted:
-		show_banner()
 
 
 func _apply_request_configuration(mobile_ads: Variant) -> void:
@@ -349,22 +343,27 @@ func _load_rewarded() -> void:
 	var cb: Variant = cb_cls.new()
 	cb.set("on_ad_failed_to_load", _on_rewarded_failed)
 	cb.set("on_ad_loaded", _on_rewarded_loaded)
-	_keep_alive.append(cb)
+	_rewarded_load_cb = cb
 	var loader: Variant = loader_cls.new()
-	_keep_alive.append(loader)
+	_rewarded_loader = loader
 	loader.load(_unit_id("rewarded"), req_cls.new(), cb)
 
 
 func _on_rewarded_failed(_e: Variant = null) -> void:
 	_loading_rewarded = false
+	_rewarded_loader = null
+	_rewarded_load_cb = null
 	if is_inside_tree():
 		get_tree().create_timer(30.0).timeout.connect(_load_rewarded)
 
 
 func _on_rewarded_loaded(ad: Variant) -> void:
 	_loading_rewarded = false
+	_rewarded_loader = null
+	_rewarded_load_cb = null
 	_rewarded = ad
-	ad.set("full_screen_content_callback", _make_fullscreen_cb(true))
+	_rewarded_fs_cb = _make_fullscreen_cb(true)
+	ad.set("full_screen_content_callback", _rewarded_fs_cb)
 
 
 func _on_user_earned(_item: Variant = null) -> void:
@@ -394,7 +393,7 @@ func show_rewarded(tag: String, callback: Callable = Callable()) -> void:
 	var listener: Variant = listener_cls.new() if listener_cls != null else null
 	if listener != null:
 		listener.set("on_user_earned_reward", _on_user_earned)
-		_keep_alive.append(listener)
+		_rewarded_earn_listener = listener
 	_set_ad_audio_mute(true)
 	_rewarded.show(listener)
 
@@ -445,22 +444,27 @@ func _load_interstitial() -> void:
 	var cb: Variant = cb_cls.new()
 	cb.set("on_ad_failed_to_load", _on_interstitial_failed)
 	cb.set("on_ad_loaded", _on_interstitial_loaded)
-	_keep_alive.append(cb)
+	_interstitial_load_cb = cb
 	var loader: Variant = loader_cls.new()
-	_keep_alive.append(loader)
+	_interstitial_loader = loader
 	loader.load(_unit_id("interstitial"), req_cls.new(), cb)
 
 
 func _on_interstitial_failed(_e: Variant = null) -> void:
 	_loading_interstitial = false
+	_interstitial_loader = null
+	_interstitial_load_cb = null
 	if is_inside_tree():
 		get_tree().create_timer(60.0).timeout.connect(_load_interstitial)
 
 
 func _on_interstitial_loaded(ad: Variant) -> void:
 	_loading_interstitial = false
+	_interstitial_loader = null
+	_interstitial_load_cb = null
 	_interstitial = ad
-	ad.set("full_screen_content_callback", _make_fullscreen_cb(false))
+	_interstitial_fs_cb = _make_fullscreen_cb(false)
+	ad.set("full_screen_content_callback", _interstitial_fs_cb)
 
 
 func maybe_show_interstitial(_placement: String = "") -> bool:
@@ -487,7 +491,6 @@ func _make_fullscreen_cb(is_reward: bool) -> Variant:
 	var cb: Variant = cls.new()
 	cb.set("on_ad_dismissed_full_screen_content", _on_fs_dismissed.bind(is_reward))
 	cb.set("on_ad_failed_to_show_full_screen_content", _on_fs_failed.bind(is_reward))
-	_keep_alive.append(cb)
 	return cb
 
 
@@ -505,126 +508,16 @@ func _on_fullscreen_closed(is_reward: bool) -> void:
 		if _rewarded != null:
 			_rewarded.destroy()
 		_rewarded = null
+		_rewarded_fs_cb = null
+		_rewarded_earn_listener = null
 		call_deferred("_finish_reward", _reward_earned)
 		_load_rewarded()
 	else:
 		if _interstitial != null:
 			_interstitial.destroy()
 		_interstitial = null
+		_interstitial_fs_cb = null
 		_load_interstitial()
-
-
-# ================================================================ Banner
-func _simulating_banner() -> bool:
-	return SIMULATE_BANNER_IN_DEBUG and not _plugin_ok and OS.is_debug_build() and not OS.has_feature("web") and DisplayServer.get_name() != "headless"
-
-
-func _screen_width_dp() -> float:
-	var dpi: float = float(DisplayServer.screen_get_dpi())
-	var px: float = float(DisplayServer.window_get_size().x)
-	return px * 160.0 / maxf(dpi, 120.0)
-
-
-func banner_size_dp() -> Vector2:
-	if _banner_dp != Vector2.ZERO:
-		return _banner_dp
-	var w: float = _screen_width_dp()
-	return Vector2(w, clampf(roundf(w * 0.12), 50.0, 90.0))
-
-
-func _dp_to_virtual(dp: float) -> float:
-	var dpi: float = float(DisplayServer.screen_get_dpi())
-	var px: float = dp * maxf(dpi, 120.0) / 160.0
-	var win: float = float(DisplayServer.window_get_size().x)
-	var vp: float = get_viewport().get_visible_rect().size.x if get_viewport() else 1280.0
-	return px * vp / maxf(win, 1.0)
-
-
-func banner_reserved_height() -> float:
-	if not BANNER_ENABLED or not ads_enabled_for_user():
-		return 0.0
-	if not _plugin_ok and not _simulating_banner():
-		return 0.0
-	return _dp_to_virtual(banner_size_dp().y) + BANNER_GAP
-
-
-func show_banner() -> void:
-	_banner_wanted = true
-	if _simulating_banner() and ads_enabled_for_user():
-		_show_fake_banner()
-		return
-	if not BANNER_ENABLED or not _plugin_ok or not _sdk_ready or not ads_enabled_for_user():
-		return
-	if _banner != null:
-		if _banner.has_method("show"):
-			_banner.show()
-		return
-	var view_cls: Variant = _cls("AdView")
-	var size_cls: Variant = _cls("AdSize")
-	var pos_cls: Variant = _cls("AdPosition")
-	var req_cls: Variant = _cls("AdRequest")
-	if view_cls == null or size_cls == null or pos_cls == null or req_cls == null:
-		return
-	var ad_size: Variant = null
-	if _script_has(size_cls, "get_current_orientation_anchored_adaptive_banner_ad_size"):
-		ad_size = size_cls.call("get_current_orientation_anchored_adaptive_banner_ad_size", int(_screen_width_dp()))
-	if ad_size == null:
-		ad_size = size_cls.get("BANNER")
-	if ad_size == null:
-		ad_size = size_cls.new(int(BANNER_FALLBACK_DP.x), int(BANNER_FALLBACK_DP.y))
-	var ad_pos: Variant = pos_cls.get("BOTTOM")
-	if ad_pos == null:
-		var values: Variant = pos_cls.get("Values")
-		if values is Dictionary:
-			ad_pos = (values as Dictionary).get("BOTTOM")
-	if ad_size == null or ad_pos == null:
-		return
-	if ad_size is Object and (ad_size as Object).get("height") != null:
-		_banner_dp = Vector2(float((ad_size as Object).get("width")), float((ad_size as Object).get("height")))
-	_banner = view_cls.new(_unit_id("banner"), ad_size, ad_pos)
-	_banner.load_ad(req_cls.new())
-
-
-func hide_banner() -> void:
-	_banner_wanted = false
-	if _fake_banner and is_instance_valid(_fake_banner):
-		_fake_banner.queue_free()
-		_fake_banner = null
-	if _banner == null:
-		return
-	if _banner.has_method("hide"):
-		_banner.hide()
-	else:
-		_banner.destroy()
-		_banner = null
-
-
-func _show_fake_banner() -> void:
-	if _fake_banner and is_instance_valid(_fake_banner):
-		return
-	var layer := CanvasLayer.new()
-	layer.layer = 96
-	var vs: Vector2 = get_viewport().get_visible_rect().size
-	var h: float = _dp_to_virtual(banner_size_dp().y)
-	var bar := ColorRect.new()
-	bar.color = Color(0.14, 0.12, 0.10, 0.88)
-	bar.position = Vector2(0, vs.y - h)
-	bar.size = Vector2(vs.x, h)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lb := Label.new()
-	lb.text = "Banner AdMob (giả lập) %dx%d dp" % [int(banner_size_dp().x), int(banner_size_dp().y)]
-	lb.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
-	lb.add_theme_font_size_override("font_size", 16)
-	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lb.size = bar.size
-	bar.add_child(lb)
-	layer.add_child(bar)
-	var holder := Control.new()
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(layer)
-	add_child(holder)
-	_fake_banner = holder
 
 
 ## Gọi khi người chơi mua gói "Gỡ quảng cáo" (IAP).
@@ -634,8 +527,7 @@ func set_ads_removed(removed: bool) -> void:
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("ads", "removed", removed)
 	cfg.save(SETTINGS_PATH)
-	if removed:
-		hide_banner()
-		if _banner != null:
-			_banner.destroy()
-			_banner = null
+	if removed and _interstitial != null:
+		_interstitial.destroy()
+		_interstitial = null
+		_interstitial_fs_cb = null

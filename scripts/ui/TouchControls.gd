@@ -13,6 +13,9 @@ signal crouch_toggled(active: bool)
 signal reload_pressed()
 signal scope_pressed()
 signal grenade_pressed(kind: String)
+signal grenade_charge_started(kind: String)
+signal grenade_charge_released(kind: String)
+signal pickup_pressed()
 signal touch_input_detected()
 
 const DEADZONE_RATIO: float = 0.12
@@ -35,6 +38,10 @@ var _reload_progress: float = 0.0
 var _he_count: int = 0
 var _flash_count: int = 0
 var _crouch_active: bool = false
+var _grenade_charging: bool = false
+var _grenade_charge_ratio: float = 0.0
+var _grenade_charge_kind: String = ""
+var _nearby_pickup_weapon_id: String = ""
 
 # Multi-touch tracking state (keyed strictly by finger_id)
 var _move_finger: int = -1
@@ -166,6 +173,10 @@ func update_hud_state(hud: Dictionary) -> void:
 	var next_he: int = int(hud.get("he_count", 0))
 	var next_flash: int = int(hud.get("flash_count", 0))
 	var next_crouch: bool = bool(hud.get("is_crouching", _crouch_active))
+	var next_gchg: bool = bool(hud.get("grenade_charging", false))
+	var next_gratio: float = float(hud.get("grenade_charge_ratio", 0.0))
+	var next_gkind: String = String(hud.get("grenade_charge_kind", ""))
+	var next_pickup: String = String(hud.get("nearby_pickup_weapon_id", ""))
 
 	var changed: bool = (
 		next_can_scope != _can_scope
@@ -175,6 +186,10 @@ func update_hud_state(hud: Dictionary) -> void:
 		or next_he != _he_count
 		or next_flash != _flash_count
 		or next_crouch != _crouch_active
+		or next_gchg != _grenade_charging
+		or absf(next_gratio - _grenade_charge_ratio) > 0.01
+		or next_gkind != _grenade_charge_kind
+		or next_pickup != _nearby_pickup_weapon_id
 	)
 	_can_scope = next_can_scope
 	_is_scoped = next_scoped
@@ -183,6 +198,10 @@ func update_hud_state(hud: Dictionary) -> void:
 	_he_count = next_he
 	_flash_count = next_flash
 	_crouch_active = next_crouch
+	_grenade_charging = next_gchg
+	_grenade_charge_ratio = next_gratio
+	_grenade_charge_kind = next_gkind
+	_nearby_pickup_weapon_id = next_pickup
 	if changed and _active:
 		queue_redraw()
 
@@ -250,6 +269,7 @@ func _recompute_layout() -> void:
 		"scope": {"center": fire_center + Vector2(-84.0 * s, -138.0 * s), "radius": 44.0 * s},
 		"reload": {"center": fire_center + Vector2(-150.0 * s, -40.0 * s), "radius": 44.0 * s},
 		"crouch": {"center": fire_center + Vector2(-132.0 * s, 74.0 * s), "radius": 44.0 * s},
+		"pickup": {"center": fire_center + Vector2(-194.0 * s, -144.0 * s), "radius": 42.0 * s},
 		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 332.0 * s), "radius": 38.0 * s},
 		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 332.0 * s), "radius": 38.0 * s},
 	}
@@ -258,6 +278,8 @@ func _recompute_layout() -> void:
 func _is_button_visible(btn_id: String) -> bool:
 	if btn_id == "scope":
 		return _can_scope
+	if btn_id == "pickup":
+		return not _nearby_pickup_weapon_id.is_empty()
 	if btn_id == "he":
 		return _he_count > 0
 	if btn_id == "flash":
@@ -363,6 +385,10 @@ func _release_finger(finger_id: int) -> bool:
 		var bid: String = String(_button_fingers[finger_id])
 		_button_fingers.erase(finger_id)
 		_pressed_buttons[bid] = false
+		if bid == "he":
+			emit_signal("grenade_charge_released", "he_grenade")
+		elif bid == "flash":
+			emit_signal("grenade_charge_released", "flashbang")
 		consumed = true
 	return consumed
 
@@ -393,10 +419,12 @@ func _handle_pointer_touch(finger_id: int, pos: Vector2, pressed: bool, widgets_
 				emit_signal("reload_pressed")
 			elif btn_id == "scope":
 				emit_signal("scope_pressed")
+			elif btn_id == "pickup":
+				emit_signal("pickup_pressed")
 			elif btn_id == "he":
-				emit_signal("grenade_pressed", "he_grenade")
+				emit_signal("grenade_charge_started", "he_grenade")
 			elif btn_id == "flash":
-				emit_signal("grenade_pressed", "flashbang")
+				emit_signal("grenade_charge_started", "flashbang")
 			queue_redraw()
 			return true
 
@@ -536,10 +564,31 @@ func _draw() -> void:
 			-1
 		)
 
+	if not _nearby_pickup_weapon_id.is_empty():
+		_draw_action_button("pickup", Color(0.06, 0.30, 0.20, 0.78), Color("#34d399"), true, -1)
+
 	if _he_count > 0:
-		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), Color("#f59e0b"), false, _he_count)
+		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), Color("#f59e0b"), _grenade_charging and _grenade_charge_kind == "he_grenade", _he_count)
 	if _flash_count > 0:
-		_draw_action_button("flash", Color(0.06, 0.20, 0.30, 0.64), Color("#38bdf8"), false, _flash_count)
+		_draw_action_button("flash", Color(0.06, 0.20, 0.30, 0.64), Color("#38bdf8"), _grenade_charging and _grenade_charge_kind == "flashbang", _flash_count)
+
+	if _grenade_charging:
+		var chg_btn_id: String = "he" if _grenade_charge_kind == "he_grenade" else "flash"
+		if bool(_pressed_buttons.get("fire", false)):
+			chg_btn_id = "fire"
+		if _buttons.has(chg_btn_id):
+			var gb: Dictionary = _buttons[chg_btn_id]
+			var arc_col: Color = Color("#38bdf8") if _grenade_charge_kind == "flashbang" else Color("#fbbf24").lerp(Color("#ef4444"), _grenade_charge_ratio)
+			draw_arc(
+				gb["center"],
+				float(gb["radius"]) + 6.0 * s,
+				-PI * 0.5,
+				-PI * 0.5 + TAU * clampf(_grenade_charge_ratio, 0.0, 1.0),
+				36,
+				arc_col,
+				4.2 * s,
+				true
+			)
 
 func _draw_action_button(btn_id: String, fill_col: Color, border_col: Color, emphasized: bool, badge_count: int) -> void:
 	if not _buttons.has(btn_id):
@@ -657,6 +706,26 @@ func _draw_button_icon(btn_id: String, c: Vector2, r: float, col: Color, accent:
 				var dir := Vector2(cos(angle), sin(angle))
 				draw_line(c + dir * (sr * 0.42), c + dir * (sr * 1.28), col, lw * 0.9, true)
 			draw_circle(c, maxf(2.4, 3.0 * _scale_factor), accent)
+		"pickup":
+			# Dual horizontal swap arrows (weapon swap / pickup icon)
+			var aw: float = r * 0.44
+			var ay_top: float = c.y - r * 0.16
+			var ay_bot: float = c.y + r * 0.16
+			var ah: float = r * 0.18
+			# Top arrow pointing right
+			draw_line(Vector2(c.x - aw, ay_top), Vector2(c.x + aw * 0.65, ay_top), col, lw * 1.15, true)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(c.x + aw, ay_top),
+				Vector2(c.x + aw - ah * 1.2, ay_top - ah),
+				Vector2(c.x + aw - ah * 1.2, ay_top + ah),
+			]), accent)
+			# Bottom arrow pointing left
+			draw_line(Vector2(c.x + aw, ay_bot), Vector2(c.x - aw * 0.65, ay_bot), col, lw * 1.15, true)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(c.x - aw, ay_bot),
+				Vector2(c.x - aw + ah * 1.2, ay_bot - ah),
+				Vector2(c.x - aw + ah * 1.2, ay_bot + ah),
+			]), col)
 		"he":
 			# Stylized frag grenade (body + collar + safety ring)
 			var gr: float = r * 0.34

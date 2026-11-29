@@ -17,11 +17,13 @@ Tài liệu thiết lập theo đúng chuẩn của dự án mẫu `lofi-garden`
 
 ## A. Kiến trúc quảng cáo đã gắn sẵn
 
+> Đã **loại bỏ quảng cáo Banner** để tối ưu trải nghiệm FPS màn hình ngang (tránh che UI, tránh bấm nhầm gây phạt Invalid Traffic và tiết kiệm RAM WebView trên máy yếu).
+
 | # | Loại | Vị trí | Cách hoạt động |
 | --- | --- | --- | --- |
-| 1 | **Banner** (Anchored Adaptive, đáy) | Màn hình chính (`TITLE`) | Tự hiện ở Title, chừa `banner_reserved_height()`, tự ẩn hoàn toàn khi vào trận (`PLAYING`) để không che HUD hay vùng ngắm. |
-| 2 | **Rewarded** | Nút **XEM QC · +$1500** trong Kho Vũ Khí (`Buy Menu`) | Người chơi chủ động bấm, xem hết sẽ gọi `game.grant_ad_bonus_cash(1500)` và hiện thông báo xác nhận. |
-| 3 | **Interstitial** | Nút **Chơi lại** / **Menu chính** ở màn hình kết thúc trận (`GAMEOVER`) | Chỉ gọi sau thao tác người chơi. 3 phút đầu không hiện, cách nhau ≥ 4 phút, tối đa 6 lần/phiên. |
+| 1 | **Rewarded** (chủ lực) | Nút **XEM QC · +$1500** trong Kho Vũ Khí (`Buy Menu`) | Người chơi chủ động bấm, xem hết sẽ gọi `game.grant_ad_bonus_cash(1500)` và hiện thông báo xác nhận. |
+| 2 | **Rewarded** (chủ lực) | Nút **XEM QC · +$1500 TRẬN SAU** ở màn hình kết thúc trận (`GAMEOVER`) | Người chơi tự nguyện bấm (tối đa 1 lần/trận), xem hết sẽ gọi `game.queue_next_match_bonus_cash(1500)` để cộng vào tiền khởi đầu trận kế tiếp. |
+| 3 | **Interstitial** (phụ trợ) | Nút **Chơi lại** / **Menu chính** ở màn hình kết thúc trận (`GAMEOVER`) | Chỉ gọi sau thao tác người chơi, không chèn giữa các hiệp. 2 phút đầu không hiện, cách nhau ≥ 3 phút, tối đa 6 lần/phiên. |
 | 4 | **Consent (UMP/GDPR) + ATT** | Tự chạy khi khởi động + nút **Tùy chọn quảng cáo** ở Title & Pause | Xin đồng ý trước khi khởi tạo SDK; chỉ hiện nút tùy chọn khi người dùng ở vùng EU/UK (`privacy_options_required()`). |
 
 ### Chế độ Test vs Release
@@ -38,11 +40,10 @@ Tài liệu thiết lập theo đúng chuẩn của dự án mẫu `lofi-garden`
 1. Truy cập https://admob.google.com → **Apps → Add app**:
    - Tạo 1 app **Android** (`CS-PROTOCOL`) → lấy **Android App ID** (có dấu `~`).
    - Tạo 1 app **iOS** (`CS-PROTOCOL`) → lấy **iOS App ID** (có dấu `~`).
-2. Trong mỗi app, vào **Ad units → Add ad unit**, tạo 3 đơn vị quảng cáo:
-   - **Banner** (`cs_banner`)
+2. Trong mỗi app, vào **Ad units → Add ad unit**, tạo **2 đơn vị quảng cáo**:
    - **Interstitial** (`cs_interstitial`)
    - **Rewarded** (`cs_rewarded`)
-3. Dán 2 App ID vào `project.godot` mục `[admob]` (`general/android/app_id` và `general/ios/app_id`), và 6 Ad Unit ID vào `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
+3. Dán 2 App ID vào `project.godot` mục `[admob]` (`general/android/app_id` và `general/ios/app_id`), và **4 Ad Unit ID** vào `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
 
 > **Lưu ý quan trọng:**
 > - **App ID** có dấu `~`; **Ad Unit ID** có dấu `/`. Thiếu hoặc sai App ID sẽ làm app crash ngay khi mở trên điện thoại.
