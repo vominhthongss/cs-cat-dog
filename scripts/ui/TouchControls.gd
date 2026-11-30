@@ -423,10 +423,19 @@ func get_safe_insets() -> Dictionary:
 			top_in = maxf(0.0, float(safe.position.y) * sy)
 			right_in = maxf(0.0, float(win_size.x - safe.end.x) * sx)
 			bottom_in = maxf(0.0, float(win_size.y - safe.end.y) * sy)
+		if _is_mobile_os:
+			var horiz_in: float = maxf(left_in, right_in)
+			var aspect: float = vp_size.x / maxf(1.0, vp_size.y)
+			if aspect >= 1.90:
+				# Guarantee clearance for Dynamic Island / notch & Home Indicator on tall mobile screens
+				horiz_in = maxf(horiz_in, 56.0)
+				bottom_in = maxf(bottom_in, 20.0)
+			left_in = horiz_in
+			right_in = horiz_in
 
 	return {
-		"left": clampf(left_in, 0.0, vp_size.x * 0.14),
-		"right": clampf(right_in, 0.0, vp_size.x * 0.14),
+		"left": clampf(left_in, 0.0, vp_size.x * 0.16),
+		"right": clampf(right_in, 0.0, vp_size.x * 0.16),
 		"top": clampf(top_in, 0.0, vp_size.y * 0.14),
 		"bottom": clampf(bottom_in, 0.0, vp_size.y * 0.14),
 	}

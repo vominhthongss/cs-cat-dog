@@ -594,20 +594,25 @@ func _apply_hud_layout() -> void:
 	var safe_t: float = float(insets["top"])
 	var safe_b: float = float(insets["bottom"])
 
+	# Extra breathing margin so HUD never hugs screen edges, Dynamic Island, notch, or Home Indicator
+	var edge_x: float = 32.0 if _touch_active else 24.0
+	var edge_t: float = 22.0
+	var edge_b: float = 22.0
+
 	# Safe Area for Title Screen (prevents Dynamic Island & Home Indicator overlap on iPhone landscape)
 	if _title_margin != null:
-		_title_margin.add_theme_constant_override("margin_left", int(round(maxf(48.0, safe_l + 24.0))))
-		_title_margin.add_theme_constant_override("margin_right", int(round(maxf(48.0, safe_r + 24.0))))
-		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0, safe_t + 16.0))))
-		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(24.0, safe_b + 14.0))))
+		_title_margin.add_theme_constant_override("margin_left", int(round(maxf(52.0, safe_l + 32.0))))
+		_title_margin.add_theme_constant_override("margin_right", int(round(maxf(52.0, safe_r + 32.0))))
+		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0, safe_t + 20.0))))
+		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(28.0, safe_b + 20.0))))
 	if _title_scrim != null:
-		_title_scrim.offset_right = 660.0 + maxf(0.0, safe_l - 24.0)
+		_title_scrim.offset_right = 660.0 + maxf(0.0, safe_l - 20.0)
 
 	# Safe Area for modal overlays (Settings, Buy Menu, Pause, Game Over)
-	var modal_l: int = int(round(maxf(16.0, safe_l + 12.0)))
-	var modal_r: int = int(round(maxf(16.0, safe_r + 12.0)))
-	var modal_t: int = int(round(maxf(12.0, safe_t + 10.0)))
-	var modal_b: int = int(round(maxf(12.0, safe_b + 12.0)))
+	var modal_l: int = int(round(maxf(24.0, safe_l + 20.0)))
+	var modal_r: int = int(round(maxf(24.0, safe_r + 20.0)))
+	var modal_t: int = int(round(maxf(18.0, safe_t + 16.0)))
+	var modal_b: int = int(round(maxf(18.0, safe_b + 18.0)))
 	for m_cont in [_settings_margin, _buy_margin, _pause_margin, _gameover_margin]:
 		if m_cont != null:
 			m_cont.add_theme_constant_override("margin_left", modal_l)
@@ -615,18 +620,18 @@ func _apply_hud_layout() -> void:
 			m_cont.add_theme_constant_override("margin_top", modal_t)
 			m_cont.add_theme_constant_override("margin_bottom", modal_b)
 
-	_radar_panel.position = Vector2(16.0 + safe_l, 16.0 + safe_t)
+	_radar_panel.position = Vector2(edge_x + safe_l, edge_t + safe_t)
 	if _top_center_box != null:
-		_top_center_box.offset_top = 16.0 + safe_t
+		_top_center_box.offset_top = edge_t + safe_t
 	if _toast_panel != null:
-		_toast_panel.offset_top = 68.0 + safe_t
-		_toast_panel.offset_bottom = 104.0 + safe_t
+		_toast_panel.offset_top = edge_t + 52.0 + safe_t
+		_toast_panel.offset_bottom = edge_t + 88.0 + safe_t
 	if _joycon_editor_bar != null:
-		_joycon_editor_bar.offset_top = 12.0 + safe_t
-		_joycon_editor_bar.offset_bottom = 112.0 + safe_t
-	_top_right_box.offset_left = -340.0 - safe_r
-	_top_right_box.offset_right = -16.0 - safe_r
-	_top_right_box.offset_top = 16.0 + safe_t
+		_joycon_editor_bar.offset_top = edge_t + safe_t
+		_joycon_editor_bar.offset_bottom = edge_t + 100.0 + safe_t
+	_top_right_box.offset_left = -(edge_x + 324.0) - safe_r
+	_top_right_box.offset_right = -edge_x - safe_r
+	_top_right_box.offset_top = edge_t + safe_t
 
 	if _touch_active:
 		# Move HP/Armor under Radar (top-left) so bottom-left stays completely clear for the Joycon.
@@ -634,20 +639,20 @@ func _apply_hud_layout() -> void:
 		_vit_panel.anchor_right = 0.0
 		_vit_panel.anchor_top = 0.0
 		_vit_panel.anchor_bottom = 0.0
-		_vit_panel.offset_left = 16.0 + safe_l
-		_vit_panel.offset_right = 216.0 + safe_l
-		_vit_panel.offset_top = 188.0 + safe_t
-		_vit_panel.offset_bottom = 240.0 + safe_t
+		_vit_panel.offset_left = edge_x + safe_l
+		_vit_panel.offset_right = edge_x + 200.0 + safe_l
+		_vit_panel.offset_top = edge_t + 172.0 + safe_t
+		_vit_panel.offset_bottom = edge_t + 224.0 + safe_t
 
 		if _active_weapon_panel != null:
 			_active_weapon_panel.anchor_left = 0.0
 			_active_weapon_panel.anchor_right = 0.0
 			_active_weapon_panel.anchor_top = 0.0
 			_active_weapon_panel.anchor_bottom = 0.0
-			_active_weapon_panel.offset_left = 16.0 + safe_l
-			_active_weapon_panel.offset_right = 216.0 + safe_l
-			_active_weapon_panel.offset_top = 246.0 + safe_t
-			_active_weapon_panel.offset_bottom = 296.0 + safe_t
+			_active_weapon_panel.offset_left = edge_x + safe_l
+			_active_weapon_panel.offset_right = edge_x + 200.0 + safe_l
+			_active_weapon_panel.offset_top = edge_t + 230.0 + safe_t
+			_active_weapon_panel.offset_bottom = edge_t + 280.0 + safe_t
 
 		# Move weapon slots & ammo to bottom-center so bottom-right stays clear for Fire/Jump/Crouch/Reload.
 		_br_box.anchor_left = 0.5
@@ -656,8 +661,8 @@ func _apply_hud_layout() -> void:
 		_br_box.anchor_bottom = 1.0
 		_br_box.offset_left = -215.0
 		_br_box.offset_right = 215.0
-		_br_box.offset_top = -110.0 - safe_b
-		_br_box.offset_bottom = -12.0 - safe_b
+		_br_box.offset_top = -(edge_b + 98.0) - safe_b
+		_br_box.offset_bottom = -edge_b - safe_b
 		if _slots_row != null:
 			_slots_row.alignment = BoxContainer.ALIGNMENT_CENTER
 			_slots_row.add_theme_constant_override("separation", 4)
@@ -669,29 +674,29 @@ func _apply_hud_layout() -> void:
 		_vit_panel.anchor_right = 0.0
 		_vit_panel.anchor_top = 1.0
 		_vit_panel.anchor_bottom = 1.0
-		_vit_panel.offset_left = 16.0 + safe_l
-		_vit_panel.offset_right = 216.0 + safe_l
-		_vit_panel.offset_top = -72.0 - safe_b
-		_vit_panel.offset_bottom = -16.0 - safe_b
+		_vit_panel.offset_left = edge_x + safe_l
+		_vit_panel.offset_right = edge_x + 200.0 + safe_l
+		_vit_panel.offset_top = -(edge_b + 56.0) - safe_b
+		_vit_panel.offset_bottom = -edge_b - safe_b
 
 		if _active_weapon_panel != null:
 			_active_weapon_panel.anchor_left = 0.0
 			_active_weapon_panel.anchor_right = 0.0
 			_active_weapon_panel.anchor_top = 1.0
 			_active_weapon_panel.anchor_bottom = 1.0
-			_active_weapon_panel.offset_left = 16.0 + safe_l
-			_active_weapon_panel.offset_right = 216.0 + safe_l
-			_active_weapon_panel.offset_top = -134.0 - safe_b
-			_active_weapon_panel.offset_bottom = -78.0 - safe_b
+			_active_weapon_panel.offset_left = edge_x + safe_l
+			_active_weapon_panel.offset_right = edge_x + 200.0 + safe_l
+			_active_weapon_panel.offset_top = -(edge_b + 118.0) - safe_b
+			_active_weapon_panel.offset_bottom = -(edge_b + 62.0) - safe_b
 
 		_br_box.anchor_left = 1.0
 		_br_box.anchor_right = 1.0
 		_br_box.anchor_top = 1.0
 		_br_box.anchor_bottom = 1.0
-		_br_box.offset_left = -460.0 - safe_r
-		_br_box.offset_right = -16.0 - safe_r
-		_br_box.offset_top = -114.0 - safe_b
-		_br_box.offset_bottom = -16.0 - safe_b
+		_br_box.offset_left = -(edge_x + 444.0) - safe_r
+		_br_box.offset_right = -edge_x - safe_r
+		_br_box.offset_top = -(edge_b + 98.0) - safe_b
+		_br_box.offset_bottom = -edge_b - safe_b
 		if _slots_row != null:
 			_slots_row.alignment = BoxContainer.ALIGNMENT_END
 			_slots_row.add_theme_constant_override("separation", 6)
@@ -709,26 +714,26 @@ func _apply_hud_layout() -> void:
 		if _touch_active:
 			_pickup_prompt_panel.anchor_top = 0.0
 			_pickup_prompt_panel.anchor_bottom = 0.0
-			_pickup_prompt_panel.offset_left = 16.0 + safe_l
-			_pickup_prompt_panel.offset_right = 216.0 + safe_l
-			_pickup_prompt_panel.offset_top = 300.0 + safe_t
-			_pickup_prompt_panel.offset_bottom = 324.0 + safe_t
+			_pickup_prompt_panel.offset_left = edge_x + safe_l
+			_pickup_prompt_panel.offset_right = edge_x + 200.0 + safe_l
+			_pickup_prompt_panel.offset_top = edge_t + 284.0 + safe_t
+			_pickup_prompt_panel.offset_bottom = edge_t + 308.0 + safe_t
 		else:
 			_pickup_prompt_panel.anchor_top = 1.0
 			_pickup_prompt_panel.anchor_bottom = 1.0
-			_pickup_prompt_panel.offset_left = 16.0 + safe_l
-			_pickup_prompt_panel.offset_right = 216.0 + safe_l
-			_pickup_prompt_panel.offset_top = -162.0 - safe_b
-			_pickup_prompt_panel.offset_bottom = -138.0 - safe_b
+			_pickup_prompt_panel.offset_left = edge_x + safe_l
+			_pickup_prompt_panel.offset_right = edge_x + 200.0 + safe_l
+			_pickup_prompt_panel.offset_top = -(edge_b + 146.0) - safe_b
+			_pickup_prompt_panel.offset_bottom = -(edge_b + 122.0) - safe_b
 	if _bomb_prompt_panel != null:
-		_bomb_prompt_panel.offset_top = (-224.0 - safe_b) if _touch_active else (-192.0 - safe_b)
-		_bomb_prompt_panel.offset_bottom = (-170.0 - safe_b) if _touch_active else (-140.0 - safe_b)
+		_bomb_prompt_panel.offset_top = (-(edge_b + 212.0) - safe_b) if _touch_active else (-(edge_b + 176.0) - safe_b)
+		_bomb_prompt_panel.offset_bottom = (-(edge_b + 158.0) - safe_b) if _touch_active else (-(edge_b + 124.0) - safe_b)
 	if _spectator_panel != null:
-		_spectator_panel.offset_top = (-78.0 - safe_b)
-		_spectator_panel.offset_bottom = (-28.0 - safe_b)
+		_spectator_panel.offset_top = -(edge_b + 62.0) - safe_b
+		_spectator_panel.offset_bottom = -(edge_b + 12.0) - safe_b
 	if _kill_badge != null:
-		_kill_badge.offset_top = (-222.0 - safe_b) if _touch_active else (-154.0 - safe_b)
-		_kill_badge.offset_bottom = (-114.0 - safe_b) if _touch_active else (-46.0 - safe_b)
+		_kill_badge.offset_top = (-(edge_b + 210.0) - safe_b) if _touch_active else (-(edge_b + 138.0) - safe_b)
+		_kill_badge.offset_bottom = (-(edge_b + 102.0) - safe_b) if _touch_active else (-(edge_b + 30.0) - safe_b)
 
 func _set_settings_open(open_state: bool) -> void:
 	settings_open = open_state
