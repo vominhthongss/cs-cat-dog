@@ -1,4 +1,4 @@
-# Tài liệu Tra cứu Dữ liệu Game — CS-PROTOCOL
+# Tài liệu Tra cứu Dữ liệu Game — CS Cat Dog
 
 > **Phương pháp**: Diátaxis (Tài liệu tra cứu kỹ thuật)  
 > **Nguồn chân lý**: `scripts/core/GameTypes.gd`, `scripts/core/GameRules.gd`, `scripts/core/MapData.gd`, `scripts/game/FpsGameController.gd`  

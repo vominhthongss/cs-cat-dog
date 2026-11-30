@@ -1,4 +1,4 @@
-# Nội dung trang Store — CS-PROTOCOL
+# Nội dung trang Store — CS Cat Dog
 
 ## Bộ ảnh chuẩn Store
 
@@ -19,13 +19,13 @@ Tạo lại toàn bộ bộ icon:
 
 ## Tiếng Việt
 
-**Tên:** CS-PROTOCOL: Đấu Súng Bot 3D
+**Tên:** CS Cat Dog: Đấu Súng Bot 3D
 
 **Mô tả ngắn (≤ 80 ký tự):**
 Game bắn súng chiến thuật 3D đấu Bot AI. 10 vũ khí, độ giật thực, chơi offline.
 
 **Mô tả đầy đủ:**
-Bước vào chiến trường Dust Sector và làm chủ từng pha đấu súng chiến thuật trong **CS-PROTOCOL**.
+Bước vào chiến trường Dust Sector và làm chủ từng pha đấu súng chiến thuật trong **CS Cat Dog**.
 
 • Kho 10 vũ khí FPS chiến thuật: AK-47, M4A1-S giảm thanh, súng bắn tỉa AWP, P90, Shotgun Nova, Desert Eagle, USP-S, dao Karambit, lựu đạn nổ HE (giữ để ném xa) và lựu đạn choáng Flashbang
 • Cơ chế giật súng thực tế theo từng loại vũ khí, bắn xuyên tường theo vật liệu gỗ/kim loại/bê tông, nhặt đổi vũ khí rơi từ Bot và hệ thống giáp + mũ Kevlar
@@ -44,13 +44,13 @@ Bước vào chiến trường Dust Sector và làm chủ từng pha đấu sún
 
 ## English
 
-**Name:** CS-PROTOCOL: Tactical Bot FPS
+**Name:** CS Cat Dog: Tactical Bot FPS
 
 **Short description (≤ 80 chars):**
 3D tactical FPS against smart AI bots. 10 tactical weapons, recoil & wallbangs.
 
 **Full description:**
-Deploy into Dust Sector and master crisp tactical gunplay in **CS-PROTOCOL**.
+Deploy into Dust Sector and master crisp tactical gunplay in **CS Cat Dog**.
 
 • Full 10-weapon tactical arsenal: AK-47, suppressed M4A1-S, AWP sniper, P90 SMG, Nova shotgun, Desert Eagle, USP-S, Karambit knife, hold-to-charge HE Frag & Flashbang grenades
 • Authentic recoil patterns, dynamic movement spread, material wall penetration, dropped enemy weapon pickup/swap, and Kevlar + Helmet armor mechanics
@@ -72,8 +72,8 @@ Deploy into Dust Sector and master crisp tactical gunplay in **CS-PROTOCOL**.
 | Mục | Giá trị |
 | --- | --- |
 | Developer | `vominhthongss` |
-| Package / Bundle ID | `com.vominhthongss.csprotocol` |
+| Package / Bundle ID | `com.vominhthongss.cscatdog` |
 | Website / Marketing URL | `https://vominhthongss.github.io` |
-| Support URL | `https://vominhthongss.github.io/cs-protocol/` |
-| Privacy Policy URL | `https://vominhthongss.github.io/cs-protocol/policy.html` |
+| Support URL | `https://vominhthongss.github.io/cs-cat-dog/` |
+| Privacy Policy URL | `https://vominhthongss.github.io/cs-cat-dog/policy.html` |
 | `app-ads.txt` | `https://vominhthongss.github.io/app-ads.txt` |

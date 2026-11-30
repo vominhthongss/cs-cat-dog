@@ -1,4 +1,4 @@
-# Sổ tay Phát hành & Vận hành (Release Runbook) — CS-PROTOCOL
+# Sổ tay Phát hành & Vận hành (Release Runbook) — CS Cat Dog
 
 > **Phạm vi**: Quy trình phát hành Production cho Web (HTML5), Android (Google Play `.aab`), iOS (App Store `.ipa`), kiểm duyệt AdMob/Pháp lý và vận hành xử lý sự cố.  
 > **Nguồn cấu hình tập trung**: `project.godot` (`[application]` & `[app_info]`), `export_presets.cfg`, `scripts/autoload/ad_manager.gd`  
@@ -13,14 +13,14 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
 - [ ] **Bộ Kiểm thử Tự động**: Chạy headless test và xác nhận `0 failed`:
   ```bash
   HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot \
-    --headless --path /Users/minhthong/code/cs-protocol \
+    --headless --path /Users/minhthong/code/cs-cat-dog \
     --script res://tests/run_tests.gd
   ```
 - [ ] **Tăng Phiên bản**: Cập nhật `application/config/version` trong `project.godot` VÀ thông số từng nền tảng trong `export_presets.cfg`:
   - Android: `version/code` (tăng số nguyên) & `version/name`
   - iOS: `application/version` (số build nguyên) & `application/short_version`
 - [ ] **Tài nguyên Store**: Kiểm tra icon và banner trong `assets/icons/` và `store/` còn mới nhất (chạy lại `tools/bake_store_icons.gd` nếu có sửa logo).
-- [ ] **Khóa Package / Bundle ID**: `com.vominhthongss.csprotocol` trong `export_presets.cfg` (**không thể thay đổi sau khi đã upload lên Store**).
+- [ ] **Khóa Package / Bundle ID**: `com.vominhthongss.cscatdog` trong `export_presets.cfg` (**không thể thay đổi sau khi đã upload lên Store**).
 
 ---
 
@@ -33,7 +33,7 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
   ```text
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Xác nhận trang Chính sách bảo mật tại `https://vominhthongss.github.io/cs-protocol/policy.html` truy cập được (mẫu trong `store/privacy_policy_template.md`).
+- [ ] Xác nhận trang Chính sách bảo mật tại `https://vominhthongss.github.io/cs-cat-dog/policy.html` truy cập được (mẫu trong `store/privacy_policy_template.md`).
 - [ ] Xác nhận thông điệp **GDPR** (Android + iOS) và **IDFA explainer** (iOS) đã được **Publish** trong **AdMob → Privacy & messaging**.
 
 ---
@@ -53,24 +53,24 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 
 ---
 
-## 4. Phát hành Android / Google Play (`build/android/CSProtocol.aab`)
+## 4. Phát hành Android / Google Play (`build/android/CSCatDog.aab`)
 
 ### Cấu hình Preset đã chuẩn bị (`export_presets.cfg` → `preset.0`)
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - Kiến trúc `armeabi-v7a` + `arm64-v8a`
-- Package: `com.vominhthongss.csprotocol`, `app_category=2` (Game), `screen/immersive_mode=true`
+- Package: `com.vominhthongss.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
 - Quyền: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Bộ Icon: `icon_192.png` + Adaptive 432×432 Foreground / Background / Monochrome (`assets/icons/`)
 
 ### Các bước thực hiện
 - [ ] Cài Godot 4.7.2 Export Templates và khai **Android SDK Path** + **JDK 17 Path** trong Editor Settings.
 - [ ] Chạy **Project → Install Android Build Template…** (sinh `android/build/`, đã bỏ qua trong `.gitignore`).
-- [ ] Tạo/trỏ release keystore **nằm ngoài thư mục repo** (vd `~/keystores/csprotocol-release.keystore`) vào **Project → Export → Android → Keystore → Release**.
+- [ ] Tạo/trỏ release keystore **nằm ngoài thư mục repo** (vd `~/keystores/cscatdog-release.keystore`) vào **Project → Export → Android → Keystore → Release**.
 - [ ] Cài bản **Debug `.apk`** lên máy Android thật và kiểm tra:
   - Rewarded `+$1500` (Kho Vũ Khí & Game Over) và Interstitial Game Over đều hiện nhãn **Test Ad**.
   - Âm thanh game tự tắt khi quảng cáo phát và khôi phục sạch sau khi đóng.
   - Theo dõi log qua `adb logcat -s godot poing-godot-admob`.
-- [ ] Export Release `.aab` (**bỏ tick _Export With Debug_**) → `build/android/CSProtocol.aab`.
+- [ ] Export Release `.aab` (**bỏ tick _Export With Debug_**) → `build/android/CSCatDog.aab`.
 - [ ] Tải lên **Google Play Console**:
   - Icon `512×512`: `store/play_store_icon_512.png`
   - Ảnh nổi bật `1024×500`: `store/feature_graphic_1024x500.png`
@@ -80,11 +80,11 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 
 ---
 
-## 5. Phát hành iOS / App Store (`build/ios/CSProtocol.ipa`)
+## 5. Phát hành iOS / App Store (`build/ios/CSCatDog.ipa`)
 
 ### Cấu hình Preset đã chuẩn bị (`export_presets.cfg` → `preset.1`)
-- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp yêu cầu AdMob SPM), `bundle_identifier="com.vominhthongss.csprotocol"`
-- Info.plist: `CFBundleDisplayName="CS-PROTOCOL"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, chuỗi song ngữ `NSUserTrackingUsageDescription`
+- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp yêu cầu AdMob SPM), `bundle_identifier="com.vominhthongss.cscatdog"`
+- Info.plist: `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, chuỗi song ngữ `NSUserTrackingUsageDescription`
 - Tuân thủ cử chỉ & Safe Area: `suppress_ui_gesture=true`, căn lề tự động tránh Dynamic Island & Home Indicator ở mọi màn hình, tự `PAUSED` khi ẩn app / mất focus
 - Quyền riêng tư: Khai báo đủ `PrivacyInfo.xcprivacy` cho AdMob + `SKAdNetworkItems` do plugin tự chèn
 - App Icon `1024×1024` RGB8 không alpha (`assets/icons/ios_appstore_1024.png`) + Launch Storyboard `assets/icons/logo_splash.png`

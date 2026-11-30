@@ -1,4 +1,4 @@
-# Câu hỏi Thường gặp & Xử lý Sự cố (FAQ / Troubleshooting) — CS-PROTOCOL
+# Câu hỏi Thường gặp & Xử lý Sự cố (FAQ / Troubleshooting) — CS Cat Dog
 
 > **Đối tượng**: Người chơi, QA và Lập trình viên  
 > **Ngôn ngữ**: [English](../../en/05-operations-history/troubleshooting-faq.md) | Tiếng Việt

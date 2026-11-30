@@ -1,4 +1,4 @@
-# Troubleshooting & FAQ — CS-PROTOCOL
+# Troubleshooting & FAQ — CS Cat Dog
 
 > **Audience**: Players, QA Testers, and Developers  
 > **Language**: English | [Tiếng Việt](../../vi/05-operations-history/troubleshooting-faq.md)

@@ -1,8 +1,8 @@
-# Chính sách bảo mật — CS-PROTOCOL
+# Chính sách bảo mật — CS Cat Dog
 
 *Cập nhật lần cuối: 2026-11-28*
 
-**vominhthongss** ("chúng tôi") phát triển trò chơi **CS-PROTOCOL // Tactical Bot FPS**. Trang này giải thích dữ liệu nào được lưu hoặc thu thập khi bạn sử dụng ứng dụng.
+**vominhthongss** ("chúng tôi") phát triển trò chơi **CS Cat Dog // Tactical Bot FPS**. Trang này giải thích dữ liệu nào được lưu hoặc thu thập khi bạn sử dụng ứng dụng.
 
 ## Dữ liệu chúng tôi lưu
 - Cài đặt cá nhân (ngôn ngữ hiển thị, tùy chọn âm thanh, trạng thái gỡ quảng cáo) được lưu cục bộ **trên thiết bị của bạn** (`user://settings.cfg`). Chúng tôi không truyền dữ liệu cá nhân lên máy chủ riêng.

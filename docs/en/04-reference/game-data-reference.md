@@ -1,4 +1,4 @@
-# Game Data Reference — CS-PROTOCOL
+# Game Data Reference — CS Cat Dog
 
 > **Framework**: Diátaxis (Technical Reference)  
 > **Source of Truth**: `scripts/core/GameTypes.gd`, `scripts/core/GameRules.gd`, `scripts/core/MapData.gd`, `scripts/game/FpsGameController.gd`  

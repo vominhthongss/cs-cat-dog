@@ -1,4 +1,4 @@
-# Release & Operations Runbook — CS-PROTOCOL
+# Release & Operations Runbook — CS Cat Dog
 
 > **Scope**: Production release checklists for Web (HTML5), Android (Google Play `.aab`), and iOS (App Store `.ipa`), plus legal/ad compliance & diagnostics.  
 > **Single Source of Metadata**: `project.godot` (`[application]` & `[app_info]`), `export_presets.cfg`, `scripts/autoload/ad_manager.gd`  
@@ -13,14 +13,14 @@ Before cutting any release artifact:
 - [ ] **Automated Test Suite**: Run headless tests and verify `0 failed`:
   ```bash
   HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot \
-    --headless --path /Users/minhthong/code/cs-protocol \
+    --headless --path /Users/minhthong/code/cs-cat-dog \
     --script res://tests/run_tests.gd
   ```
 - [ ] **Version Bump**: Update `application/config/version` in `project.godot` AND platform version fields in `export_presets.cfg`:
   - Android: `version/code` (increment integer) & `version/name`
   - iOS: `application/version` (build integer) & `application/short_version`
 - [ ] **Store Assets**: Confirm all icons and graphics in `assets/icons/` and `store/` are current (re-bake via `tools/bake_store_icons.gd` if branding changed).
-- [ ] **Package / Bundle ID Lock**: `com.vominhthongss.csprotocol` in `export_presets.cfg` (**immutable once published on Google Play / App Store**).
+- [ ] **Package / Bundle ID Lock**: `com.vominhthongss.cscatdog` in `export_presets.cfg` (**immutable once published on Google Play / App Store**).
 
 ---
 
@@ -33,7 +33,7 @@ Before cutting any release artifact:
   ```text
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Verify live Privacy Policy at `https://vominhthongss.github.io/cs-protocol/policy.html` (template in `store/privacy_policy_template.md`).
+- [ ] Verify live Privacy Policy at `https://vominhthongss.github.io/cs-cat-dog/policy.html` (template in `store/privacy_policy_template.md`).
 - [ ] Verify **GDPR** (Android + iOS) and **IDFA explainer** (iOS) messages are **Published** in **AdMob → Privacy & messaging**.
 
 ---
@@ -53,24 +53,24 @@ Verify at `http://localhost:8000/index.html`:
 
 ---
 
-## 4. Android / Google Play Release (`build/android/CSProtocol.aab`)
+## 4. Android / Google Play Release (`build/android/CSCatDog.aab`)
 
 ### Pre-Configured Preset Details (`export_presets.cfg` → `preset.0`)
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - ABIs: `armeabi-v7a` + `arm64-v8a`
-- Package: `com.vominhthongss.csprotocol`, `app_category=2` (Game), `screen/immersive_mode=true`
+- Package: `com.vominhthongss.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
 - Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Icons: `icon_192.png` + 432×432 Adaptive Foreground / Background / Monochrome (`assets/icons/`)
 
 ### Release Steps
 - [ ] Install Godot 4.7.2 Export Templates and configure **Android SDK Path** + **JDK 17 Path** in Godot Editor Settings.
 - [ ] Run **Project → Install Android Build Template…** (populates `android/build/`, ignored by git).
-- [ ] Generate/locate your release keystore **outside the repository** (e.g., `~/keystores/csprotocol-release.keystore`) and configure it in **Project → Export → Android → Keystore → Release**.
+- [ ] Generate/locate your release keystore **outside the repository** (e.g., `~/keystores/cscatdog-release.keystore`) and configure it in **Project → Export → Android → Keystore → Release**.
 - [ ] Side-load a **Debug `.apk`** on a physical Android device and verify:
   - Rewarded `+$1500` (Buy Menu & Game Over) and Game Over Interstitial display the **Test Ad** label.
   - Game audio mutes during full-screen ads and resumes cleanly afterward.
   - Monitor via `adb logcat -s godot poing-godot-admob`.
-- [ ] Export Release `.aab` (**uncheck _Export With Debug_**) → `build/android/CSProtocol.aab`.
+- [ ] Export Release `.aab` (**uncheck _Export With Debug_**) → `build/android/CSCatDog.aab`.
 - [ ] Upload to **Google Play Console**:
   - App icon `512×512`: `store/play_store_icon_512.png`
   - Feature graphic `1024×500`: `store/feature_graphic_1024x500.png`
@@ -80,11 +80,11 @@ Verify at `http://localhost:8000/index.html`:
 
 ---
 
-## 5. iOS / App Store Release (`build/ios/CSProtocol.ipa`)
+## 5. iOS / App Store Release (`build/ios/CSCatDog.ipa`)
 
 ### Pre-Configured Preset Details (`export_presets.cfg` → `preset.1`)
-- Architecture: `arm64`, `min_ios_version=15.0` (matches AdMob Swift Package Manager requirement), `bundle_identifier="com.vominhthongss.csprotocol"`
-- Info.plist keys: `CFBundleDisplayName="CS-PROTOCOL"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, bilingual `NSUserTrackingUsageDescription`
+- Architecture: `arm64`, `min_ios_version=15.0` (matches AdMob Swift Package Manager requirement), `bundle_identifier="com.vominhthongss.cscatdog"`
+- Info.plist keys: `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, bilingual `NSUserTrackingUsageDescription`
 - System gesture & UX compliance: `suppress_ui_gesture=true`, full Safe Area clearance for Dynamic Island + Home Indicator across all screens, auto-pause on `NOTIFICATION_APPLICATION_PAUSED` / `FOCUS_OUT`
 - Privacy & Attribution: `PrivacyInfo.xcprivacy` data types declared for AdMob + `SKAdNetworkItems` injected by plugin
 - App Icon `1024×1024` RGB8 (no alpha): `assets/icons/ios_appstore_1024.png` + Launch Storyboard `assets/icons/logo_splash.png`

@@ -1,4 +1,4 @@
-# Hướng dẫn Người chơi (User Guide) — CS-PROTOCOL
+# Hướng dẫn Người chơi (User Guide) — CS Cat Dog
 
 > **Phương pháp**: Diátaxis (Hướng dẫn sử dụng & Mẹo chiến thuật)  
 > **Phiên bản game**: 1.0.0  
@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Chào mừng đến với CS-PROTOCOL
+## 1. Chào mừng đến với CS Cat Dog
 
-**CS-PROTOCOL** là tựa game bắn súng chiến thuật 3D ngoại tuyến (offline) tối ưu cho cả **Máy tính** (Chuột & Bàn phím) và **Điện thoại / Trình duyệt di động** (Joycon cảm ứng đa điểm). Hãy chọn phe, chọn 1 trong 6 đấu trường, thiết lập quân số lên tới **10v10**, làm chủ độ giật và lựu đạn gồng lực để đánh bại đội hình Bot AI thông minh qua các trận đấu 5 hiệp.
+**CS Cat Dog** là tựa game bắn súng chiến thuật 3D ngoại tuyến (offline) tối ưu cho cả **Máy tính** (Chuột & Bàn phím) và **Điện thoại / Trình duyệt di động** (Joycon cảm ứng đa điểm). Hãy chọn phe, chọn 1 trong 6 đấu trường, thiết lập quân số lên tới **10v10**, làm chủ độ giật và lựu đạn gồng lực để đánh bại đội hình Bot AI thông minh qua các trận đấu 5 hiệp.
 
 ---
 

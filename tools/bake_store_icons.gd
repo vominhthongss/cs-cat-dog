@@ -148,7 +148,7 @@ func _make_feature_graphic_svg() -> String:
   </g>
   <!-- Tactical bars & typography -->
   <rect x="440" y="138" width="140" height="8" rx="4" fill="#f59e0b"/>
-  <text x="440" y="232" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="68" fill="#faf5eb" letter-spacing="4">CS-PROTOCOL</text>
+  <text x="440" y="232" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="68" fill="#faf5eb" letter-spacing="4">CS Cat Dog</text>
   <text x="442" y="286" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="24" fill="#fbbf24" letter-spacing="3">TACTICAL 3D BOT FPS · DUST SECTOR</text>
   <text x="442" y="340" font-family="Arial, Helvetica, sans-serif" font-size="20" fill="#d6c7b2">10 Tactical Weapons · Wall Penetration · Smart Utility AI Bots</text>
 </svg>"""

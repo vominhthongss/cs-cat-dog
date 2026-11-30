@@ -1,8 +1,8 @@
-# Đặc tả Yêu cầu Phần mềm (SRS) — CS-PROTOCOL
+# Đặc tả Yêu cầu Phần mềm (SRS) — CS Cat Dog
 
 > **Tiêu chuẩn**: IEEE 29148:2018  
 > **Phiên bản tài liệu**: 1.0.0  
-> **Sản phẩm**: CS-PROTOCOL // Tactical Bot FPS (`v1.0.0`)  
+> **Sản phẩm**: CS Cat Dog // Tactical Bot FPS (`v1.0.0`)  
 > **Engine**: Godot 4.7.2 (`GL Compatibility`)  
 > **Ngôn ngữ**: [English](../../en/01-requirements/srs.md) | Tiếng Việt
 
@@ -11,10 +11,10 @@
 ## 1. Giới thiệu
 
 ### 1.1 Mục đích
-Tài liệu Đặc tả Yêu cầu Phần mềm (SRS) này định nghĩa đầy đủ các yêu cầu chức năng, yêu cầu phi chức năng, giao diện bên ngoài và ràng buộc thiết kế của **CS-PROTOCOL** — tựa game bắn súng góc nhìn thứ nhất (FPS) chiến thuật 3D đa nền tảng xây dựng trên Godot 4.7.2. Đây là chuẩn đối chiếu thống nhất cho đội ngũ phát triển, kiểm thử tự động (`tests/run_tests.gd`), phát hành và mở rộng tính năng về sau.
+Tài liệu Đặc tả Yêu cầu Phần mềm (SRS) này định nghĩa đầy đủ các yêu cầu chức năng, yêu cầu phi chức năng, giao diện bên ngoài và ràng buộc thiết kế của **CS Cat Dog** — tựa game bắn súng góc nhìn thứ nhất (FPS) chiến thuật 3D đa nền tảng xây dựng trên Godot 4.7.2. Đây là chuẩn đối chiếu thống nhất cho đội ngũ phát triển, kiểm thử tự động (`tests/run_tests.gd`), phát hành và mở rộng tính năng về sau.
 
 ### 1.2 Phạm vi sản phẩm
-CS-PROTOCOL mang lại trải nghiệm bắn súng chiến thuật ngoại tuyến (offline) cùng đồng minh và kẻ địch Bot Utility-AI trên **6 bản đồ 3D có chủ đề riêng** và **2 chế độ chơi** (Đặt Bom và Đấu Đội), hỗ trợ quy mô lên đến **10v10**. Toàn bộ hình học 3D đấu trường, 10 mô hình vũ khí viewmodel, nhân vật (Chó Cảnh Sát CT & Mèo Ăn Cướp T), texture bề mặt, biểu tượng vũ khí trong Kho Vũ Khí và 22 hiệu ứng âm thanh cốt lõi đều được sinh thủ tục (procedural) lúc khởi động, kết hợp cùng 12 tệp giọng đọc thông báo theo phe dung lượng nhỏ.
+CS Cat Dog mang lại trải nghiệm bắn súng chiến thuật ngoại tuyến (offline) cùng đồng minh và kẻ địch Bot Utility-AI trên **6 bản đồ 3D có chủ đề riêng** và **2 chế độ chơi** (Đặt Bom và Đấu Đội), hỗ trợ quy mô lên đến **10v10**. Toàn bộ hình học 3D đấu trường, 10 mô hình vũ khí viewmodel, nhân vật (Chó Cảnh Sát CT & Mèo Ăn Cướp T), texture bề mặt, biểu tượng vũ khí trong Kho Vũ Khí và 22 hiệu ứng âm thanh cốt lõi đều được sinh thủ tục (procedural) lúc khởi động, kết hợp cùng 12 tệp giọng đọc thông báo theo phe dung lượng nhỏ.
 
 Nền tảng mục tiêu:
 - **Desktop**: macOS, Windows, Linux
@@ -47,7 +47,7 @@ Nền tảng mục tiêu:
 ## 2. Mô tả Tổng quan
 
 ### 2.1 Bối cảnh sản phẩm
-CS-PROTOCOL là ứng dụng client độc lập, không phụ thuộc máy chủ trò chơi (zero backend). Toàn bộ mô phỏng vật lý, Bot AI, dựng hình 3D, sinh tài nguyên thủ tục, tổng hợp âm thanh và lưu trữ cài đặt đều chạy cục bộ trên thiết bị. Tích hợp mạng bên ngoài duy nhất là **Google AdMob** (chỉ trên Android/iOS) thông qua plugin Poing Studios AdMob (`v5.1.0`) phục vụ quảng cáo thưởng tự nguyện (Rewarded), quảng cáo xen kẽ có kiểm soát tại Game Over (Interstitial) và quản lý đồng ý quyền riêng tư UMP/GDPR.
+CS Cat Dog là ứng dụng client độc lập, không phụ thuộc máy chủ trò chơi (zero backend). Toàn bộ mô phỏng vật lý, Bot AI, dựng hình 3D, sinh tài nguyên thủ tục, tổng hợp âm thanh và lưu trữ cài đặt đều chạy cục bộ trên thiết bị. Tích hợp mạng bên ngoài duy nhất là **Google AdMob** (chỉ trên Android/iOS) thông qua plugin Poing Studios AdMob (`v5.1.0`) phục vụ quảng cáo thưởng tự nguyện (Rewarded), quảng cáo xen kẽ có kiểm soát tại Game Over (Interstitial) và quản lý đồng ý quyền riêng tư UMP/GDPR.
 
 ### 2.2 Nhóm người dùng mục tiêu
 

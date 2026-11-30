@@ -1,6 +1,6 @@
-# Lịch sử Thay đổi (Changelog) — CS-PROTOCOL
+# Lịch sử Thay đổi (Changelog) — CS Cat Dog
 
-Mọi thay đổi đáng chú ý của **CS-PROTOCOL // Tactical Bot FPS** được ghi nhận tại đây.  
+Mọi thay đổi đáng chú ý của **CS Cat Dog // Tactical Bot FPS** được ghi nhận tại đây.  
 Định dạng tuân theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > **Ngôn ngữ**: [English](../../en/05-operations-history/changelog.md) | Tiếng Việt

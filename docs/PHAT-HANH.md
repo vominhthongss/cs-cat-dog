@@ -1,4 +1,4 @@
-# Checklist phát hành CS-PROTOCOL lên Google Play, App Store & Web
+# Checklist phát hành CS Cat Dog lên Google Play, App Store & Web
 
 Áp dụng đúng cấu trúc và tiêu chuẩn phát hành từ dự án mẫu `lofi-garden`.
 
@@ -7,7 +7,7 @@
 > - Người làm, website, đường dẫn chính sách: mục `[app_info]` (`developer`, `website`, `privacy_policy_path`, `support_email`).
 > - Code đọc qua `scripts/util/app_info.gd` (`AppInfo.game_name()`, `developer()`, `privacy_url()`).
 > - App ID AdMob: mục `[admob]`. Ad Unit ID: `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
-> - Package / Bundle ID: `export_presets.cfg` (`com.vominhthongss.csprotocol`) — **upload lên Store rồi là không đổi được nữa**.
+> - Package / Bundle ID: `export_presets.cfg` (`com.vominhthongss.cscatdog`) — **upload lên Store rồi là không đổi được nữa**.
 
 ---
 
@@ -25,16 +25,16 @@
   ```
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Đăng trang chính sách bảo mật tại `https://vominhthongss.github.io/cs-protocol/policy.html` (mẫu trong `store/privacy_policy_template.md`).
+- [ ] Đăng trang chính sách bảo mật tại `https://vominhthongss.github.io/cs-cat-dog/policy.html` (mẫu trong `store/privacy_policy_template.md`).
 - [ ] Publish thông điệp **GDPR** (+ **IDFA** cho iOS) trong **AdMob → Privacy & messaging**.
 
 ---
 
-## 3. Android / Google Play (`build/android/CSProtocol.aab`)
+## 3. Android / Google Play (`build/android/CSCatDog.aab`)
 
 Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
-- Kiến trúc `armeabi-v7a` + `arm64-v8a`, `package/unique_name="com.vominhthongss.csprotocol"`
+- Kiến trúc `armeabi-v7a` + `arm64-v8a`, `package/unique_name="com.vominhthongss.cscatdog"`
 - `package/app_category=2` (Game), `screen/immersive_mode=true` (toàn màn hình FPS, không dùng Banner)
 - Quyền: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Đủ bộ Launcher Icon 192×192 và Adaptive Icon 432×432 (`assets/icons/`)
@@ -42,9 +42,9 @@ Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 ### Các bước thực hiện
 - [ ] Trong Godot: **Editor → Manage Export Templates** (bản 4.7.2) và khai **Android SDK Path** + **Java SDK Path (JDK 17)** trong Editor Settings.
 - [ ] Trong Godot: **Project → Install Android Build Template…** (tạo `android/build/`, đã được `.gitignore`).
-- [ ] Tạo release keystore ngoài thư mục repo (vd `~/keystores/csprotocol-release.keystore`) và khai trong **Project → Export → Android → Keystore → Release**.
+- [ ] Tạo release keystore ngoài thư mục repo (vd `~/keystores/cscatdog-release.keystore`) và khai trong **Project → Export → Android → Keystore → Release**.
 - [ ] Thử nghiệm trên máy thật bằng bản Debug `.apk` (kiểm tra Rewarded `+$1500` ở Kho Vũ Khí / Game Over và Interstitial đều hiện nhãn **Test Ad**).
-- [ ] Export `.aab` (bỏ tick *Export With Debug*) → `build/android/CSProtocol.aab`.
+- [ ] Export `.aab` (bỏ tick *Export With Debug*) → `build/android/CSCatDog.aab`.
 - [ ] Upload lên **Google Play Console**:
   - Icon 512×512: `store/play_store_icon_512.png`
   - Ảnh nổi bật: `store/feature_graphic_1024x500.png`
@@ -54,11 +54,11 @@ Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 
 ---
 
-## 4. iOS / App Store (`build/ios/CSProtocol.ipa`)
+## 4. iOS / App Store (`build/ios/CSCatDog.ipa`)
 
 Preset `iOS` trong `export_presets.cfg` đã cấu hình sẵn:
-- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp AdMob SPM), `bundle_identifier="com.vominhthongss.csprotocol"`
-- `CFBundleDisplayName="CS-PROTOCOL"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, `NSUserTrackingUsageDescription` song ngữ trong `additional_plist_content`
+- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp AdMob SPM), `bundle_identifier="com.vominhthongss.cscatdog"`
+- `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, `NSUserTrackingUsageDescription` song ngữ trong `additional_plist_content`
 - `display/window/ios/suppress_ui_gesture=true` (tránh vuốt nhầm thanh Home khi bắn FPS) và UI tự tôn trọng Safe Area (Dynamic Island + Home Indicator) ở tất cả màn hình (Title, HUD, Buy Menu, Pause, Game Over)
 - Tự động chuyển `PAUSED` khi app bị ẩn / có cuộc gọi đến (`NOTIFICATION_APPLICATION_PAUSED` / `NOTIFICATION_APPLICATION_FOCUS_OUT`)
 - Đầy đủ khai báo **App Privacy (`PrivacyInfo.xcprivacy`)** cho AdMob và `SKAdNetworkItems` (tự chèn bởi plugin)

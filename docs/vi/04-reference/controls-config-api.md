@@ -1,4 +1,4 @@
-# Tài liệu Tra cứu Điều khiển, Cấu hình & API — CS-PROTOCOL
+# Tài liệu Tra cứu Điều khiển, Cấu hình & API — CS Cat Dog
 
 > **Phương pháp**: Diátaxis (Tài liệu tra cứu kỹ thuật)  
 > **Ngôn ngữ**: [English](../../en/04-reference/controls-config-api.md) | Tiếng Việt
@@ -47,7 +47,7 @@ Các phím trực tiếp xử lý trong `FpsGameController._unhandled_input()` /
 
 | Mục | Khóa | Giá trị / Mục đích |
 | --- | --- | --- |
-| `[application]` | `config/name`, `config/version`, `run/main_scene` | `"CS-PROTOCOL // Tactical Bot FPS"`, `"1.0.0"`, `"res://scenes/Main.tscn"` |
+| `[application]` | `config/name`, `config/version`, `run/main_scene` | `"CS Cat Dog // Tactical Bot FPS"`, `"1.0.0"`, `"res://scenes/Main.tscn"` |
 | `[app_info]` | `short_name`, `developer`, `website`, `privacy_policy_path`, `support_email` | Đọc qua `AppInfo` (`scripts/util/app_info.gd`). Một nguồn duy nhất cho thông tin Store & Chính sách bảo mật. |
 | `[admob]` | `general/android/app_id`, `general/ios/app_id` | App ID Google AdMob (thay mã mẫu có dấu `~` bằng App ID thật trước khi nộp Store). |
 | `[autoload]` | `TacticalAudio`, `AdManager` | Singleton toàn cục nạp trước `Main.tscn`. |

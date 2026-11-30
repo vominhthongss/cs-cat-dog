@@ -1,6 +1,6 @@
-# Changelog — CS-PROTOCOL
+# Changelog — CS Cat Dog
 
-All notable changes to **CS-PROTOCOL // Tactical Bot FPS** are documented in this file.  
+All notable changes to **CS Cat Dog // Tactical Bot FPS** are documented in this file.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > **Language**: English | [Tiếng Việt](../../vi/05-operations-history/changelog.md)

@@ -1,4 +1,4 @@
-# Google AdMob Setup Guide (A–Z) — CS-PROTOCOL
+# Google AdMob Setup Guide (A–Z) — CS Cat Dog
 
 > **Framework**: Diátaxis (How-To Guide)  
 > **Plugin**: Poing Studios AdMob `v5.1.0` (`addons/admob/`, pre-installed for Godot 4.7.2 Android & iOS)  
@@ -51,8 +51,8 @@ Additional safety behaviors implemented in `scripts/autoload/ad_manager.gd`:
 ## 3. Creating Apps & Ad Units in Google AdMob Console
 
 1. Sign in to [https://admob.google.com](https://admob.google.com) → **Apps → Add app**:
-   - Create an **Android** app (`CS-PROTOCOL`) → copy the **Android App ID** (`ca-app-pub-XXXX~YYYY`).
-   - Create an **iOS** app (`CS-PROTOCOL`) → copy the **iOS App ID** (`ca-app-pub-XXXX~ZZZZ`).
+   - Create an **Android** app (`CS Cat Dog`) → copy the **Android App ID** (`ca-app-pub-XXXX~YYYY`).
+   - Create an **iOS** app (`CS Cat Dog`) → copy the **iOS App ID** (`ca-app-pub-XXXX~ZZZZ`).
 2. Inside **each** app, go to **Ad units → Add ad unit** and create **2 ad units**:
    - **Interstitial** (e.g., `cs_interstitial`)
    - **Rewarded** (e.g., `cs_rewarded`)
@@ -74,7 +74,7 @@ Additional safety behaviors implemented in `scripts/autoload/ad_manager.gd`:
    google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
    ```
    *(Replace the publisher ID if publishing under a different AdMob account.)*
-2. **Privacy Policy Page**: Publish the policy based on `store/privacy_policy_template.md` at `https://vominhthongss.github.io/cs-protocol/policy.html` (or update `[app_info]` in `project.godot`).
+2. **Privacy Policy Page**: Publish the policy based on `store/privacy_policy_template.md` at `https://vominhthongss.github.io/cs-cat-dog/policy.html` (or update `[app_info]` in `project.godot`).
 3. **AdMob Privacy & Messaging**:
    - In **AdMob → Privacy & messaging**, create and **Publish** a **European regulations (GDPR)** message for both Android and iOS apps.
    - Create and **Publish** an **IDFA explainer (ATT)** message for the iOS app. (`export_presets.cfg` already provides bilingual `NSUserTrackingUsageDescription` and `PrivacyInfo.xcprivacy` data declarations.)

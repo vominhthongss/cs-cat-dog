@@ -1,8 +1,8 @@
-# Software Requirements Specification (SRS) — CS-PROTOCOL
+# Software Requirements Specification (SRS) — CS Cat Dog
 
 > **Standard**: IEEE 29148:2018  
 > **Document Version**: 1.0.0  
-> **Product**: CS-PROTOCOL // Tactical Bot FPS (`v1.0.0`)  
+> **Product**: CS Cat Dog // Tactical Bot FPS (`v1.0.0`)  
 > **Engine**: Godot 4.7.2 (`GL Compatibility`)  
 > **Language**: English | [Tiếng Việt](../../vi/01-requirements/srs.md)
 
@@ -11,10 +11,10 @@
 ## 1. Introduction
 
 ### 1.1 Purpose
-This Software Requirements Specification (SRS) defines the functional requirements, non-functional requirements, external interfaces, and operational constraints for **CS-PROTOCOL**, a cross-platform 3D tactical first-person shooter (FPS) built on Godot 4.7.2. It serves as the single authoritative baseline for engineering, QA automation (`tests/run_tests.gd`), release engineering, and future feature development.
+This Software Requirements Specification (SRS) defines the functional requirements, non-functional requirements, external interfaces, and operational constraints for **CS Cat Dog**, a cross-platform 3D tactical first-person shooter (FPS) built on Godot 4.7.2. It serves as the single authoritative baseline for engineering, QA automation (`tests/run_tests.gd`), release engineering, and future feature development.
 
 ### 1.2 Scope
-CS-PROTOCOL delivers offline, single-player tactical team combat with Utility-AI allied and hostile bots across **6 procedurally themed 3D arenas** and **2 game modes** (Bomb Defusal and Team Battle), supporting up to **10v10** matches. All 3D geometry, weapon viewmodels, character rigs (CT Police Dogs & T Robber Cats), surface textures, weapon buy-menu thumbnails, and 22 core sound effects are procedurally generated at runtime, paired with 12 lightweight faction voice announcer clips.
+CS Cat Dog delivers offline, single-player tactical team combat with Utility-AI allied and hostile bots across **6 procedurally themed 3D arenas** and **2 game modes** (Bomb Defusal and Team Battle), supporting up to **10v10** matches. All 3D geometry, weapon viewmodels, character rigs (CT Police Dogs & T Robber Cats), surface textures, weapon buy-menu thumbnails, and 22 core sound effects are procedurally generated at runtime, paired with 12 lightweight faction voice announcer clips.
 
 Supported target platforms:
 - **Desktop**: macOS, Windows, Linux
@@ -47,7 +47,7 @@ Supported target platforms:
 ## 2. Overall Description
 
 ### 2.1 Product Perspective
-CS-PROTOCOL is a standalone client application with zero game-server backend dependencies. All simulation, bot AI, rendering, procedural asset generation, audio synthesis, and local settings persistence run on-device. The sole external network integration is **Google AdMob** (Android/iOS only) via the Poing Studios AdMob plugin (`v5.1.0`) for opt-in Rewarded video ads, rate-limited Game Over Interstitials, and UMP/GDPR privacy consent.
+CS Cat Dog is a standalone client application with zero game-server backend dependencies. All simulation, bot AI, rendering, procedural asset generation, audio synthesis, and local settings persistence run on-device. The sole external network integration is **Google AdMob** (Android/iOS only) via the Poing Studios AdMob plugin (`v5.1.0`) for opt-in Rewarded video ads, rate-limited Game Over Interstitials, and UMP/GDPR privacy consent.
 
 ### 2.2 User Classes & Characteristics
 

@@ -1,4 +1,4 @@
-# Architecture Decision Records (ADR) — CS-PROTOCOL
+# Architecture Decision Records (ADR) — CS Cat Dog
 
 > **Format**: Lightweight ADR (Context · Decision · Consequences)  
 > **Language**: English | [Tiếng Việt](../../vi/02-architecture-design/adr.md)
@@ -19,7 +19,7 @@
 ## ADR-002: GL Compatibility Renderer Across All Platforms
 
 - **Status**: Accepted
-- **Context**: Godot 4 offers `Forward+`, `Mobile`, and `GL Compatibility`. CS-PROTOCOL targets WebGL2 browsers, older Android devices (`min_sdk=24`), iOS (`15.0+`), and desktop machines from one unified codebase.
+- **Context**: Godot 4 offers `Forward+`, `Mobile`, and `GL Compatibility`. CS Cat Dog targets WebGL2 browsers, older Android devices (`min_sdk=24`), iOS (`15.0+`), and desktop machines from one unified codebase.
 - **Decision**: Standardize on `gl_compatibility` (`project.godot` for both desktop and mobile) with `msaa_3d=1` and ETC2/ASTC VRAM compression.
 - **Consequences**:
   - **Pros**: Single lighting/material look across Desktop, Web, Android, and iOS; reliable WebGL2 support without shader fallbacks.
@@ -41,7 +41,7 @@
 ## ADR-004: Removal of Banner Ads; Focus on Opt-in Rewarded + Paced Game Over Interstitial
 
 - **Status**: Accepted
-- **Context**: CS-PROTOCOL is a landscape-only tactical FPS. Banner ads consume scarce vertical HUD real estate, cause accidental clicks near touch/slot controls (Invalid Traffic policy risk), and consume WebView RAM on budget Android phones.
+- **Context**: CS Cat Dog is a landscape-only tactical FPS. Banner ads consume scarce vertical HUD real estate, cause accidental clicks near touch/slot controls (Invalid Traffic policy risk), and consume WebView RAM on budget Android phones.
 - **Decision**: Permanently remove Banner ads from `AdManagerNode` (verified by automated test assertions). Monetize exclusively through:
   1. **Rewarded Video**: `+$1,500` in Buy Menu and `+$1,500` Next Match on Game Over.
   2. **Interstitial**: Only when leaving Game Over (`Play Again` / `Main Menu`), gated by `120s` session grace, `180s` cooldown, and `6/session` cap.

@@ -1,4 +1,4 @@
-# Player User Guide — CS-PROTOCOL
+# Player User Guide — CS Cat Dog
 
 > **Framework**: Diátaxis (User Guide & Tactical How-To)  
 > **Game Version**: 1.0.0  
@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Welcome to CS-PROTOCOL
+## 1. Welcome to CS Cat Dog
 
-**CS-PROTOCOL** is a fast-paced, offline 3D tactical bot FPS built for both **Desktop** (mouse & keyboard) and **Mobile / Mobile Web** (multi-touch joycon). Choose your faction, pick one of 6 arenas, configure squad sizes up to **10v10**, master recoil and grenade throws, and outplay Utility-AI squads across 5-round matches.
+**CS Cat Dog** is a fast-paced, offline 3D tactical bot FPS built for both **Desktop** (mouse & keyboard) and **Mobile / Mobile Web** (multi-touch joycon). Choose your faction, pick one of 6 arenas, configure squad sizes up to **10v10**, master recoil and grenade throws, and outplay Utility-AI squads across 5-round matches.
 
 ---
 

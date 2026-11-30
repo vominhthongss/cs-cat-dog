@@ -1,4 +1,4 @@
-# Developer Guide — CS-PROTOCOL
+# Developer Guide — CS Cat Dog
 
 > **Framework**: Diátaxis (Tutorials & How-To Guides)  
 > **Engine**: Godot 4.7.2 (`GL Compatibility`)  
@@ -29,12 +29,12 @@
 
 ## 2. Running the Automated Headless Test Suite
 
-CS-PROTOCOL ships with a comprehensive headless test suite (`tests/run_tests.gd`, **344 assertions**) covering ballistics, recoil, dynamic spread, AABB physics, Utility AI, bilingual localization, procedural icons, AdMob & release asset config, multi-touch math, macOS `Ctrl+Click`, AWP bolt-rescope, hold-to-charge grenades, bot weapon drops/pickups, iOS Safe Area, 6 maps, 10v10 factions, Bomb Defusal, kill badges, 3s freeze countdown, sharp-corner UI, and the Joycon Layout Editor.
+CS Cat Dog ships with a comprehensive headless test suite (`tests/run_tests.gd`, **344 assertions**) covering ballistics, recoil, dynamic spread, AABB physics, Utility AI, bilingual localization, procedural icons, AdMob & release asset config, multi-touch math, macOS `Ctrl+Click`, AWP bolt-rescope, hold-to-charge grenades, bot weapon drops/pickups, iOS Safe Area, 6 maps, 10v10 factions, Bomb Defusal, kill badges, 3s freeze countdown, sharp-corner UI, and the Joycon Layout Editor.
 
 Run on macOS:
 ```bash
 HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot \
-  --headless --path /Users/minhthong/code/cs-protocol \
+  --headless --path /Users/minhthong/code/cs-cat-dog \
   --script res://tests/run_tests.gd
 ```
 
@@ -50,7 +50,7 @@ Expected final output:
 ## 3. Project Layout Overview
 
 ```text
-cs-protocol/
+cs-cat-dog/
 ├── project.godot                # Engine config, input map, [app_info], [admob], autoloads
 ├── export_presets.cfg           # Android (.aab), iOS (.ipa), Web (HTML5) presets
 ├── scenes/Main.tscn             # Single entry scene (FpsGameController + GameUI)

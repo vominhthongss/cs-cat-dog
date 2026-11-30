@@ -1,4 +1,4 @@
-# Hướng dẫn Setup Quảng cáo AdMob từ A đến Z — CS-PROTOCOL
+# Hướng dẫn Setup Quảng cáo AdMob từ A đến Z — CS Cat Dog
 
 > **Phương pháp**: Diátaxis (Hướng dẫn thực hành)  
 > **Plugin**: Poing Studios AdMob `v5.1.0` (`addons/admob/`, đã cài sẵn cho Godot 4.7.2 Android & iOS)  
@@ -51,8 +51,8 @@ Các cơ chế bảo vệ khác trong `scripts/autoload/ad_manager.gd`:
 ## 3. Tạo App & Ad Unit trên Google AdMob Console
 
 1. Truy cập [https://admob.google.com](https://admob.google.com) → **Apps → Add app**:
-   - Tạo app **Android** (`CS-PROTOCOL`) → lấy **Android App ID** (`ca-app-pub-XXXX~YYYY`).
-   - Tạo app **iOS** (`CS-PROTOCOL`) → lấy **iOS App ID** (`ca-app-pub-XXXX~ZZZZ`).
+   - Tạo app **Android** (`CS Cat Dog`) → lấy **Android App ID** (`ca-app-pub-XXXX~YYYY`).
+   - Tạo app **iOS** (`CS Cat Dog`) → lấy **iOS App ID** (`ca-app-pub-XXXX~ZZZZ`).
 2. Trong **mỗi** app, vào **Ad units → Add ad unit**, tạo **2 đơn vị**:
    - **Interstitial** (vd: `cs_interstitial`)
    - **Rewarded** (vd: `cs_rewarded`)
@@ -74,7 +74,7 @@ Các cơ chế bảo vệ khác trong `scripts/autoload/ad_manager.gd`:
    google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
    ```
    *(Thay Publisher ID nếu bạn phát hành dưới tài khoản AdMob khác.)*
-2. **Trang Chính sách bảo mật**: Xuất bản từ mẫu `store/privacy_policy_template.md` tại `https://vominhthongss.github.io/cs-protocol/policy.html` (hoặc cập nhật `[app_info]` trong `project.godot`).
+2. **Trang Chính sách bảo mật**: Xuất bản từ mẫu `store/privacy_policy_template.md` tại `https://vominhthongss.github.io/cs-cat-dog/policy.html` (hoặc cập nhật `[app_info]` trong `project.godot`).
 3. **AdMob Privacy & Messaging**:
    - Trong **AdMob → Privacy & messaging**, tạo và **Publish** thông điệp **European regulations (GDPR)** cho cả Android và iOS.
    - Tạo và **Publish** thông điệp **IDFA explainer (ATT)** cho iOS (`export_presets.cfg` đã khai sẵn `NSUserTrackingUsageDescription` song ngữ và khai báo dữ liệu `PrivacyInfo.xcprivacy`).

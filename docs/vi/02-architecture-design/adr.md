@@ -1,4 +1,4 @@
-# Nhật ký Quyết định Kiến trúc (ADR) — CS-PROTOCOL
+# Nhật ký Quyết định Kiến trúc (ADR) — CS Cat Dog
 
 > **Định dạng**: ADR gọn nhẹ (Bối cảnh · Quyết định · Hệ quả)  
 > **Ngôn ngữ**: [English](../../en/02-architecture-design/adr.md) | Tiếng Việt
@@ -19,7 +19,7 @@
 ## ADR-002: Thống nhất Renderer `GL Compatibility` trên mọi nền tảng
 
 - **Trạng thái**: Đã phê duyệt (Accepted)
-- **Bối cảnh**: Godot 4 hỗ trợ `Forward+`, `Mobile` và `GL Compatibility`. CS-PROTOCOL cần chạy đồng nhất trên trình duyệt WebGL2, máy Android đời cũ (`min_sdk=24`), iOS (`15.0+`) và Desktop từ cùng một codebase.
+- **Bối cảnh**: Godot 4 hỗ trợ `Forward+`, `Mobile` và `GL Compatibility`. CS Cat Dog cần chạy đồng nhất trên trình duyệt WebGL2, máy Android đời cũ (`min_sdk=24`), iOS (`15.0+`) và Desktop từ cùng một codebase.
 - **Quyết định**: Chuẩn hóa `gl_compatibility` trong `project.godot` cho cả Desktop lẫn Mobile, bật `msaa_3d=1` và nén VRAM ETC2/ASTC.
 - **Hệ quả**:
   - **Ưu điểm**: Màu sắc và ánh sáng đồng nhất giữa Desktop, Web, Android và iOS; tương thích WebGL2 ổn định không phải bảo trì nhiều nhánh shader.
@@ -41,7 +41,7 @@
 ## ADR-004: Loại bỏ hoàn toàn Banner; Tập trung Rewarded tự nguyện & Interstitial tại Game Over
 
 - **Trạng thái**: Đã phê duyệt (Accepted)
-- **Bối cảnh**: CS-PROTOCOL chơi cố định ở màn hình ngang (Landscape). Quảng cáo Banner chiếm diện tích dọc quý giá, dễ bị người chơi chạm nhầm khi thao tác HUD/cảm ứng (nguy cơ bị phạt Invalid Traffic) và ngốn RAM WebView trên điện thoại giá rẻ.
+- **Bối cảnh**: CS Cat Dog chơi cố định ở màn hình ngang (Landscape). Quảng cáo Banner chiếm diện tích dọc quý giá, dễ bị người chơi chạm nhầm khi thao tác HUD/cảm ứng (nguy cơ bị phạt Invalid Traffic) và ngốn RAM WebView trên điện thoại giá rẻ.
 - **Quyết định**: Xóa bỏ hoàn toàn Banner khỏi `AdManagerNode` (được bảo vệ bằng assertion trong test tự động). Chỉ sử dụng:
   1. **Rewarded Video**: `+$1,500` trong Kho Vũ Khí và `+$1,500` cho trận sau ở Game Over.
   2. **Interstitial**: Chỉ kích hoạt khi rời màn hình Game Over (**Chơi lại** / **Menu chính**), giới hạn `120s` ân hạn đầu phiên, giãn cách `180s` và tối đa `6` lần/phiên.

@@ -1,6 +1,6 @@
-# Architecture Requirements & Design Document (ARD) — CS-PROTOCOL
+# Architecture Requirements & Design Document (ARD) — CS Cat Dog
 
-- **Dự án**: CS-PROTOCOL // Tactical Bot FPS (`v1.0.0`)
+- **Dự án**: CS Cat Dog // Tactical Bot FPS (`v1.0.0`)
 - **Engine**: Godot 4.7.2 (`GL Compatibility` renderer)
 - **Nền tảng mục tiêu**: Desktop (macOS / Windows / Linux), Web (HTML5 / WebGL — hỗ trợ cả Desktop Web & Mobile Web), Android, iOS
 - **Định hướng màn hình**: Landscape (`1280×720`, stretch `canvas_items` / `expand`, `sensor_landscape`)
@@ -169,13 +169,13 @@ flowchart TD
 ### 6.1. Bộ Kiểm thử Tự động (`tests/run_tests.gd`)
 Chạy headless không cần mở GUI (hiện gồm **170 assertions**):
 ```bash
-HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot --headless --path /Users/minhthong/code/cs-protocol --script res://tests/run_tests.gd
+HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot --headless --path /Users/minhthong/code/cs-cat-dog --script res://tests/run_tests.gd
 ```
 Bao phủ: đạn đạo & xuyên tường, pattern giật, spread động & độ chính xác AWP, kinh tế mua đồ, va chạm AABB, Utility AI Bot, đa ngôn ngữ VI/EN, icon vũ khí, cấu hình AdMob & release assets, đa điểm TouchControls, crouch-fire macOS, gồng ném lựu đạn xa, bot chết rơi súng & nhặt đổi, và cache UI StyleBox.
 
 ### 6.2. Xuất bản Web / Mobile
 - **Web Release**:
   ```bash
-  /Applications/Godot.app/Contents/MacOS/Godot --headless --path /Users/minhthong/code/cs-protocol --export-release Web /Users/minhthong/code/cs-protocol/build/web/index.html
+  /Applications/Godot.app/Contents/MacOS/Godot --headless --path /Users/minhthong/code/cs-cat-dog --export-release Web /Users/minhthong/code/cs-cat-dog/build/web/index.html
   ```
 - **Android / iOS & Store Checklist**: Xem chi tiết tại `docs/PHAT-HANH.md` và `docs/QUANG-CAO-A-Z.md`.

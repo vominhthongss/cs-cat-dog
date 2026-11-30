@@ -1,4 +1,4 @@
-# Controls, Configuration & Module API Reference — CS-PROTOCOL
+# Controls, Configuration & Module API Reference — CS Cat Dog
 
 > **Framework**: Diátaxis (Technical Reference)  
 > **Language**: English | [Tiếng Việt](../../vi/04-reference/controls-config-api.md)
@@ -47,7 +47,7 @@ Additional direct keys handled in `FpsGameController._unhandled_input()` / `_upd
 
 | Section | Key | Current Value / Purpose |
 | --- | --- | --- |
-| `[application]` | `config/name`, `config/version`, `run/main_scene` | `"CS-PROTOCOL // Tactical Bot FPS"`, `"1.0.0"`, `"res://scenes/Main.tscn"` |
+| `[application]` | `config/name`, `config/version`, `run/main_scene` | `"CS Cat Dog // Tactical Bot FPS"`, `"1.0.0"`, `"res://scenes/Main.tscn"` |
 | `[app_info]` | `short_name`, `developer`, `website`, `privacy_policy_path`, `support_email` | Read via `AppInfo` (`scripts/util/app_info.gd`). Single source of truth for store & privacy links. |
 | `[admob]` | `general/android/app_id`, `general/ios/app_id` | Google AdMob App IDs (replace Google sample `~` IDs with real App IDs before production release). |
 | `[autoload]` | `TacticalAudio`, `AdManager` | Global singletons loaded before `Main.tscn`. |

@@ -1,4 +1,4 @@
-# Hướng dẫn Lập trình viên (Developer Guide) — CS-PROTOCOL
+# Hướng dẫn Lập trình viên (Developer Guide) — CS Cat Dog
 
 > **Phương pháp**: Diátaxis (Hướng dẫn cài đặt & Tác vụ kỹ thuật)  
 > **Engine**: Godot 4.7.2 (`GL Compatibility`)  
@@ -34,7 +34,7 @@ Dự án tích hợp bộ kiểm thử headless (`tests/run_tests.gd`) gồm **3
 Lệnh chạy trên macOS:
 ```bash
 HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot \
-  --headless --path /Users/minhthong/code/cs-protocol \
+  --headless --path /Users/minhthong/code/cs-cat-dog \
   --script res://tests/run_tests.gd
 ```
 
@@ -50,7 +50,7 @@ Kết quả mong đợi:
 ## 3. Cấu trúc Thư mục Mã nguồn
 
 ```text
-cs-protocol/
+cs-cat-dog/
 ├── project.godot                # Cấu hình Engine, input map, [app_info], [admob], autoloads
 ├── export_presets.cfg           # Preset xuất Android (.aab), iOS (.ipa), Web (HTML5)
 ├── scenes/Main.tscn             # Scene gốc duy nhất (FpsGameController + GameUI)

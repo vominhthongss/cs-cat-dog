@@ -1,4 +1,4 @@
-# Software Design Document (SDD) — CS-PROTOCOL
+# Software Design Document (SDD) — CS Cat Dog
 
 > **Standards**: arc42 & IEEE 1016  
 > **Document Version**: 1.0.0  
@@ -9,7 +9,7 @@
 
 ## 1. Introduction & Architecture Goals
 
-CS-PROTOCOL is architected as a **single-scene, data-driven, procedurally constructed 3D FPS** running on Godot 4.7.2. The architecture prioritizes five quality attributes:
+CS Cat Dog is architected as a **single-scene, data-driven, procedurally constructed 3D FPS** running on Godot 4.7.2. The architecture prioritizes five quality attributes:
 
 1. **Zero-Asset Runtime Synthesis**: 3D arenas, smooth character/weapon meshes, surface textures, UI weapon SVGs, and 22 core sound effects are synthesized in code so builds remain lightweight and portable across Desktop, WebGL, Android, and iOS.
 2. **Deterministic, Decoupled Domain Logic**: Pure mathematical rules (`GameTypes`, `GameRules`, `MapData`, `Localization`) live in `RefCounted` classes with zero scene-tree coupling, enabling instant headless unit testing.
@@ -24,7 +24,7 @@ CS-PROTOCOL is architected as a **single-scene, data-driven, procedurally constr
 ```mermaid
 flowchart LR
     Player["Player\n(Desktop / Web / Android / iOS)"]
-    App["CS-PROTOCOL Client\n(Godot 4.7.2 · Main.tscn)"]
+    App["CS Cat Dog Client\n(Godot 4.7.2 · Main.tscn)"]
     LocalFS["Local Storage\n(user://settings.cfg)"]
     AdMob["Google AdMob & UMP SDK\n(Android / iOS Only)"]
     WebPolicy["Static Website\n(Privacy Policy & app-ads.txt)"]
@@ -196,8 +196,8 @@ sequenceDiagram
 | Target | Preset (`export_presets.cfg`) | Artifact Path | Key Packaging Characteristics |
 | --- | --- | --- | --- |
 | **Web (HTML5/WebGL)** | `Web` | `build/web/index.html` | Excludes `addons/`, `tests/`, `tools/`, `store/`, `docs/`; `thread_support=false`; custom CSS/JS disables touch scroll/zoom & canvas right-click menu. |
-| **Android (Google Play)** | `Android` | `build/android/CSProtocol.aab` | Gradle `.aab`, `min_sdk=24`, `target_sdk=36`, `armeabi-v7a` + `arm64-v8a`, `com.vominhthongss.csprotocol`, immersive mode, AdMob Android plugin included. |
-| **iOS (App Store)** | `iOS` | `build/ios/CSProtocol.ipa` | `arm64`, `min_ios_version=15.0`, `com.vominhthongss.csprotocol`, `PrivacyInfo.xcprivacy` declarations, ATT bilingual plist string, RGB8 `1024×1024` icon, Launch Storyboard splash. |
+| **Android (Google Play)** | `Android` | `build/android/CSCatDog.aab` | Gradle `.aab`, `min_sdk=24`, `target_sdk=36`, `armeabi-v7a` + `arm64-v8a`, `com.vominhthongss.cscatdog`, immersive mode, AdMob Android plugin included. |
+| **iOS (App Store)** | `iOS` | `build/ios/CSCatDog.ipa` | `arm64`, `min_ios_version=15.0`, `com.vominhthongss.cscatdog`, `PrivacyInfo.xcprivacy` declarations, ATT bilingual plist string, RGB8 `1024×1024` icon, Launch Storyboard splash. |
 | **Desktop** | Editor / Native export | Local binary | Full keyboard/mouse Pointer Lock + macOS `Ctrl+Click` compatibility; AdMob runs in safe no-op / debug simulator mode. |
 
 ---
