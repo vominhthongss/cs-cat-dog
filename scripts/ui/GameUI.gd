@@ -907,7 +907,7 @@ func _build_title_screen() -> void:
 	header_box.add_theme_constant_override("separation", 4)
 	outer.add_child(header_box)
 
-	var title_lbl := _make_label("CS-PROTOCOL", 40, Color("#faf5eb"), true)
+	var title_lbl := _make_label("CS Cat Dog", 40, Color("#faf5eb"), true)
 	header_box.add_child(title_lbl)
 
 	var accent_bar := ColorRect.new()

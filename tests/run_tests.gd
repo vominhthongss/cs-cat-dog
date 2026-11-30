@@ -18,7 +18,7 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return true
 	_ran = true
-	print("=== CS-PROTOCOL Godot 4 Test Suite ===")
+	print("=== CS Cat Dog Godot 4 Test Suite ===")
 
 	_test_ak47_headshots()
 	_test_awp_wallbang()

@@ -10,11 +10,11 @@ const _DEFAULT_PRIVACY_PATH: String = "/cs-protocol/policy.html"
 
 
 static func game_name() -> String:
-	return String(ProjectSettings.get_setting("application/config/name", "CS-PROTOCOL // Tactical Bot FPS"))
+	return String(ProjectSettings.get_setting("application/config/name", "CS Cat Dog"))
 
 
 static func short_name() -> String:
-	return String(ProjectSettings.get_setting("app_info/short_name", "CS-PROTOCOL"))
+	return String(ProjectSettings.get_setting("app_info/short_name", "CS Cat Dog"))
 
 
 static func version() -> String:

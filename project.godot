@@ -37,7 +37,7 @@ mediation/vungle=false
 
 [app_info]
 
-short_name="CS-PROTOCOL"
+short_name="CS Cat Dog"
 developer="vominhthongss"
 website="https://vominhthongss.github.io"
 privacy_policy_path="/cs-protocol/policy.html"
@@ -45,7 +45,7 @@ support_email="contact@vominhthongss.github.io"
 
 [application]
 
-config/name="CS-PROTOCOL // Tactical Bot FPS"
+config/name="CS Cat Dog"
 config/description="3D tactical bot FPS with full arsenal physics, recoil control, and smart utility-AI bots."
 config/version="1.0.0"
 run/main_scene="res://scenes/Main.tscn"
