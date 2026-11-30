@@ -22,7 +22,7 @@ signal status_message(message: String)
 ##     bấm nhầm không sao; AdMob có thể khóa tài khoản nếu bấm quảng cáo thật của chính mình).
 ##   - Bản export release (bỏ tick "Export With Debug", bản nộp store) -> quảng cáo THẬT trong PROD_IDS.
 ## Muốn bản release vẫn chạy quảng cáo test (vd gửi bạn bè thử qua TestFlight / thử nghiệm kín) thì đổi thành true.
-const FORCE_TEST_IDS: bool = false
+const FORCE_TEST_IDS: bool = true
 ## Mức nội dung quảng cáo cao nhất được phép: "G", "PG", "T" (thiếu niên — hợp FPS chiến thuật), "MA".
 const MAX_AD_CONTENT_RATING: String = "T"
 const INTERSTITIAL_MIN_INTERVAL: float = 180.0 # giây giữa 2 lần interstitial (3 phút)
@@ -46,8 +46,8 @@ const TEST_IDS: Dictionary = {
 ## Hiện đang để tạm Google Test ID để không bị lỗi khi thử; thay bằng ID thật của CS Cat Dog trước khi nộp Store!
 const PROD_IDS: Dictionary = {
 	"Android": {
-		"interstitial": "ca-app-pub-3940256099942544/1033173712",
-		"rewarded": "ca-app-pub-3940256099942544/5224354917",
+		"interstitial": "ca-app-pub-4353954491556133/7619099475",
+		"rewarded": "ca-app-pub-4353954491556133/4992936137",
 	},
 	"iOS": {
 		"interstitial": "ca-app-pub-3940256099942544/4411468910",
