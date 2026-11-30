@@ -50,8 +50,8 @@ const PROD_IDS: Dictionary = {
 		"rewarded": "ca-app-pub-4353954491556133/4992936137",
 	},
 	"iOS": {
-		"interstitial": "ca-app-pub-3940256099942544/4411468910",
-		"rewarded": "ca-app-pub-3940256099942544/1712485313",
+		"interstitial": "ca-app-pub-4353954491556133/8382350953",
+		"rewarded": "ca-app-pub-4353954491556133/3669467367",
 	},
 }
 
