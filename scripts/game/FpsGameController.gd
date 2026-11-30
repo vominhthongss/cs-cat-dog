@@ -174,6 +174,7 @@ var _particle_cursor: int = 0
 var _active_particle_count: int = 0
 
 func _ready() -> void:
+	_enforce_landscape_orientation()
 	Localization.ensure_loaded()
 	_textures = ProceduralTextures.create_texture_set()
 
@@ -282,6 +283,13 @@ func set_player_team(team: GameTypes.Team) -> void:
 		_spawn_round_bots()
 	push_hud_snapshot()
 
+func _enforce_landscape_orientation() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var os_name: String = OS.get_name()
+	if os_name == "Android" or os_name == "iOS":
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		cancel_grenade_charge()
@@ -291,6 +299,8 @@ func _notification(what: int) -> void:
 		_is_dragging_look = false
 		if phase == GameTypes.GamePhase.PLAYING and not buy_menu_open:
 			set_phase(GameTypes.GamePhase.PAUSED)
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_enforce_landscape_orientation()
 
 func _init_default_loadout() -> void:
 	var primary_id: String = "m4a1s" if player_team == GameTypes.Team.CT else "ak47"
