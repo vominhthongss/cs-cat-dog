@@ -13,7 +13,7 @@ Before cutting any release artifact:
 - [ ] **Automated Test Suite**: Run headless tests and verify `0 failed`:
   ```bash
   HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot \
-    --headless --path /Users/minhthong/code/cs-cat-dog \
+    --headless --path /Users/minhthong/code/water-cat-dog \
     --script res://tests/run_tests.gd
   ```
 - [ ] **Version Bump**: Update `application/config/version` in `project.godot` AND platform version fields in `export_presets.cfg`:
@@ -33,7 +33,7 @@ Before cutting any release artifact:
   ```text
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Verify live Privacy Policy at `https://vominhthongss.github.io/cs-cat-dog/policy.html` (template in `store/privacy_policy_template.md`).
+- [ ] Verify live Privacy Policy at `https://vominhthongss.github.io/water-cat-dog/policy.html` (template in `store/privacy_policy_template.md`).
 - [ ] Verify **GDPR** (Android + iOS) and **IDFA explainer** (iOS) messages are **Published** in **AdMob → Privacy & messaging**.
 
 ---
@@ -43,11 +43,14 @@ Before cutting any release artifact:
 The `Web` preset in `export_presets.cfg` strips `addons/*`, `tests/*`, `tools/*`, `store/*`, `docs/*`, `build/*`, `*.md`, disables `thread_support` (compatible with GitHub Pages and standard static CDNs without COOP/COEP headers), and injects mobile viewport + `touch-action: none` + canvas contextmenu suppression.
 
 ### Build & Smoke Test
+
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --export-release "Web" build/web/index.html
 cd build/web && python3 -m http.server 8000
 ```
+
 Verify at `http://localhost:8000/index.html`:
+
 - [ ] Desktop browser: Pointer Lock works on arena click, audio unlocks on interaction, all 6 maps switch cleanly.
 - [ ] Mobile browser (Safari iOS / Chrome Android): Touch Joycon activates automatically (`auto`), pinch-zoom/scroll is locked, no ghost mouse fire on touch, Joycon Editor saves and persists across page reloads.
 
@@ -56,6 +59,7 @@ Verify at `http://localhost:8000/index.html`:
 ## 4. Android / Google Play Release (`build/android/CSCatDog.aab`)
 
 ### Pre-Configured Preset Details (`export_presets.cfg` → `preset.0`)
+
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - ABIs: `armeabi-v7a` + `arm64-v8a`
 - Package: `com.vominhthongss.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
@@ -63,6 +67,7 @@ Verify at `http://localhost:8000/index.html`:
 - Icons: `icon_192.png` + 432×432 Adaptive Foreground / Background / Monochrome (`assets/icons/`)
 
 ### Release Steps
+
 - [ ] Install Godot 4.7.2 Export Templates and configure **Android SDK Path** + **JDK 17 Path** in Godot Editor Settings.
 - [ ] Run **Project → Install Android Build Template…** (populates `android/build/`, ignored by git).
 - [ ] Generate/locate your release keystore **outside the repository** (e.g., `~/keystores/cscatdog-release.keystore`) and configure it in **Project → Export → Android → Keystore → Release**.
@@ -75,7 +80,7 @@ Verify at `http://localhost:8000/index.html`:
   - App icon `512×512`: `store/play_store_icon_512.png`
   - Feature graphic `1024×500`: `store/feature_graphic_1024x500.png`
   - Bilingual store copy: `store/store_listing.md`
-  - **App Content**: declare *Yes, my app contains ads*, Privacy Policy URL, AdMob Data Safety disclosures, Target Audience (13+ / not directed at children under 13).
+  - **App Content**: declare _Yes, my app contains ads_, Privacy Policy URL, AdMob Data Safety disclosures, Target Audience (13+ / not directed at children under 13).
   - For new personal developer accounts: complete **Closed Testing** (minimum 12 testers opted in for 14 continuous days) before Production rollout.
 
 ---
@@ -83,6 +88,7 @@ Verify at `http://localhost:8000/index.html`:
 ## 5. iOS / App Store Release (`build/ios/CSCatDog.ipa`)
 
 ### Pre-Configured Preset Details (`export_presets.cfg` → `preset.1`)
+
 - Architecture: `arm64`, `min_ios_version=15.0` (matches AdMob Swift Package Manager requirement), `bundle_identifier="com.vominhthongss.cscatdog"`
 - Info.plist keys: `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, bilingual `NSUserTrackingUsageDescription`
 - System gesture & UX compliance: `suppress_ui_gesture=true`, full Safe Area clearance for Dynamic Island + Home Indicator across all screens, auto-pause on `NOTIFICATION_APPLICATION_PAUSED` / `FOCUS_OUT`
@@ -90,6 +96,7 @@ Verify at `http://localhost:8000/index.html`:
 - App Icon `1024×1024` RGB8 (no alpha): `assets/icons/ios_appstore_1024.png` + Launch Storyboard `assets/icons/logo_splash.png`
 
 ### Release Steps
+
 - [ ] Enter your 10-character **App Store Team ID** in **Project → Export → iOS**.
 - [ ] Build on macOS with **Xcode 26+ / iOS 26 SDK** (required by Apple App Store from April 28, 2026).
 - [ ] Export the Xcode project from Godot → open `.xcodeproj` in **Xcode** → enable **Automatically manage signing** with your Apple Team.
@@ -103,6 +110,7 @@ Verify at `http://localhost:8000/index.html`:
 ---
 
 ## 6. Operational Monitoring & Rollback Checklist
+
 - **Android Crash / Ad Diagnostics**: `adb logcat -s godot poing-godot-admob AndroidRuntime`
 - **Emergency Ad Kill Switch / Testing Fallback**: If an ad unit ID misbehaves in staging, verify `PROD_IDS` formatting (`~` vs `/`) and test with `FORCE_TEST_IDS = true` in a fresh internal track build before re-promoting.
 - **Web Rollback**: Redeploy the previous git commit's `build/web/` artifact to your static host.

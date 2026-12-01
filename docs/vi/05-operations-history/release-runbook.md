@@ -13,7 +13,7 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
 - [ ] **Bộ Kiểm thử Tự động**: Chạy headless test và xác nhận `0 failed`:
   ```bash
   HOME=/tmp/godot_home /Applications/Godot.app/Contents/MacOS/Godot \
-    --headless --path /Users/minhthong/code/cs-cat-dog \
+    --headless --path /Users/minhthong/code/water-cat-dog \
     --script res://tests/run_tests.gd
   ```
 - [ ] **Tăng Phiên bản**: Cập nhật `application/config/version` trong `project.godot` VÀ thông số từng nền tảng trong `export_presets.cfg`:
@@ -33,7 +33,7 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
   ```text
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Xác nhận trang Chính sách bảo mật tại `https://vominhthongss.github.io/cs-cat-dog/policy.html` truy cập được (mẫu trong `store/privacy_policy_template.md`).
+- [ ] Xác nhận trang Chính sách bảo mật tại `https://vominhthongss.github.io/water-cat-dog/policy.html` truy cập được (mẫu trong `store/privacy_policy_template.md`).
 - [ ] Xác nhận thông điệp **GDPR** (Android + iOS) và **IDFA explainer** (iOS) đã được **Publish** trong **AdMob → Privacy & messaging**.
 
 ---
@@ -43,11 +43,14 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
 Preset `Web` trong `export_presets.cfg` đã loại bỏ `addons/*`, `tests/*`, `tools/*`, `store/*`, `docs/*`, `build/*`, `*.md`, tắt `thread_support` (chạy trực tiếp trên GitHub Pages và mọi static host không cần COOP/COEP header), đồng thời chèn thẻ viewport di động, `touch-action: none` và chặn menu chuột phải trên canvas.
 
 ### Build & Kiểm thử nhanh
+
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --export-release "Web" build/web/index.html
 cd build/web && python3 -m http.server 8000
 ```
+
 Kiểm tra tại `http://localhost:8000/index.html`:
+
 - [ ] Trình duyệt Desktop: Pointer Lock hoạt động khi bấm vào đấu trường, âm thanh mở sau thao tác đầu tiên, chuyển mượt cả 6 bản đồ.
 - [ ] Trình duyệt Di động (Safari iOS / Chrome Android): Tay cầm cảm ứng tự bật (`auto`), không cuộn/zoom nhầm, không bắn chuột giả khi chạm, Joycon Editor lưu và giữ nguyên bố cục sau khi tải lại trang.
 
@@ -56,6 +59,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 ## 4. Phát hành Android / Google Play (`build/android/CSCatDog.aab`)
 
 ### Cấu hình Preset đã chuẩn bị (`export_presets.cfg` → `preset.0`)
+
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - Kiến trúc `armeabi-v7a` + `arm64-v8a`
 - Package: `com.vominhthongss.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
@@ -63,6 +67,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 - Bộ Icon: `icon_192.png` + Adaptive 432×432 Foreground / Background / Monochrome (`assets/icons/`)
 
 ### Các bước thực hiện
+
 - [ ] Cài Godot 4.7.2 Export Templates và khai **Android SDK Path** + **JDK 17 Path** trong Editor Settings.
 - [ ] Chạy **Project → Install Android Build Template…** (sinh `android/build/`, đã bỏ qua trong `.gitignore`).
 - [ ] Tạo/trỏ release keystore **nằm ngoài thư mục repo** (vd `~/keystores/cscatdog-release.keystore`) vào **Project → Export → Android → Keystore → Release**.
@@ -75,7 +80,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
   - Icon `512×512`: `store/play_store_icon_512.png`
   - Ảnh nổi bật `1024×500`: `store/feature_graphic_1024x500.png`
   - Mô tả Việt–Anh: `store/store_listing.md`
-  - **App Content**: khai *Yes, my app contains ads*, Privacy Policy URL, Data Safety theo AdMob, nhóm tuổi (13+ / không nhắm tới trẻ em dưới 13 tuổi).
+  - **App Content**: khai _Yes, my app contains ads_, Privacy Policy URL, Data Safety theo AdMob, nhóm tuổi (13+ / không nhắm tới trẻ em dưới 13 tuổi).
   - Với tài khoản cá nhân mới: hoàn tất **Closed Testing** (tối thiểu 12 tester trong 14 ngày liên tục) trước khi nộp Production.
 
 ---
@@ -83,6 +88,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 ## 5. Phát hành iOS / App Store (`build/ios/CSCatDog.ipa`)
 
 ### Cấu hình Preset đã chuẩn bị (`export_presets.cfg` → `preset.1`)
+
 - Kiến trúc `arm64`, `min_ios_version=15.0` (khớp yêu cầu AdMob SPM), `bundle_identifier="com.vominhthongss.cscatdog"`
 - Info.plist: `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, chuỗi song ngữ `NSUserTrackingUsageDescription`
 - Tuân thủ cử chỉ & Safe Area: `suppress_ui_gesture=true`, căn lề tự động tránh Dynamic Island & Home Indicator ở mọi màn hình, tự `PAUSED` khi ẩn app / mất focus
@@ -90,6 +96,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 - App Icon `1024×1024` RGB8 không alpha (`assets/icons/ios_appstore_1024.png`) + Launch Storyboard `assets/icons/logo_splash.png`
 
 ### Các bước thực hiện
+
 - [ ] Điền **App Store Team ID** (10 ký tự) trong **Project → Export → iOS**.
 - [ ] Đảm bảo máy macOS cài **Xcode 26+ / iOS 26 SDK** (yêu cầu bắt buộc của Apple App Store từ 28/04/2026).
 - [ ] Export Xcode project từ Godot → mở `.xcodeproj` trong **Xcode** → bật **Automatically manage signing** với Team của bạn.
@@ -103,6 +110,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 ---
 
 ## 6. Giám sát Vận hành & Quy trình Rollback
+
 - **Chẩn đoán Crash / Quảng cáo Android**: `adb logcat -s godot poing-godot-admob AndroidRuntime`
 - **Xử lý sự cố AdMob trên bản thử nghiệm**: Kiểm tra định dạng `PROD_IDS` (`~` cho App ID, `/` cho Ad Unit ID) và bật tạm `FORCE_TEST_IDS = true` trên bản nội bộ để cô lập lỗi cấu hình console.
 - **Rollback Web**: Triển khai lại thư mục `build/web/` từ commit git ổn định trước đó lên static host.
