@@ -308,26 +308,48 @@ func _make_click_wav(freq: float, dur: float) -> AudioStreamWAV:
 		buf[i] = sq * 0.14 * exp(-frac * 5.5)
 	return _pack_wav(buf)
 
+## Tiếng thay đạn: bấm nhả băng (tách), rút băng (sột), đẩy băng mới vô (cụp + tách),
+## kéo khóa nòng (rẹt) rồi thả cho bật về (cạch) — kiểu súng thật, hông còn tiếng bíp.
 func _make_reload_wav() -> AudioStreamWAV:
-	var total_dur: float = 1.25
-	var n: int = int(SAMPLE_RATE * total_dur)
+	var n: int = int(SAMPLE_RATE * 1.3)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
-	var clicks := [[0.05, 760.0], [0.55, 1020.0], [1.15, 1340.0]]
-	for c in clicks:
-		var start_s: int = int(float(c[0]) * SAMPLE_RATE)
-		var dur_s: int = int(0.045 * SAMPLE_RATE)
-		var freq: float = float(c[1])
-		var phase: float = 0.0
-		for j in range(dur_s):
-			var idx: int = start_s + j
-			if idx >= n:
-				break
-			var frac: float = float(j) / float(dur_s)
-			phase += TAU * (freq * (1.0 - 0.55 * frac)) / float(SAMPLE_RATE)
-			var sq: float = 1.0 if sin(phase) >= 0.0 else -1.0
-			buf[idx] = clampf(buf[idx] + sq * 0.13 * exp(-frac * 5.5), -0.95, 0.95)
+	_add_metal_hit(buf, 0.05, [2300.0, 3900.0], 0.22, 0.25, 140.0)   # nhả băng
+	_add_noise_swish(buf, 0.10, 0.20, 0.10, 0.55)                    # rút băng
+	_add_metal_hit(buf, 0.60, [190.0, 410.0], 0.40, 0.35, 45.0)      # băng mới chạm khe: cụp
+	_add_metal_hit(buf, 0.64, [1850.0, 3100.0], 0.30, 0.30, 110.0)   # khóa băng: tách
+	_add_noise_swish(buf, 0.95, 0.09, 0.16, 0.8)                     # kéo khóa nòng: rẹt
+	_add_metal_hit(buf, 1.02, [1500.0, 2650.0], 0.22, 0.25, 120.0)   # khóa nòng chạm cuối
+	_add_metal_hit(buf, 1.13, [120.0, 870.0, 2750.0], 0.42, 0.45, 38.0)  # bật về: cạch
+	for i in range(n):
+		buf[i] = clampf(buf[i], -0.95, 0.95)
 	return _pack_wav(buf)
+
+## Tiếng kim loại va chạm: vài tần số không hài hòa + chút nhiễu, tắt nhanh theo decay.
+func _add_metal_hit(buf: PackedFloat32Array, at: float, freqs: Array, amp: float, noise: float, decay: float) -> void:
+	var st: int = int(SAMPLE_RATE * at)
+	var len_s: int = int(SAMPLE_RATE * 5.0 / decay)
+	for i in range(len_s):
+		if st + i >= buf.size():
+			break
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var v: float = 0.0
+		for k in range(freqs.size()):
+			v += sin(TAU * float(freqs[k]) * t) / float(k + 1)
+		v += (_rng.randf() * 2.0 - 1.0) * noise * exp(-t * decay * 2.5)
+		buf[st + i] += v * amp * exp(-t * decay)
+
+## Tiếng cọ trượt: nhiễu lọc thông thấp, to dần rồi nhỏ dần. brightness 0..1 càng lớn càng chói.
+func _add_noise_swish(buf: PackedFloat32Array, at: float, dur: float, amp: float, brightness: float) -> void:
+	var st: int = int(SAMPLE_RATE * at)
+	var len_s: int = int(SAMPLE_RATE * dur)
+	var lp: float = 0.0
+	for i in range(len_s):
+		if st + i >= buf.size():
+			break
+		var frac: float = float(i) / float(maxi(1, len_s))
+		lp += (_rng.randf() * 2.0 - 1.0 - lp) * brightness
+		buf[st + i] += lp * amp * sin(PI * frac)
 
 func _make_sweep_wav(f0: float, f1: float, dur: float, amp: float, sharp: bool) -> AudioStreamWAV:
 	var n: int = int(SAMPLE_RATE * dur)
