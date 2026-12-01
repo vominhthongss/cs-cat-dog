@@ -863,6 +863,7 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	merge_static_meshes(root, [slide_or_bolt, root.get_node_or_null("MeleeBone"), root.get_node_or_null("MeleeFish")])
 
 	return {
 		"root": root,
@@ -871,6 +872,61 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		"right_hand": right_hand,
 		"left_hand": left_hand,
 	}
+
+## Gộp các MeshInstance3D tĩnh cùng material và cùng chế độ bóng thành 1 mesh để giảm draw call.
+## Bỏ qua mesh trong suốt, mesh có node con và các node trong `exclude` (kèm con của chúng).
+## auto_shadow: tắt đổ bóng cho sàn (PlaneMesh), vật nằm sát đất và vật nhỏ.
+static func merge_static_meshes(root: Node3D, exclude: Array = [], auto_shadow: bool = false) -> int:
+	var groups: Dictionary = {}
+	var originals: Array[MeshInstance3D] = []
+	_collect_mergeable(root, Transform3D.IDENTITY, exclude, auto_shadow, groups, originals)
+	for key in groups.keys():
+		var g: Dictionary = groups[key]
+		var st := SurfaceTool.new()
+		for item in g["items"]:
+			st.append_from(item[0], item[1], item[2])
+		var merged := MeshInstance3D.new()
+		merged.name = "Merged"
+		merged.mesh = st.commit()
+		merged.material_override = g["mat"]
+		merged.cast_shadow = g["shadow"]
+		root.add_child(merged)
+	for mi in originals:
+		mi.get_parent().remove_child(mi)
+		mi.free()
+	return groups.size()
+
+static func _collect_mergeable(node: Node, xf: Transform3D, exclude: Array, auto_shadow: bool, groups: Dictionary, originals: Array[MeshInstance3D]) -> void:
+	for child in node.get_children():
+		if not (child is Node3D) or child in exclude or not (child as Node3D).visible:
+			continue
+		var c3: Node3D = child
+		var cxf: Transform3D = xf * c3.transform
+		if c3 is MeshInstance3D and c3.get_child_count() == 0 and _is_mergeable(c3):
+			var mi: MeshInstance3D = c3
+			var shadow: int = mi.cast_shadow
+			if auto_shadow and shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				var box: AABB = cxf * mi.get_aabb()
+				if mi.mesh is PlaneMesh or maxf(box.size.x, maxf(box.size.y, box.size.z)) < 0.6 or (box.size.y < 0.15 and box.position.y < 0.3):
+					shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for s in range(mi.mesh.get_surface_count()):
+				var mat: Material = mi.get_active_material(s)
+				var key := "%d|%d" % [mat.get_instance_id(), shadow]
+				if not groups.has(key):
+					groups[key] = {"mat": mat, "shadow": shadow, "items": []}
+				groups[key]["items"].append([mi.mesh, s, cxf])
+			originals.append(mi)
+		else:
+			_collect_mergeable(c3, cxf, exclude, auto_shadow, groups, originals)
+
+static func _is_mergeable(mi: MeshInstance3D) -> bool:
+	if mi.mesh == null or mi.skin != null or mi.material_overlay != null or mi.has_meta("no_merge"):
+		return false
+	for s in range(mi.mesh.get_surface_count()):
+		var mat: Material = mi.get_active_material(s)
+		if not (mat is BaseMaterial3D) or (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			return false
+	return true
 
 static func _set_shadow_mode(node: Node, mode: GeometryInstance3D.ShadowCastingSetting) -> void:
 	if node is GeometryInstance3D:

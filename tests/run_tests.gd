@@ -855,6 +855,13 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ct_sp.size() == 10 and t_sp.size() == 10, "Map " + mid + " provides 10 CT and 10 T spawn points")
 		main_node.select_map(mid)
 		_assert(main_node.selected_map_id == mid and main_node._arena_node != null, "Live map switch builds Arena for " + mid)
+		var arena_meshes: Array = main_node._arena_node.find_children("*", "MeshInstance3D", true, false)
+		_assert(arena_meshes.size() <= 50, "Map %s merges static meshes to cut draw calls (%d)" % [mid, arena_meshes.size()])
+		var floor_shadow_off: bool = false
+		for am in arena_meshes:
+			if am.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and am.get_aabb().size.y < 0.01:
+				floor_shadow_off = true
+		_assert(floor_shadow_off, "Map " + mid + " floor does not cast shadows")
 
 	# 6) Faction Selection (Police CT / Robbers T) & Balanced 10v10 Squads
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 10, "snow_outpost", GameTypes.Team.T)
@@ -1077,6 +1084,13 @@ func _test_scene_lighting_models_and_match() -> void:
 			vm_rh != null and vm_lh != null and vm_rh.find_child("Finger_3", true, false) != null and vm_lh.find_child("Finger_3", true, false) != null and vm_rh.find_child("Thumb", true, false) != null and vm_lh.find_child("Thumb", true, false) != null,
 			"First-person viewmodel " + wid_check + " renders 2 hands with 5 fingers each"
 		)
+
+	for wid_check in GameTypes.ALL_WEAPON_IDS:
+		var vm_m: Node3D = main_node.view_models[wid_check]["root"]
+		_assert(vm_m.find_children("*", "MeshInstance3D", true, false).size() <= 20, "Viewmodel " + wid_check + " merges meshes into few draw calls")
+	var sob_awp: Node3D = main_node.view_models["awp"]["slide_or_bolt"]
+	_assert(sob_awp != null and is_instance_valid(sob_awp) and sob_awp.find_children("*", "MeshInstance3D", true, false).size() == 2, "AWP bolt stays separate so it can animate")
+	_assert(main_node.view_models["karambit"]["root"].get_node_or_null("MeleeBone") != null, "Melee bone/fish stay separate for team toggle")
 
 	# Verify Player Shadow Body adapts to CT Dog vs T Cat
 	main_node.set_player_team(GameTypes.Team.T)
