@@ -90,6 +90,10 @@ func play_hitmarker(headshot: bool) -> void:
 func play_player_hurt() -> void:
 	_play_stream("player_hurt", 0.9, 1.0)
 
+## Trạm nạp đạn: tiếng khác hẳn thay đạn thường
+func play_ammo_refill() -> void:
+	_play_stream("ammo_refill", 0.95, 1.0)
+
 ## Mèo kêu "meo", chó kêu "ẳng ẳng" khi bị thương / bị hạ
 func play_pet_cry(is_cat: bool, dying: bool, volume: float = 1.0) -> void:
 	var key: String = ("meow" if is_cat else "yelp") + ("_die" if dying else "_hurt")
@@ -198,6 +202,7 @@ func _build_all_streams() -> void:
 	_streams["hit_head"] = _make_sweep_wav(1950.0, 2900.0, 0.075, 0.28, true)
 	_streams["player_hurt"] = _make_sweep_wav(140.0, 48.0, 0.16, 0.28, true)
 	_streams["meow_hurt"] = _make_pet_cry_wav(true, false)
+	_streams["ammo_refill"] = _make_ammo_refill_wav()
 	_streams["meow_die"] = _make_pet_cry_wav(true, true)
 	_streams["yelp_hurt"] = _make_pet_cry_wav(false, false)
 	_streams["yelp_die"] = _make_pet_cry_wav(false, true)
@@ -335,6 +340,41 @@ func _make_sweep_wav(f0: float, f1: float, dur: float, amp: float, sharp: bool) 
 		phase += TAU * freq / float(SAMPLE_RATE)
 		var wave: float = (absf(fmod(phase / PI, 2.0) - 1.0) * 2.0 - 1.0) if sharp else sin(phase)
 		buf[i] = wave * amp * exp(-frac * 4.8)
+	return _pack_wav(buf)
+
+## Tiếng trạm nạp đạn: bật nắp thùng (cạch), đạn rơi lách cách, rồi 3 nốt "ting" đi lên báo đã đầy.
+func _make_ammo_refill_wav() -> AudioStreamWAV:
+	var n: int = int(SAMPLE_RATE * 0.95)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	# Cạch: tiếng gõ kim loại trầm, tắt nhanh
+	for i in range(int(SAMPLE_RATE * 0.09)):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		buf[i] += (sin(TAU * 310.0 * t) * 0.5 + sin(TAU * 1240.0 * t) * 0.3 + (_rng.randf() * 2.0 - 1.0) * 0.35) * exp(-t * 55.0)
+	# Đạn đồng rơi lách cách: 7 tiếng leng keng ngắn, cao độ ngẫu nhiên
+	for k in range(7):
+		var st: int = int(SAMPLE_RATE * (0.10 + 0.045 * float(k) + _rng.randf() * 0.015))
+		var f: float = 2600.0 + _rng.randf() * 1500.0
+		for i in range(int(SAMPLE_RATE * 0.05)):
+			if st + i >= n:
+				break
+			var t: float = float(i) / float(SAMPLE_RATE)
+			buf[st + i] += (sin(TAU * f * t) + 0.5 * sin(TAU * f * 1.52 * t)) * 0.22 * exp(-t * 90.0)
+	# Ting ting ting đi lên
+	var notes: Array = [[0.46, 1046.5], [0.58, 1318.5], [0.70, 1568.0]]
+	for nt in notes:
+		var st2: int = int(SAMPLE_RATE * float(nt[0]))
+		for i in range(int(SAMPLE_RATE * 0.24)):
+			if st2 + i >= n:
+				break
+			var t: float = float(i) / float(SAMPLE_RATE)
+			var f2: float = float(nt[1])
+			buf[st2 + i] += (sin(TAU * f2 * t) + 0.25 * sin(TAU * f2 * 2.0 * t)) * 0.30 * exp(-t * 11.0) * minf(1.0, t * 400.0)
+	var peak: float = 0.0
+	for i in range(n):
+		peak = maxf(peak, absf(buf[i]))
+	for i in range(n):
+		buf[i] = buf[i] / peak * 0.55
 	return _pack_wav(buf)
 
 ## Tổng hợp tiếng kêu: chuỗi họa âm của cao độ f0, nhấn theo 2 formant (F1, F2) để ra nguyên âm.

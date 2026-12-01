@@ -317,6 +317,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	audio_mgr.name = "TacticalAudio"
 	root.add_child(audio_mgr)
 	_assert(audio_mgr._streams.size() >= 16, "All procedural WAV sound effects synthesized")
+	_assert(audio_mgr._streams.has("ammo_refill") and audio_mgr._streams["ammo_refill"] != audio_mgr._streams["reload"], "Ammo station has its own refill sound")
 	for ck in ["meow_hurt", "meow_die", "yelp_hurt", "yelp_die"]:
 		_assert(audio_mgr._streams.has(ck) and (audio_mgr._streams[ck] as AudioStreamWAV).get_length() > 0.2, "Pet cry sound synthesized: %s" % ck)
 	_assert((audio_mgr._streams["meow_die"] as AudioStreamWAV).get_length() > (audio_mgr._streams["meow_hurt"] as AudioStreamWAV).get_length(), "Dying meow is longer than hurt meow")
@@ -1448,6 +1449,14 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 	_assert(float(boss["stagger"]) <= 0.0, "Owner has poise: constant fire cannot stagger-lock him")
 	_assert(float(FpsGameController.BOSS_LEVELS[0]["speed"]) > 6.4, "Every owner outruns the player (6.4 m/s)")
 	_assert(float(boss["max_hp"]) >= 15000.0, "Owner is extremely tanky (5x HP)")
+	var saved_bt: float = main_node._round_buy_timer
+	var saved_pp2: Vector3 = main_node.player_pos
+	main_node._round_buy_timer = 0.0
+	main_node.player_pos = Vector3(0.0, 0.0, -20.0)
+	_assert(main_node.buy_block_reason() == "", "Boss mode: can buy anytime, anywhere")
+	main_node._round_buy_timer = saved_bt
+	main_node.player_pos = saved_pp2
+	_assert(FpsGameController.BOSS_HIT_CASH == 1, "Each bullet hitting the owner earns 1 cash")
 	var w1: Dictionary = main_node.slots[1]
 	_assert(int(w1["reserve_ammo"]) == int(GameTypes.WEAPONS[w1["id"]]["reserve_max"]) * FpsGameController.BOSS_AMMO_MULT, "Boss mode gives 3x reserve ammo")
 	var tgt: Dictionary = main_node._boss_pick_target(boss)
