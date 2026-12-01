@@ -2430,6 +2430,11 @@ func _start_match() -> void:
 	game.start_new_match(selected_difficulty, selected_bot_count, selected_map_id, selected_team)
 
 func _set_buy_open(open_state: bool) -> void:
+	if open_state and game != null:
+		var block: String = game.buy_block_reason()
+		if block != "":
+			_show_toast(Localization.tr_key(block))
+			return
 	buy_open = open_state
 	_buy_root.visible = open_state and game.phase == GameTypes.GamePhase.PLAYING
 	game.set_buy_menu_open(open_state)
@@ -2522,6 +2527,12 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_round_label.text = Localization.tr_key("round_short") % [int(hud["round"]), int(hud["max_rounds"])]
 	_score_bot_label.text = str(int(hud["bot_score"]))
 	Localization.currency_team = p_team
+	var buy_block: String = String(hud.get("buy_block", ""))
+	_hud_buy_btn.visible = buy_block != "buy_time_over"
+	_hud_buy_btn.modulate.a = 1.0 if buy_block == "" else 0.45
+	if buy_open and buy_block != "" and game != null and game.phase == GameTypes.GamePhase.PLAYING:
+		_set_buy_open(false)
+		_show_toast(Localization.tr_key(buy_block))
 	var cash_txt: String = Localization.money(int(hud["cash"]))
 	_cash_btn.text = cash_txt if _touch_active else (cash_txt + " [B]")
 	if _cash_styled_team != int(p_team):

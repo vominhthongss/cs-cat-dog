@@ -354,6 +354,22 @@ func _test_scene_lighting_models_and_match() -> void:
 	_assert(main_node.player_cash == 800, "Cash deducted to $800 after AK-47 purchase")
 	_assert(main_node.get_active_weapon_id() == "ak47", "Active weapon switched to AK-47")
 
+	var saved_pos: Vector3 = main_node.player_pos
+	var saved_cash: int = main_node.player_cash
+	main_node.player_cash = 5000
+	main_node.player_pos = saved_pos + Vector3(main_node.BUY_ZONE_RADIUS + 2.0, 0.0, 0.0)
+	_assert(main_node.buy_block_reason() == "buy_go_home", "Buying blocked outside spawn zone")
+	_assert(bool(main_node.buy_item("he_grenade")["ok"]) == false and main_node.player_cash == 5000, "No purchase or charge outside spawn zone")
+	main_node.player_pos = saved_pos
+	var saved_buy_t: float = main_node._round_buy_timer
+	main_node.step_simulation(main_node.BUY_TIME_LIMIT + 0.5)
+	_assert(main_node.buy_block_reason() == "buy_time_over", "Buying blocked after 20s buy window (freeze included)")
+	_assert(bool(main_node.buy_item("he_grenade")["ok"]) == false, "No purchase after buy window")
+	main_node._round_buy_timer = saved_buy_t
+	main_node.player_pos = saved_pos
+	main_node.player_cash = saved_cash
+	_assert(main_node.can_buy(), "Buying allowed at spawn within buy window")
+
 	if ui != null:
 		ui._request_ad_bonus_cash()
 		_assert(main_node.player_cash == 2300, "Rewarded ad bonus grants +$1500 cash")

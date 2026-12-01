@@ -22,6 +22,9 @@ const BOMB_FUSE_TIME: float = 35.0
 const BOMB_DEFUSE_RADIUS: float = 2.8
 const MULTI_KILL_WINDOW: float = 6.0
 const ROUND_FREEZE_TIME: float = 3.0
+## Chỉ mua đồ trong 20 giây đầu hiệp (tính luôn thời gian đứng yên) và khi đứng ở khu xuất phát
+const BUY_TIME_LIMIT: float = 20.0
+const BUY_ZONE_RADIUS: float = 8.0
 
 var phase: GameTypes.GamePhase = GameTypes.GamePhase.TITLE
 var difficulty: GameTypes.BotDifficulty = GameTypes.BotDifficulty.TACTICAL
@@ -107,6 +110,8 @@ var damage_dealt: int = 0
 var _round_end_delay: float = 0.0
 var _round_pending_state: String = "none"
 var _round_freeze_timer: float = 0.0
+var _round_buy_timer: float = 0.0
+var _buy_zone_center: Vector3 = Vector3.ZERO
 var _freeze_last_sec: int = 0
 var _lets_go_banner_timer: float = 0.0
 var killfeed: Array[Dictionary] = []
@@ -586,6 +591,8 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	var team_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, player_team)
 	var sp0: Vector3 = team_spawns[0] if not team_spawns.is_empty() else MapData.PLAYER_SPAWN
 	player_pos = GameRules.resolve_horizontal_collision(sp0, 0.45, 1.8, _colliders)
+	_buy_zone_center = player_pos
+	_round_buy_timer = BUY_TIME_LIMIT
 	player_vel = Vector3.ZERO
 	player_yaw = MapData.get_team_spawn_yaw(player_team)
 	player_pitch = 0.0
@@ -940,7 +947,23 @@ func select_slot(slot_idx: int, force_equip: bool = false) -> void:
 	_update_visible_view_model()
 	push_hud_snapshot()
 
+## "" nếu được mua; "buy_time_over" khi quá 20 giây; "buy_go_home" khi đứng ngoài khu xuất phát
+func buy_block_reason() -> String:
+	if _round_buy_timer <= 0.0:
+		return "buy_time_over"
+	var off := Vector2(player_pos.x - _buy_zone_center.x, player_pos.z - _buy_zone_center.z)
+	if off.length() > BUY_ZONE_RADIUS:
+		return "buy_go_home"
+	return ""
+
+func can_buy() -> bool:
+	return buy_block_reason() == ""
+
 func buy_item(item: String) -> Dictionary:
+	var block: String = buy_block_reason()
+	if block != "":
+		_play_click(320.0)
+		return {"ok": false, "cost": 0, "reason": block}
 	var primary_id: String = String(slots[1]["id"]) if slots.get(1, null) != null else ""
 	var pistol_id: String = String(slots[2]["id"]) if slots.get(2, null) != null else "usps"
 	var check: Dictionary = GameRules.evaluate_purchase(
@@ -1106,6 +1129,11 @@ func step_simulation(dt: float) -> void:
 		_update_bots(dt, false, false)
 		_update_effects(dt)
 	elif phase == GameTypes.GamePhase.PLAYING:
+		if _round_buy_timer > 0.0:
+			var could_buy: bool = can_buy()
+			_round_buy_timer = maxf(0.0, _round_buy_timer - dt)
+			if could_buy != can_buy():
+				push_hud_snapshot()
 		# 3-second tactical round freeze countdown (no movement, no firing, look-around allowed)
 		if _round_freeze_timer > 0.0:
 			var sec_before: int = int(ceil(_round_freeze_timer))
@@ -3037,6 +3065,7 @@ func get_hud_snapshot() -> Dictionary:
 		"round_banner_key": _round_banner_key,
 		"round_banner_arg": _round_banner_arg,
 		"freeze_timer": _round_freeze_timer,
+		"buy_block": buy_block_reason(),
 		"is_frozen": is_round_frozen(),
 		"lets_go_timer": _lets_go_banner_timer,
 		"killfeed": killfeed,

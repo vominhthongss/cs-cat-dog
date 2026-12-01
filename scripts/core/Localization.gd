@@ -242,6 +242,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "CHOOSE LANGUAGE",
 		"currency_bone": "Bones",
 		"currency_fish": "Fish",
+		"buy_time_over": "BUY TIME IS OVER",
+		"buy_go_home": "GO BACK TO SPAWN TO BUY",
 	},
 	"vi": {
 		"title_sub": "CHIẾN TRANH SÚNG NƯỚC // CHÓ ĐẠI CHIẾN MÈO",
@@ -444,6 +446,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "CHỌN NGÔN NGỮ",
 		"currency_bone": "Xương",
 		"currency_fish": "Cá",
+		"buy_time_over": "HẾT GIỜ MUA",
+		"buy_go_home": "VỀ NHÀ ĐỂ MUA",
 	},
 	"ja": {
 		"title_sub": "裏庭ウォーターウォー // イヌ VS ネコ",
@@ -646,6 +650,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "言語を選択",
 		"currency_bone": "骨",
 		"currency_fish": "魚",
+		"buy_time_over": "購入時間終了",
+		"buy_go_home": "スポーン地点に戻って購入",
 	},
 	"zh_TW": {
 		"title_sub": "後院水槍大戰 // 狗狗 VS 貓咪",
@@ -848,6 +854,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "選擇語言",
 		"currency_bone": "骨頭",
 		"currency_fish": "魚",
+		"buy_time_over": "購買時間已結束",
+		"buy_go_home": "回到出生點才能購買",
 	},
 	"zh_CN": {
 		"title_sub": "后院水枪大战 // 狗狗 VS 猫咪",
@@ -1050,6 +1058,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "选择语言",
 		"currency_bone": "骨头",
 		"currency_fish": "鱼",
+		"buy_time_over": "购买时间已结束",
+		"buy_go_home": "回到出生点才能购买",
 	},
 	"ko": {
 		"title_sub": "뒷마당 물총 전쟁 // 강아지 VS 고양이",
@@ -1252,6 +1262,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "언어 선택",
 		"currency_bone": "뼈다귀",
 		"currency_fish": "생선",
+		"buy_time_over": "구매 시간 종료",
+		"buy_go_home": "기지로 돌아가야 구매 가능",
 	},
 	"th": {
 		"title_sub": "สงครามปืนฉีดน้ำหลังบ้าน // หมา VS แมว",
@@ -1454,6 +1466,8 @@ const STRINGS: Dictionary = {
 		"choose_language_title": "เลือกภาษา",
 		"currency_bone": "กระดูก",
 		"currency_fish": "ปลา",
+		"buy_time_over": "หมดเวลาซื้อ",
+		"buy_go_home": "กลับฐานเพื่อซื้อ",
 	},
 }
 
