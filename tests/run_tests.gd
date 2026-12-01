@@ -1088,6 +1088,18 @@ func _test_scene_lighting_models_and_match() -> void:
 	for wid_check in GameTypes.ALL_WEAPON_IDS:
 		var vm_m: Node3D = main_node.view_models[wid_check]["root"]
 		_assert(vm_m.find_children("*", "MeshInstance3D", true, false).size() <= 20, "Viewmodel " + wid_check + " merges meshes into few draw calls")
+	for gid in ["ak47", "m4a1s", "awp", "p90", "nova", "deagle", "usps"]:
+		var gr := Node3D.new()
+		ProceduralModels._build_water_gun(gr, gid, ProceduralModels.water_gun_mats("fp"))
+		var lh: Node3D = ProceduralModels._add_fp_arm_and_hand(gr, "LeftArm", Vector3(-0.34, -0.22, 0.06), Vector3(-0.026, -0.044, -0.25), Vector3(0.12, -0.36, 0.42), -1.0, "cradle", ProceduralModels._get_mats())
+		ProceduralModels._resolve_finger_clipping(gr, lh)
+		var solids_g: Array = ProceduralModels._gun_solids(gr)
+		var clip_hits: int = 0
+		for fn in lh.get_children():
+			if fn.name.begins_with("Finger_") or fn.name == "Thumb":
+				clip_hits += ProceduralModels._finger_hits(gr, fn, solids_g)
+		_assert(clip_hits == 0, "Left-hand fingers do not clip through " + gid + " body")
+		gr.free()
 	var sob_awp: Node3D = main_node.view_models["awp"]["slide_or_bolt"]
 	_assert(sob_awp != null and is_instance_valid(sob_awp) and sob_awp.find_children("*", "MeshInstance3D", true, false).size() == 2, "AWP bolt stays separate so it can animate")
 	_assert(main_node.view_models["karambit"]["root"].get_node_or_null("MeleeBone") != null, "Melee bone/fish stay separate for team toggle")

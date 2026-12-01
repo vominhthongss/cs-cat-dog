@@ -744,8 +744,8 @@ static func _build_five_finger_hand(
 				curl_tip = 1.05
 		elif pose == "cradle":
 			# Curled upward/inward to hug handguard barrel cleanly
-			curl_base = -0.58 - float(i) * 0.05
-			curl_tip = -0.68
+			curl_base = -0.22 - float(i) * 0.04
+			curl_tip = -0.30
 		elif pose == "support":
 			# Natural palm-up cradle under rifle handguard (curls firmly toward palm)
 			curl_base = 0.56 + float(i) * 0.06
@@ -862,6 +862,7 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.19, 0.14), Vector3(-0.095, 0.040, -0.065), Vector3(0.10, -0.58, 0.92), -1.0, "open", mats)
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
+	_resolve_finger_clipping(root, left_hand)
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	merge_static_meshes(root, [slide_or_bolt, root.get_node_or_null("MeleeBone"), root.get_node_or_null("MeleeFish")])
 
@@ -872,6 +873,116 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		"right_hand": right_hand,
 		"left_hand": left_hand,
 	}
+
+## Tay trái: dời cả cánh tay ra khỏi thân súng, rồi xoay từng ngón (quanh trục gập)
+## tới góc gần nhất không đâm xuyên súng.
+static func _resolve_finger_clipping(root: Node3D, hand: Node3D) -> void:
+	if hand == null:
+		return
+	var solids: Array = _gun_solids(root)
+	var arm: Node3D = hand.get_parent()
+	var arm_base: Vector3 = arm.position
+	var dirs: Array = [Vector3.DOWN, Vector3(0.7, -0.7, 0.0), Vector3(-0.7, -0.7, 0.0), Vector3.RIGHT, Vector3.LEFT]
+	var best_off := Vector3.ZERO
+	var best_score: int = _hand_hits(root, hand, solids)
+	for step in range(1, 11):
+		if best_score == 0:
+			break
+		for d in dirs:
+			arm.position = arm_base + (d as Vector3) * (0.004 * step)
+			var sc: int = _hand_hits(root, hand, solids)
+			if sc < best_score:
+				best_score = sc
+				best_off = arm.position - arm_base
+	arm.position = arm_base + best_off
+	for fn in hand.get_children():
+		if not (fn.name.begins_with("Finger_") or fn.name == "Thumb"):
+			continue
+		var base: Vector3 = fn.rotation
+		var best: Vector3 = base
+		var best_hits: int = _finger_hits(root, fn, solids)
+		var axes: Array = [Vector3.RIGHT, Vector3.UP] if fn.name == "Thumb" else [Vector3.RIGHT]
+		for step in range(1, 8):
+			if best_hits == 0:
+				break
+			for sgn in [1.0, -1.0]:
+				for ax in axes:
+					fn.rotation = base + (ax as Vector3) * (0.1 * step * sgn)
+					var hits: int = _finger_hits(root, fn, solids)
+					if hits < best_hits:
+						best_hits = hits
+						best = fn.rotation
+		fn.rotation = best
+
+static func _gun_solids(root: Node3D) -> Array:
+	var solids: Array = []
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		if _has_ancestor_named(mi, root, ["RightArm", "LeftArm"]) or mi.mesh is TorusMesh:
+			continue
+		solids.append([_xform_in(root, mi).affine_inverse(), mi.mesh])
+	return solids
+
+## Điểm va chạm của lòng bàn tay (nhân 3) cộng các ngón ở tư thế gốc.
+static func _hand_hits(root: Node3D, hand: Node3D, solids: Array) -> int:
+	var hits: int = 0
+	var hx: Transform3D = _xform_in(root, hand)
+	for cx in [-0.03, 0.0, 0.03]:
+		for cz in [-0.06, -0.024, 0.012]:
+			var p: Vector3 = hx * Vector3(cx, 0.0, cz)
+			for sd in solids:
+				if _point_in_solid((sd[0] as Transform3D) * p, sd[1], 0.012):
+					hits += 3
+					break
+	for fn in hand.get_children():
+		if fn.name.begins_with("Finger_") or fn.name == "Thumb":
+			hits += _finger_hits(root, fn, solids)
+	return hits
+
+static func _finger_hits(root: Node3D, finger: Node3D, solids: Array) -> int:
+	var hits: int = 0
+	for seg in finger.get_children():
+		if not (seg is MeshInstance3D and seg.mesh is CapsuleMesh):
+			continue
+		var cap: CapsuleMesh = seg.mesh
+		var half: float = maxf(0.0, cap.height * 0.5 - cap.radius)
+		var xf: Transform3D = _xform_in(root, seg)
+		for k in range(5):
+			var p: Vector3 = xf * Vector3(0.0, lerpf(-half, half + cap.radius * 0.6, float(k) / 4.0), 0.0)
+			for sd in solids:
+				if _point_in_solid((sd[0] as Transform3D) * p, sd[1], cap.radius * 0.5):
+					hits += 1
+					break
+	return hits
+
+static func _point_in_solid(lp: Vector3, mesh: Mesh, margin: float) -> bool:
+	if mesh is CapsuleMesh:
+		var half: float = maxf(0.0, mesh.height * 0.5 - mesh.radius)
+		return Vector3(0.0, clampf(lp.y, -half, half), 0.0).distance_to(lp) < mesh.radius + margin
+	if mesh is CylinderMesh:
+		var h: float = mesh.height
+		if absf(lp.y) > h * 0.5 + margin:
+			return false
+		var r: float = lerpf(mesh.bottom_radius, mesh.top_radius, clampf(lp.y / h + 0.5, 0.0, 1.0))
+		return Vector2(lp.x, lp.z).length() < r + margin
+	if mesh is SphereMesh:
+		return lp.length() < mesh.radius + margin
+	return mesh.get_aabb().grow(margin).has_point(lp)
+
+static func _xform_in(root: Node, node: Node3D) -> Transform3D:
+	var t: Transform3D = node.transform
+	var n: Node = node.get_parent()
+	while n != null and n != root:
+		t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
+
+static func _has_ancestor_named(node: Node, root: Node, names: Array) -> bool:
+	var n: Node = node
+	while n != null and n != root:
+		if String(n.name) in names:
+			return true
+		n = n.get_parent()
+	return false
 
 ## Gộp các MeshInstance3D tĩnh cùng material và cùng chế độ bóng thành 1 mesh để giảm draw call.
 ## Bỏ qua mesh trong suốt, mesh có node con và các node trong `exclude` (kèm con của chúng).
