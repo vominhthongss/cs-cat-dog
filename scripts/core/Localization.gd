@@ -1728,6 +1728,43 @@ static func weapon_role_hint(weapon_id: String) -> String:
 static func team_label(team: GameTypes.Team) -> String:
 	return tr_key("team_ct") if team == GameTypes.Team.CT else tr_key("team_t")
 
+## Tên bot theo ngôn ngữ: phe CT là chó, phe T là mèo (tên thú cưng phổ biến ở từng nước).
+const BOT_PET_NAMES: Dictionary = {
+	"en": {
+		"ct": ["Charlie", "Max", "Cooper", "Buddy", "Rocky", "Bear", "Duke", "Teddy", "Tucker", "Daisy"],
+		"t": ["Luna", "Milo", "Oliver", "Leo", "Bella", "Simba", "Kitty", "Chloe", "Loki", "Nala"],
+	},
+	"vi": {
+		"ct": ["Mực", "Vàng", "Phèn", "Kiki", "Lu", "Đốm", "Bông", "Cún", "Mít", "Ki"],
+		"t": ["Mướp", "Mun", "Miu", "Mimi", "Bơ", "Sữa", "Mập", "Nhọ", "Xám", "Su"],
+	},
+	"ja": {
+		"ct": ["ムギ", "ココ", "レオ", "ソラ", "モモ", "マロン", "チョコ", "ハナ", "コタロウ", "ポチ"],
+		"t": ["ラテ", "ルナ", "キナコ", "ミケ", "タマ", "クゥ", "ミルク", "ナナ", "トラ", "チャチャ"],
+	},
+	"zh_TW": {
+		"ct": ["旺財", "小黑", "小白", "豆豆", "來福", "阿黃", "球球", "毛毛", "可樂", "皮皮"],
+		"t": ["咪咪", "小花", "胖虎", "橘子", "煤球", "糖糖", "奶茶", "布丁", "妞妞", "花花"],
+	},
+	"zh_CN": {
+		"ct": ["旺财", "小黑", "小白", "豆豆", "来福", "阿黄", "球球", "毛毛", "可乐", "皮皮"],
+		"t": ["咪咪", "小花", "胖虎", "橘子", "煤球", "糖糖", "奶茶", "布丁", "妞妞", "花花"],
+	},
+	"ko": {
+		"ct": ["코코", "보리", "초코", "콩이", "사랑이", "별이", "똘이", "해피", "몽이", "뭉치"],
+		"t": ["나비", "치즈", "까미", "모모", "루이", "호두", "레오", "망고", "두부", "냥이"],
+	},
+	"th": {
+		"ct": ["ทองแดง", "ด่าง", "โบ้", "ข้าวตัง", "มะลิ", "ถุงทอง", "ดำ", "ข้าวปั้น", "ลัคกี้", "โกโก้"],
+		"t": ["เหมียว", "ส้ม", "ส้มโอ", "ข้าวหอม", "ลูกชิ้น", "ขนมปัง", "มอมแมม", "สีสวาด", "ทองหยิบ", "นมสด"],
+	},
+}
+
+static func bot_name(team: int, index: int) -> String:
+	var lang_names: Dictionary = BOT_PET_NAMES.get(get_language(), BOT_PET_NAMES["en"])
+	var names: Array = lang_names["ct" if team == GameTypes.Team.CT else "t"]
+	return String(names[posmod(index, names.size())])
+
 static func team_short_label(team: GameTypes.Team) -> String:
 	return tr_key("team_ct_short") if team == GameTypes.Team.CT else tr_key("team_t_short")
 

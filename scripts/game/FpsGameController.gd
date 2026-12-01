@@ -531,9 +531,6 @@ func _spawn_round_bots() -> void:
 		GameTypes.BotArchetype.ENTRY,
 	]
 
-	var ally_names: Array[String] = MapData.CT_BOT_NAMES if player_team == GameTypes.Team.CT else MapData.T_BOT_NAMES
-	var enemy_names: Array[String] = MapData.CT_BOT_NAMES if enemy_team == GameTypes.Team.CT else MapData.T_BOT_NAMES
-
 	# Spawn (team_size - 1) Ally Bots on player_team (slot 0 is reserved for the Player)
 	for i in range(1, team_size):
 		var sp: Vector3 = ally_spawns[i % ally_spawns.size()]
@@ -541,7 +538,7 @@ func _spawn_round_bots() -> void:
 		var arch: GameTypes.BotArchetype = arch_cycle[i % arch_cycle.size()]
 		var route: Array[Vector3] = MapData.build_patrol_route(selected_map_id, player_team, i)
 		var bid: String = "ally_%d" % i
-		var bot := _create_bot_entry(bid, ally_names[i % ally_names.size()], player_team, arch, sp, route, i, tuning)
+		var bot := _create_bot_entry(bid, "__N:%d:%d__" % [player_team, i], player_team, arch, sp, route, i, tuning)
 		bots.append(bot)
 		_bots_by_id[bid] = bot
 
@@ -552,7 +549,7 @@ func _spawn_round_bots() -> void:
 		var arch: GameTypes.BotArchetype = arch_cycle[i % arch_cycle.size()]
 		var route: Array[Vector3] = MapData.build_patrol_route(selected_map_id, enemy_team, i)
 		var bid: String = "enemy_%d" % i
-		var bot := _create_bot_entry(bid, enemy_names[i % enemy_names.size()], enemy_team, arch, sp, route, i + team_size, tuning)
+		var bot := _create_bot_entry(bid, "__N:%d:%d__" % [enemy_team, i], enemy_team, arch, sp, route, i + team_size, tuning)
 		if map_mode == GameTypes.MapMode.BOMB and enemy_team == GameTypes.Team.T and i == 0:
 			bot["is_bomb_carrier"] = true
 		bots.append(bot)
