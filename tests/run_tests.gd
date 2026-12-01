@@ -1111,6 +1111,30 @@ func _test_scene_lighting_models_and_match() -> void:
 	var sob_awp: Node3D = main_node.view_models["awp"]["slide_or_bolt"]
 	_assert(sob_awp != null and is_instance_valid(sob_awp) and sob_awp.find_children("*", "MeshInstance3D", true, false).size() == 2, "AWP bolt stays separate so it can animate")
 	_assert(main_node.view_models["karambit"]["root"].get_node_or_null("MeleeBone") != null, "Melee bone/fish stay separate for team toggle")
+	ProceduralModels.merge_enabled = false
+	var kvm: Dictionary = ProceduralModels.build_view_model("karambit")
+	ProceduralModels.merge_enabled = true
+	var kroot: Node3D = kvm["root"]
+	for mname in ["MeleeBone", "MeleeFish"]:
+		var mnode: Node3D = kroot.get_node(mname)
+		var msolids: Array = ProceduralModels._gun_solids(kroot, mnode)
+		_assert(ProceduralModels._hand_hits(kroot, kvm["right_hand"], msolids) == 0, "Right hand fingers do not clip through " + mname)
+		var maabb := AABB()
+		for mi in mnode.find_children("*", "MeshInstance3D", true, false):
+			maabb = maabb.merge(ProceduralModels._xform_in(mnode, mi) * (mi as MeshInstance3D).mesh.get_aabb())
+		_assert(maabb.size.z >= 0.32, mname + " is long enough (%.2f m)" % maabb.size.z)
+	kroot.free()
+	_assert(is_equal_approx(float(GameTypes.WEAPONS["karambit"]["range"]), 2.6), "Longer melee is visual only: range unchanged")
+	var k_wind: Array = FpsGameController.knife_slash_offsets(0.18)
+	var k_hit: Array = FpsGameController.knife_slash_offsets(0.42)
+	var k_end: Array = FpsGameController.knife_slash_offsets(1.0)
+	_assert(k_wind[1].x > 0.0 and k_wind[1].z < 0.0 and k_wind[0].x > 0.0, "Melee winds up to upper-right")
+	_assert(k_hit[1].x < 0.0 and k_hit[1].y > 0.0 and k_hit[1].z > 0.0 and k_hit[0].x < 0.0 and k_hit[0].y < 0.0, "Melee slashes down to lower-left")
+	_assert((k_end[0] as Vector3).is_zero_approx() and (k_end[1] as Vector3).is_zero_approx(), "Melee returns to rest after slash")
+	var k_mid: Array = FpsGameController.knife_slash_offsets(0.30)
+	_assert(k_mid[1].z > 0.6 * k_hit[1].z, "Strike is snappy: most of the sweep done halfway")
+	_assert(main_node.view_models["karambit"].get("left_arm", null) != null, "Left arm is separate so it stays still while slashing")
+	_assert(FpsGameController.KNIFE_SWING_TIME < 60.0 / float(GameTypes.WEAPONS["karambit"]["fire_rate_rpm"]), "Slash finishes before next swing")
 	var fp_mats: Array = ProceduralModels.water_gun_mats("fp").values()
 	for gid in ProceduralModels.GUN_GLB_IDS:
 		var gvm: Dictionary = main_node.view_models[gid]

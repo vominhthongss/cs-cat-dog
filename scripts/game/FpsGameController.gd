@@ -81,6 +81,12 @@ var _spray_reset_timer: float = 0.0
 var _view_kick_z: float = 0.0
 var _view_kick_rot: float = 0.0
 var _knife_swing_timer: float = 0.0
+const KNIFE_SWING_TIME := 0.36
+const KNIFE_WIND_POS := Vector3(0.02, 0.0, 0.02)
+const KNIFE_WIND_ROT := Vector3(0.35, -0.15, -0.5)
+const KNIFE_STRIKE_POS := Vector3(-0.03, 0.0, -0.04)
+const KNIFE_STRIKE_ROT := Vector3(-0.55, 0.55, 1.0)
+const KNIFE_PIVOT := Vector3(0.0, -0.05, 0.15)
 var _grenade_charging: bool = false
 var _grenade_charge_kind: String = ""
 var _grenade_charge_ratio: float = 0.0
@@ -337,6 +343,8 @@ func _setup_view_models() -> void:
 		var sob: Node3D = vm.get("slide_or_bolt", null)
 		if sob != null:
 			vm["slide_base_pos"] = sob.position
+		if vm.get("left_arm", null) != null:
+			vm["left_arm_rest"] = (vm["left_arm"] as Node3D).transform
 		view_model_mount.add_child(vm_root)
 		view_models[wid] = vm
 
@@ -1240,7 +1248,7 @@ func _try_fire_weapon() -> void:
 			return
 		inst["ammo_in_mag"] = int(inst["ammo_in_mag"]) - 1
 	else:
-		_knife_swing_timer = 0.22
+		_knife_swing_timer = KNIFE_SWING_TIME
 
 	_fire_cooldown = 60.0 / float(spec["fire_rate_rpm"])
 	_spray_reset_timer = 0.4
@@ -2244,7 +2252,9 @@ func _update_player(dt: float) -> void:
 			)
 
 	var reload_dip: float = (sin((_reload_timer / maxf(0.1, float(spec["reload_time"]))) * PI) * 0.14) if is_reloading else 0.0
-	var knife_slash: float = (sin((_knife_swing_timer / 0.22) * PI) * 0.55) if _knife_swing_timer > 0.0 else 0.0
+	var knife_off: Array = knife_slash_offsets(1.0 - _knife_swing_timer / KNIFE_SWING_TIME) if _knife_swing_timer > 0.0 else [Vector3.ZERO, Vector3.ZERO]
+	var knife_pos: Vector3 = knife_off[0]
+	var knife_rot: Vector3 = knife_off[1]
 	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
 	var bolt_tilt: float = bolt_pull_norm * 0.22 if active_wid == "awp" else 0.0
 
@@ -2293,16 +2303,36 @@ func _update_player(dt: float) -> void:
 	var idle_breath_y: float = sin(_elapsed * 2.1) * 0.0045
 	var idle_breath_x: float = cos(_elapsed * 1.15) * 0.0030
 	view_model_mount.position = Vector3(
-		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) - knife_slash * 0.25 + charge_pull * 0.06 - bolt_tilt * 0.08 + eq_pos.x,
-		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05 + eq_pos.y,
-		-0.34 + _view_kick_z - knife_slash * 0.2 + charge_pull * 0.14 + bolt_tilt * 0.06 + eq_pos.z
+		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) + knife_pos.x + charge_pull * 0.06 - bolt_tilt * 0.08 + eq_pos.x,
+		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip + knife_pos.y - charge_pull * 0.05 - bolt_tilt * 0.05 + eq_pos.y,
+		-0.34 + _view_kick_z + knife_pos.z + charge_pull * 0.14 + bolt_tilt * 0.06 + eq_pos.z
 	)
 	view_model_mount.rotation = Vector3(
-		_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45 + eq_rot.x,
-		knife_slash * 0.9 + eq_rot.y,
-		knife_slash * 0.4 - charge_pull * 0.18 + bolt_tilt * 0.65 + eq_rot.z
+		_view_kick_rot + knife_rot.x - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45 + eq_rot.x,
+		knife_rot.y + eq_rot.y,
+		knife_rot.z - charge_pull * 0.18 + bolt_tilt * 0.65 + eq_rot.z
 	)
+	var knife_la: Node3D = view_models["karambit"].get("left_arm", null) if view_models.has("karambit") else null
+	if knife_la != null:
+		var m_rest := Transform3D(Basis.from_euler(view_model_mount.rotation - knife_rot), view_model_mount.position - knife_pos)
+		knife_la.transform = view_model_mount.transform.affine_inverse() * m_rest * (view_models["karambit"]["left_arm_rest"] as Transform3D)
 	_sync_player_shadow(h_speed, crouching)
+
+## Chém chéo từ trên-phải xuống dưới-trái: vung lên nhanh, chém dứt khoát, thu về chậm. p: 0..1.
+static func knife_slash_offsets(p: float) -> Array:
+	var s: float
+	if p < 0.18:
+		var t: float = p / 0.18
+		s = -(1.0 - (1.0 - t) * (1.0 - t))
+	elif p < 0.42:
+		var t: float = (p - 0.18) / 0.24
+		s = -1.0 + 2.0 * (1.0 - pow(1.0 - t, 3.0))
+	else:
+		s = 1.0 - smoothstep(0.42, 1.0, p)
+	var pos: Vector3 = KNIFE_WIND_POS * -s if s < 0.0 else KNIFE_STRIKE_POS * s
+	var rot: Vector3 = KNIFE_WIND_ROT * -s if s < 0.0 else KNIFE_STRIKE_ROT * s
+	# Xoay quanh khuỷu tay để cẳng tay vung theo, không bị hất ngược.
+	return [pos + KNIFE_PIVOT - Basis.from_euler(rot) * KNIFE_PIVOT, rot]
 
 func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
 	if not combat_mode:

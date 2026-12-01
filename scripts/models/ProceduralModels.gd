@@ -859,6 +859,14 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.26, -0.22, 0.24), Vector3(-0.024, -0.060, 0.016), Vector3(0.16, -0.22, 1.18), -1.0, "grip", mats)
 	elif weapon_id == "karambit":
 		_build_melee_pair(root)
+		# Cán xuyên qua giữa nắm tay phải (cùng trục với báng súng lục), thân vươn lên phía trước.
+		var melee_axis: float = 1.15
+		var grip_c := Vector3(-0.004, -0.024, -0.028)
+		var up := Vector3(0.0, sin(melee_axis), -cos(melee_axis))
+		(root.get_node("MeleeBone") as Node3D).position = grip_c - up * 0.045
+		(root.get_node("MeleeBone") as Node3D).rotation = Vector3(melee_axis, 0.0, 0.0)
+		(root.get_node("MeleeFish") as Node3D).position = grip_c - up * 0.03
+		(root.get_node("MeleeFish") as Node3D).rotation = Vector3(melee_axis, 0.0, 1.15)
 		set_melee_team(root, team)
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.25), Vector3(0.018, -0.032, 0.010), Vector3(0.25, 0.15, -1.35), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.42, -0.22, 0.14), Vector3(-0.26, -0.055, -0.12), Vector3(0.18, -0.45, 0.65), -1.0, "open", mats)
@@ -870,11 +878,19 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
 	_resolve_finger_clipping(root, left_hand, solver_gun)
+	if weapon_id == "karambit":
+		_resolve_finger_clipping(root, right_hand, [root.get_node("MeleeBone"), root.get_node("MeleeFish")])
 	if solver_gun != null:
 		root.remove_child(solver_gun)
 		solver_gun.free()
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	merge_static_meshes(root, [slide_or_bolt, root.get_node_or_null("MeleeBone"), root.get_node_or_null("MeleeFish")])
+	var left_arm: Node3D = null
+	if weapon_id == "karambit":
+		# Tay trái tách riêng để đứng yên khi tay phải chém.
+		left_arm = left_hand.get_parent()
+		for n in [left_arm, root.get_node("MeleeBone"), root.get_node("MeleeFish")]:
+			merge_static_meshes(n)
+	merge_static_meshes(root, [slide_or_bolt, root.get_node_or_null("MeleeBone"), root.get_node_or_null("MeleeFish"), left_arm])
 
 	return {
 		"root": root,
@@ -882,11 +898,12 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		"slide_or_bolt": slide_or_bolt,
 		"right_hand": right_hand,
 		"left_hand": left_hand,
+		"left_arm": left_arm,
 	}
 
 ## Tay trái: dời cả cánh tay ra khỏi thân súng, rồi xoay từng ngón (quanh trục gập)
 ## tới góc gần nhất không đâm xuyên súng.
-static func _resolve_finger_clipping(root: Node3D, hand: Node3D, solid_src: Node3D = null) -> void:
+static func _resolve_finger_clipping(root: Node3D, hand: Node3D, solid_src = null) -> void:
 	if hand == null:
 		return
 	var solids: Array = _gun_solids(root, solid_src)
@@ -924,9 +941,12 @@ static func _resolve_finger_clipping(root: Node3D, hand: Node3D, solid_src: Node
 						best = fn.rotation
 		fn.rotation = best
 
-static func _gun_solids(root: Node3D, src: Node3D = null) -> Array:
+static func _gun_solids(root: Node3D, src = null) -> Array:
 	var solids: Array = []
-	for mi in (src if src != null else root).find_children("*", "MeshInstance3D", true, false):
+	var mis: Array = []
+	for n in (src if src is Array else [src if src != null else root]):
+		mis.append_array((n as Node).find_children("*", "MeshInstance3D", true, false))
+	for mi in mis:
 		if _has_ancestor_named(mi, root, ["RightArm", "LeftArm"]) or mi.mesh is TorusMesh:
 			continue
 		solids.append([_xform_in(root, mi).affine_inverse(), mi.mesh])
@@ -2046,8 +2066,8 @@ static func _build_melee_pair(parent: Node3D) -> void:
 	bone.position = Vector3(0.0, 0.0, -0.04)
 	bone.rotation = Vector3(0.45, 0.0, 0.0)
 	parent.add_child(bone)
-	_add_capsule(bone, 0.016, 0.22, Vector3(0, 0, -0.10), mats["bone_white"], Vector3(PI * 0.5, 0, 0), 16, 5)
-	for z in [0.0, -0.20]:
+	_add_capsule(bone, 0.017, 0.33, Vector3(0, 0, -0.155), mats["bone_white"], Vector3(PI * 0.5, 0, 0), 16, 5)
+	for z in [0.0, -0.31]:
 		_add_sphere(bone, 0.022, Vector3(0.015, 0, z), mats["bone_white"], Vector3.ONE, 14, 8)
 		_add_sphere(bone, 0.022, Vector3(-0.015, 0, z), mats["bone_white"], Vector3.ONE, 14, 8)
 
@@ -2056,13 +2076,13 @@ static func _build_melee_pair(parent: Node3D) -> void:
 	fish.position = Vector3(0.0, 0.0, -0.03)
 	fish.rotation = Vector3(0.45, 0.0, 1.15)
 	parent.add_child(fish)
-	_add_sphere(fish, 0.05, Vector3(0, 0, -0.13), mats["fish_dried"], Vector3(0.32, 0.72, 2.4), 18, 10)
+	_add_sphere(fish, 0.05, Vector3(0, 0, -0.19), mats["fish_dried"], Vector3(0.32, 0.72, 3.6), 18, 10)
 	_add_rbox(fish, 0.006, 0.060, 0.045, Vector3(0, 0, 0.0), mats["fish_dried_dark"], Vector3(0, 0, 0), 0.30)
-	_add_rbox(fish, 0.005, 0.022, 0.06, Vector3(0, 0.030, -0.13), mats["fish_dried_dark"], Vector3.ZERO, 0.30)
-	for i in range(4):
-		_add_rbox(fish, 0.0175, 0.050, 0.004, Vector3(0, 0, -0.07 - 0.035 * i), mats["fish_dried_dark"], Vector3.ZERO, 0.30)
-	_add_sphere(fish, 0.006, Vector3(0.012, 0.008, -0.235), mats["wg_dark"], Vector3.ONE, 8, 6)
-	_add_sphere(fish, 0.006, Vector3(-0.012, 0.008, -0.235), mats["wg_dark"], Vector3.ONE, 8, 6)
+	_add_rbox(fish, 0.005, 0.022, 0.09, Vector3(0, 0.030, -0.19), mats["fish_dried_dark"], Vector3.ZERO, 0.30)
+	for i in range(6):
+		_add_rbox(fish, 0.0175, 0.050, 0.004, Vector3(0, 0, -0.09 - 0.04 * i), mats["fish_dried_dark"], Vector3.ZERO, 0.30)
+	_add_sphere(fish, 0.006, Vector3(0.012, 0.008, -0.35), mats["wg_dark"], Vector3.ONE, 8, 6)
+	_add_sphere(fish, 0.006, Vector3(-0.012, 0.008, -0.35), mats["wg_dark"], Vector3.ONE, 8, 6)
 
 static func set_melee_team(vm_root: Node3D, team: GameTypes.Team) -> void:
 	var bone: Node3D = vm_root.get_node_or_null("MeleeBone")
