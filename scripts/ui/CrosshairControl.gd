@@ -5,6 +5,7 @@ extends Control
 
 var is_scoped: bool = false
 var crosshair_spread: float = 0.003
+var _style_sig: String = ""
 var flash_alpha: float = 0.0
 var damage_flash_alpha: float = 0.0
 var hp: int = 100
@@ -27,6 +28,7 @@ func update_state(hud: Dictionary) -> void:
 	var n_gchg: bool = bool(hud.get("grenade_charging", false))
 	var n_gratio: float = float(hud.get("grenade_charge_ratio", 0.0))
 	var n_gkind: String = String(hud.get("grenade_charge_kind", ""))
+	var n_style_sig: String = Localization.get_crosshair_style() + "|" + Localization.get_crosshair_color()
 
 	var changed: bool = (
 		n_scoped != is_scoped
@@ -38,7 +40,9 @@ func update_state(hud: Dictionary) -> void:
 		or n_gchg != grenade_charging
 		or absf(n_gratio - grenade_charge_ratio) > 0.008
 		or n_gkind != grenade_charge_kind
+		or n_style_sig != _style_sig
 	)
+	_style_sig = n_style_sig
 	is_scoped = n_scoped
 	crosshair_spread = n_spread
 	flash_alpha = n_flash
@@ -76,21 +80,28 @@ func _draw() -> void:
 		draw_line(Vector2(center.x, 0), Vector2(center.x, sz.y), Color(0.05, 0.05, 0.05, 0.92), 1.5)
 		draw_circle(center, 3.2, Color("#ef4444"))
 	else:
-		# Dynamic 4-bar emerald crosshair
+		# Tâm ngắm động: kiểu & màu theo cài đặt người chơi
 		var gap: float = clampf(round(crosshair_spread * 420.0), 4.0, 34.0)
-		var bar_len: float = 10.0
-		var col := Color("#6ee7b7")
+		var col: Color = Localization.crosshair_color_value()
 		var outline := Color(0, 0, 0, 0.85)
-		# Top, Bottom, Left, Right bars with 1px dark outline
-		for rect in [
-			Rect2(center.x - 1.0, center.y - gap - bar_len, 2.0, bar_len),
-			Rect2(center.x - 1.0, center.y + gap, 2.0, bar_len),
-			Rect2(center.x - gap - bar_len, center.y - 1.0, bar_len, 2.0),
-			Rect2(center.x + gap, center.y - 1.0, bar_len, 2.0),
-		]:
-			draw_rect(rect.grow(1.0), outline)
-			draw_rect(rect, col)
-		draw_rect(Rect2(center.x - 1.0, center.y - 1.0, 2.0, 2.0), col)
+		if Localization.get_crosshair_style() == "circle":
+			var r: float = gap + 5.0
+			draw_arc(center, r, 0.0, TAU, 48, outline, 4.0, true)
+			draw_arc(center, r, 0.0, TAU, 48, col, 2.0, true)
+			draw_circle(center, 2.5, outline)
+			draw_circle(center, 1.6, col)
+		else:
+			var bar_len: float = 10.0
+			# Top, Bottom, Left, Right bars with 1px dark outline
+			for rect in [
+				Rect2(center.x - 1.0, center.y - gap - bar_len, 2.0, bar_len),
+				Rect2(center.x - 1.0, center.y + gap, 2.0, bar_len),
+				Rect2(center.x - gap - bar_len, center.y - 1.0, bar_len, 2.0),
+				Rect2(center.x + gap, center.y - 1.0, bar_len, 2.0),
+			]:
+				draw_rect(rect.grow(1.0), outline)
+				draw_rect(rect, col)
+			draw_rect(Rect2(center.x - 1.0, center.y - 1.0, 2.0, 2.0), col)
 
 	# Hitmarker X
 	if hitmarker_type != "none":

@@ -885,13 +885,13 @@ func _draw() -> void:
 	var ja: float = _joy_alpha
 	var ring_alpha: float = (0.78 if _move_finger != -1 else 0.48) * ja
 	draw_circle(joy_center, _joy_radius, Color(0.06, 0.055, 0.048, (0.44 if _move_finger != -1 else 0.28) * ja))
-	draw_arc(joy_center, _joy_radius, 0.0, TAU, 56, Color(0.96, 0.62, 0.04, ring_alpha), 2.8 * s, true)
-	draw_arc(joy_center, _joy_radius * 0.48, 0.0, TAU, 36, Color(0.96, 0.62, 0.04, 0.20 * ja), 1.4 * s, true)
+	draw_arc(joy_center, _joy_radius, 0.0, TAU, 56, Color(0.949, 0.420, 0.165, ring_alpha), 2.8 * s, true)
+	draw_arc(joy_center, _joy_radius * 0.48, 0.0, TAU, 36, Color(0.949, 0.420, 0.165, 0.20 * ja), 1.4 * s, true)
 
 	# 4-way subtle directional chevrons inside joystick ring
 	var chev_dist: float = _joy_radius - 17.0 * s * _joy_scale_mult
 	var chev_size: float = 7.0 * s * _joy_scale_mult
-	var chev_col := Color(0.98, 0.75, 0.14, 0.50 * ja)
+	var chev_col := Color(1.000, 0.831, 0.231, 0.50 * ja)
 	for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
 		var fwd := Vector2(cos(angle), sin(angle))
 		var perp := Vector2(-fwd.y, fwd.x)
@@ -906,7 +906,7 @@ func _draw() -> void:
 
 	# Thumb knob
 	var knob_pos: Vector2 = joy_center if _edit_mode else (joy_center + _move_knob_offset)
-	var knob_col: Color = Color(0.96, 0.62, 0.04, 0.90 * ja) if _move_finger != -1 else Color(0.85, 0.47, 0.02, 0.62 * ja)
+	var knob_col: Color = Color(0.949, 0.420, 0.165, 0.90 * ja) if _move_finger != -1 else Color(0.850, 0.360, 0.120, 0.62 * ja)
 	draw_circle(knob_pos, _knob_radius, knob_col)
 	draw_arc(knob_pos, _knob_radius, 0.0, TAU, 36, Color(0.99, 0.90, 0.54, 0.92 * ja), 2.4 * s, true)
 	draw_arc(knob_pos, _knob_radius * 0.56, 0.0, TAU, 28, Color(1.0, 0.96, 0.85, 0.35 * ja), 1.4 * s, true)
@@ -915,16 +915,16 @@ func _draw() -> void:
 		_draw_edit_control_chrome("joystick", joy_center, _joy_radius)
 
 	# 2. Vector-Icon Tactical Action Buttons (no text words during gameplay; tagged in edit mode)
-	_draw_action_button("fire", Color(0.84, 0.24, 0.10, 0.58), Color(0.98, 0.65, 0.14, 0.94), true, -1)
-	_draw_action_button("jump", Color(0.08, 0.075, 0.065, 0.58), Color(0.85, 0.60, 0.20, 0.78), false, -1)
+	_draw_action_button("fire", Color(0.84, 0.24, 0.10, 0.58), Color(0.949, 0.420, 0.165, 0.94), true, -1)
+	_draw_action_button("jump", Color(0.036, 0.116, 0.182, 0.58), Color(0.949, 0.420, 0.165, 0.78), false, -1)
 	_draw_action_button(
 		"crouch",
-		Color(0.85, 0.47, 0.02, 0.72) if (_crouch_active and not _edit_mode) else Color(0.08, 0.075, 0.065, 0.58),
-		Color(0.99, 0.85, 0.35, 0.96) if (_crouch_active and not _edit_mode) else Color(0.85, 0.60, 0.20, 0.78),
+		Color(0.949, 0.420, 0.165, 0.72) if (_crouch_active and not _edit_mode) else Color(0.036, 0.116, 0.182, 0.58),
+		Color(1.000, 0.831, 0.231, 0.96) if (_crouch_active and not _edit_mode) else Color(0.949, 0.420, 0.165, 0.78),
 		_crouch_active and not _edit_mode,
 		-1
 	)
-	_draw_action_button("reload", Color(0.08, 0.075, 0.065, 0.58), Color(0.85, 0.60, 0.20, 0.78), false, -1)
+	_draw_action_button("reload", Color(0.036, 0.116, 0.182, 0.58), Color(0.949, 0.420, 0.165, 0.78), false, -1)
 	if not _edit_mode and _is_reloading and _buttons.has("reload"):
 		var rb: Dictionary = _buttons["reload"]
 		draw_arc(
@@ -941,7 +941,7 @@ func _draw() -> void:
 	if _can_scope or _edit_mode:
 		_draw_action_button(
 			"scope",
-			Color(0.06, 0.36, 0.46, 0.76) if (_is_scoped and not _edit_mode) else Color(0.08, 0.075, 0.065, 0.58),
+			Color(0.06, 0.36, 0.46, 0.76) if (_is_scoped and not _edit_mode) else Color(0.036, 0.116, 0.182, 0.58),
 			Color("#38bdf8") if (_is_scoped and not _edit_mode) else Color(0.49, 0.83, 0.99, 0.84),
 			_is_scoped and not _edit_mode,
 			-1
@@ -970,7 +970,7 @@ func _draw() -> void:
 
 	if _he_count > 0 or _edit_mode:
 		var he_badge: int = 1 if _edit_mode else _he_count
-		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), Color("#f59e0b"), (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "he_grenade", he_badge)
+		_draw_action_button("he", Color(0.32, 0.14, 0.06, 0.64), UiPalette.PRIMARY_HI, (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "he_grenade", he_badge)
 	if _flash_count > 0 or _edit_mode:
 		var fl_badge: int = 1 if _edit_mode else _flash_count
 		_draw_action_button("flash", Color(0.06, 0.20, 0.30, 0.64), Color("#38bdf8"), (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "flashbang", fl_badge)
@@ -984,7 +984,7 @@ func _draw() -> void:
 			chg_btn_id = "fire"
 		if _buttons.has(chg_btn_id):
 			var gb: Dictionary = _buttons[chg_btn_id]
-			var arc_col: Color = Color("#38bdf8") if _grenade_charge_kind == "flashbang" else (Color("#e2e8f0") if _grenade_charge_kind == "smoke_grenade" else Color("#fbbf24").lerp(Color("#ef4444"), _grenade_charge_ratio))
+			var arc_col: Color = Color("#38bdf8") if _grenade_charge_kind == "flashbang" else (Color("#e2e8f0") if _grenade_charge_kind == "smoke_grenade" else UiPalette.ACCENT.lerp(Color("#ef4444"), _grenade_charge_ratio))
 			draw_arc(
 				gb["center"],
 				float(gb["radius"]) + 6.0 * s,
@@ -999,9 +999,9 @@ func _draw() -> void:
 func _draw_edit_backdrop() -> void:
 	var vp: Vector2 = _get_viewport_size_safe()
 	var usable: Rect2 = _get_usable_rect()
-	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.028, 0.024, 0.56), true)
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.017, 0.056, 0.087, 0.56), true)
 	var step: float = 64.0 * _scale_factor
-	var grid_col := Color(0.96, 0.62, 0.04, 0.09)
+	var grid_col := Color(0.949, 0.420, 0.165, 0.09)
 	var x: float = usable.position.x + step
 	while x < usable.end.x:
 		draw_line(Vector2(x, usable.position.y), Vector2(x, usable.end.y), grid_col, 1.0)
@@ -1012,8 +1012,8 @@ func _draw_edit_backdrop() -> void:
 		y += step
 	# Center vertical guide & safe area border
 	var mid_x: float = usable.position.x + usable.size.x * 0.5
-	draw_line(Vector2(mid_x, usable.position.y), Vector2(mid_x, usable.end.y), Color(0.96, 0.62, 0.04, 0.22), 1.5)
-	draw_rect(usable, Color(0.96, 0.62, 0.04, 0.35), false, 1.5)
+	draw_line(Vector2(mid_x, usable.position.y), Vector2(mid_x, usable.end.y), Color(0.949, 0.420, 0.165, 0.22), 1.5)
+	draw_rect(usable, Color(0.949, 0.420, 0.165, 0.35), false, 1.5)
 
 func _draw_edit_control_chrome(ctrl_id: String, center: Vector2, radius: float) -> void:
 	var is_sel: bool = (ctrl_id == _edit_selected_id)
@@ -1039,8 +1039,8 @@ func _draw_edit_control_chrome(ctrl_id: String, center: Vector2, radius: float) 
 		var tsize: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
 		var tag_y: float = center.y + radius + 16.0 * s
 		var tag_rect := Rect2(center.x - tsize.x * 0.5 - 5.0, tag_y - tsize.y * 0.78 - 2.0, tsize.x + 10.0, tsize.y + 4.0)
-		draw_rect(tag_rect, Color(0.05, 0.045, 0.04, 0.88), true)
-		draw_rect(tag_rect, Color("#38bdf8") if is_sel else Color(0.96, 0.62, 0.04, 0.45), false, 1.0)
+		draw_rect(tag_rect, Color(0.025, 0.080, 0.125, 0.88), true)
+		draw_rect(tag_rect, Color("#38bdf8") if is_sel else Color(0.949, 0.420, 0.165, 0.45), false, 1.0)
 		draw_string(
 			font,
 			Vector2(center.x - tsize.x * 0.5, tag_y),
@@ -1048,7 +1048,7 @@ func _draw_edit_control_chrome(ctrl_id: String, center: Vector2, radius: float) 
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
 			fsize,
-			Color("#e0f2fe") if is_sel else Color("#fde68a")
+			Color("#e0f2fe") if is_sel else UiPalette.LABEL
 		)
 
 func _draw_action_button(btn_id: String, fill_col: Color, border_col: Color, emphasized: bool, badge_count: int) -> void:
@@ -1076,7 +1076,7 @@ func _draw_action_button(btn_id: String, fill_col: Color, border_col: Color, emp
 		var b_scale: float = float(b.get("scale", 1.0))
 		var badge_r: float = 12.0 * _scale_factor * clampf(b_scale, 0.75, 1.35)
 		var badge_pos := center + Vector2(r * 0.68, r * 0.64)
-		draw_circle(badge_pos, badge_r, Color(0.07, 0.06, 0.05, 0.94 * b_alpha))
+		draw_circle(badge_pos, badge_r, Color(0.033, 0.104, 0.163, 0.94 * b_alpha))
 		draw_arc(badge_pos, badge_r, 0.0, TAU, 24, draw_border, 1.8 * _scale_factor, true)
 		var font: Font = _font_bold if _font_bold != null else ThemeDB.fallback_font
 		if font != null:
@@ -1203,7 +1203,7 @@ func _draw_button_icon(btn_id: String, c: Vector2, r: float, col: Color, accent:
 			draw_line(Vector2(body.end.x, body.position.y + bh * 0.55), Vector2(c.x + r * 0.52, c.y - r * 0.30), col, lw, true)
 			draw_circle(Vector2(c.x + r * 0.54, c.y - r * 0.32), r * 0.08, accent)
 			draw_arc(Vector2(body.position.x + bw * 0.5, body.position.y), bw * 0.34, PI, TAU, 16, col, lw * 0.9, true)
-			draw_circle(Vector2(body.position.x + bw * 0.5, body.position.y + bh * 0.55), r * 0.08, Color("#faf5eb"))
+			draw_circle(Vector2(body.position.x + bw * 0.5, body.position.y + bh * 0.55), r * 0.08, UiPalette.WHITE)
 		"he":
 			# Water balloon (round body + tied knot + highlight)
 			var gr: float = r * 0.34
