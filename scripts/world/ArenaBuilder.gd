@@ -660,10 +660,10 @@ static func _prop_bedroom(g: Node3D, kind: String, w: float, h: float, d: float,
 			_add_box(g, Vector3(w * 0.98, h * 0.30, d * 0.98), Vector3(0, h * 0.45, 0), _smat("#fafafa", 0.85))
 			_add_box(g, Vector3(w * 0.99, h * 0.22, d * 0.99), Vector3(0, h * 0.62, 0), _smat(tint.lightened(0.35).to_html(false), 0.9))
 			if along_x:
-				_add_box(g, Vector3(0.2, h, d), Vector3(-w * 0.5 + 0.1, h * 0.5, 0), _smat("#6d4c41", 0.7))
+				_add_box(g, Vector3(0.22, h, d + 0.04), Vector3(-w * 0.5 + 0.1, h * 0.5, 0), _smat("#6d4c41", 0.7))
 				_add_sphere(g, d * 0.3, Vector3(-w * 0.5 + 0.6, h * 0.78, 0), _smat("#fafafa", 0.9), Vector3(0.6, 0.4, 1.3))
 			else:
-				_add_box(g, Vector3(w, h, 0.2), Vector3(0, h * 0.5, -d * 0.5 + 0.1), _smat("#6d4c41", 0.7))
+				_add_box(g, Vector3(w + 0.04, h, 0.22), Vector3(0, h * 0.5, -d * 0.5 + 0.1), _smat("#6d4c41", 0.7))
 				_add_sphere(g, w * 0.3, Vector3(0, h * 0.78, -d * 0.5 + 0.6), _smat("#fafafa", 0.9), Vector3(1.3, 0.4, 0.6))
 		"sandbag":
 			_rounded_bag_row(g, w, h, d, ["#f8bbd0", "#bbdefb", "#fff9c4", "#c8e6c9"])
@@ -793,7 +793,7 @@ static func _build_style_landmark(parent: Node3D, kind: String, half_size: float
 			lm.position = Vector3(0.0, 0.0, -half_size - 1.2)
 			_add_box(lm, Vector3(18.0, 9.0, 0.6), Vector3(0, 8.5, 0), _smat("#8d5a34", 0.7))
 			_add_box(lm, Vector3(16.0, 7.0, 0.3), Vector3(0, 8.5, 0.2), _smat("#b3e5fc", 0.1))
-			_add_box(lm, Vector3(0.4, 7.0, 0.5), Vector3(0, 8.5, 0.3), _smat("#8d5a34", 0.7))
+			_add_box(lm, Vector3(0.4, 7.04, 0.46), Vector3(0, 8.5, 0.32), _smat("#8d5a34", 0.7))
 		"bed_lamp":
 			lm.position = Vector3(-12.0, 0.0, -half_size - 3.0)
 			_add_cyl(lm, 0.5, 1.6, 0.6, Vector3(0, 0.3, 0), _smat("#5c6bc0", 0.5), 16)
@@ -810,9 +810,9 @@ static func _build_style_landmark(parent: Node3D, kind: String, half_size: float
 			_add_box(lm, Vector3(13.0, 7.0, 0.2), Vector3(0, 9.0, 0.2), _smat("#e0f7fa", 0.02, 0.9))
 		"garage_door":
 			lm.position = Vector3(0.0, 0.0, -half_size - 1.0)
-			_add_box(lm, Vector3(16.0, 9.0, 0.5), Vector3(0, 4.5, 0), _smat("#b0bec5", 0.4, 0.6))
+			_add_box(lm, Vector3(16.0, 9.0, 0.5), Vector3(0, 4.5, 0.02), _smat("#b0bec5", 0.4, 0.6))
 			for i in range(8):
-				_add_box(lm, Vector3(16.2, 0.12, 0.6), Vector3(0, 0.6 + 1.1 * i, 0.05), _smat("#78909c", 0.4, 0.6))
+				_add_box(lm, Vector3(16.2, 0.12, 0.56), Vector3(0, 0.6 + 1.1 * i, 0.08), _smat("#78909c", 0.4, 0.6))
 		_:
 			lm.free()
 			return false

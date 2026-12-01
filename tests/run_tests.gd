@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Headless GDScript test suite porting src/game/rules.test.ts + Godot scene, localization, icon, lighting & model tests
 
+const ZFightScan := preload("res://tests/zfight_scan.gd")
 var _passed: int = 0
 var _failed: int = 0
 var _ran: bool = false
@@ -862,6 +863,13 @@ func _test_scene_lighting_models_and_match() -> void:
 			if am.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and am.get_aabb().size.y < 0.01:
 				floor_shadow_off = true
 		_assert(floor_shadow_off, "Map " + mid + " floor does not cast shadows")
+	ProceduralModels.merge_enabled = false
+	for m in all_maps:
+		var zmid: String = String(m["id"])
+		main_node.select_map(zmid)
+		var zhits: Array = ZFightScan.scan(main_node._arena_node, 0.006)
+		_assert(zhits.is_empty(), "Map %s has no coplanar overlapping faces (z-fighting): %s" % [zmid, str(zhits.slice(0, 2))])
+	ProceduralModels.merge_enabled = true
 
 	# 6) Faction Selection (Police CT / Robbers T) & Balanced 10v10 Squads
 	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 10, "snow_outpost", GameTypes.Team.T)
@@ -1103,6 +1111,46 @@ func _test_scene_lighting_models_and_match() -> void:
 	var sob_awp: Node3D = main_node.view_models["awp"]["slide_or_bolt"]
 	_assert(sob_awp != null and is_instance_valid(sob_awp) and sob_awp.find_children("*", "MeshInstance3D", true, false).size() == 2, "AWP bolt stays separate so it can animate")
 	_assert(main_node.view_models["karambit"]["root"].get_node_or_null("MeleeBone") != null, "Melee bone/fish stay separate for team toggle")
+	var fp_mats: Array = ProceduralModels.water_gun_mats("fp").values()
+	for gid in ProceduralModels.GUN_GLB_IDS:
+		var gvm: Dictionary = main_node.view_models[gid]
+		var groot: Node3D = gvm["root"]
+		_assert(groot.get_meta("gun_from_glb", false), "Viewmodel " + gid + " loads gun from assets/models/guns/" + gid + ".glb")
+		var ref := Node3D.new()
+		var ref_b: Dictionary = ProceduralModels._build_water_gun(ref, gid, ProceduralModels.water_gun_mats("fp"))
+		_assert((gvm["muzzle_point"] as Node3D).position.is_equal_approx(ref_b["muzzle"]), "GLB " + gid + " keeps muzzle point")
+		_assert((ref_b["slide"] == null) == (gvm["slide_or_bolt"] == null), "GLB " + gid + " keeps moving slide/bolt")
+		ref.free()
+		var raw_mat: bool = false
+		for gmi in groot.find_children("*", "MeshInstance3D", true, false):
+			for gsi in range(gmi.mesh.get_surface_count()):
+				var am: Material = gmi.get_active_material(gsi)
+				if am != null and String(am.resource_name).begins_with("wg_") and not (am in fp_mats):
+					raw_mat = true
+		_assert(not raw_mat, "GLB " + gid + " materials remap to shared team materials")
+	var pk: Node3D = ProceduralModels.build_world_weapon_pickup("ak47")
+	_assert(pk.find_children("*", "MeshInstance3D", true, false).size() <= 12, "World pickup loads merged GLB gun")
+	pk.free()
+
+	# Bullet tracers toggle (default ON)
+	var prev_tr: bool = Localization.get_show_tracers()
+	Localization.set_show_tracers(false)
+	for t_slot in main_node._tracer_pool:
+		t_slot["life"] = 0.0
+	main_node._spawn_tracer(Vector3.ZERO, Vector3(0, 0, -10))
+	var any_live: bool = false
+	for t_slot in main_node._tracer_pool:
+		if t_slot["life"] > 0.0:
+			any_live = true
+	_assert(not any_live, "Disabling tracers stops spawning tracer beams")
+	Localization.set_show_tracers(true)
+	main_node._spawn_tracer(Vector3.ZERO, Vector3(0, 0, -10))
+	any_live = false
+	for t_slot in main_node._tracer_pool:
+		if t_slot["life"] > 0.0:
+			any_live = true
+	_assert(any_live, "Enabled tracers spawn beams")
+	Localization.set_show_tracers(prev_tr)
 
 	# Verify Player Shadow Body adapts to CT Dog vs T Cat
 	main_node.set_player_team(GameTypes.Team.T)

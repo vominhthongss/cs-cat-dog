@@ -77,6 +77,8 @@ var _settings_inv_y_lbl: Label
 var _settings_inv_y_btn: Button
 var _settings_inv_x_lbl: Label
 var _settings_inv_x_btn: Button
+var _settings_tracer_lbl: Label
+var _settings_tracer_btn: Button
 var _settings_edit_joycon_btn: Button
 var _settings_close_btn: Button
 
@@ -844,6 +846,10 @@ func _toggle_invert_mouse_x() -> void:
 	Localization.set_invert_mouse_x(not Localization.get_invert_mouse_x())
 	_sync_settings_controls()
 
+func _toggle_tracers() -> void:
+	Localization.set_show_tracers(not Localization.get_show_tracers())
+	_sync_settings_controls()
+
 func _sync_settings_controls() -> void:
 	var sens: float = Localization.get_camera_sensitivity()
 	var inv_y: bool = Localization.get_invert_mouse_y()
@@ -868,6 +874,13 @@ func _sync_settings_controls() -> void:
 				_style_button(btn_y, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 			else:
 				_style_button(btn_y, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
+	if _settings_tracer_btn != null:
+		var tr_on: bool = Localization.get_show_tracers()
+		_settings_tracer_btn.text = on_str if tr_on else off_str
+		if tr_on:
+			_style_button(_settings_tracer_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
+		else:
+			_style_button(_settings_tracer_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for btn_x in [_settings_inv_x_btn, _pause_inv_x_btn]:
 		if btn_x != null:
 			btn_x.text = on_str if inv_x else off_str
@@ -1243,6 +1256,17 @@ func _build_settings_modal() -> void:
 	_settings_inv_x_btn.custom_minimum_size = Vector2(88, 0)
 	_settings_inv_x_btn.pressed.connect(_toggle_invert_mouse_x)
 	inv_x_row.add_child(_settings_inv_x_btn)
+
+	var tracer_row := HBoxContainer.new()
+	tracer_row.add_theme_constant_override("separation", 8)
+	v.add_child(tracer_row)
+	_settings_tracer_lbl = _make_label("", 12, UiPalette.LABEL, true)
+	_settings_tracer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tracer_row.add_child(_settings_tracer_lbl)
+	_settings_tracer_btn = Button.new()
+	_settings_tracer_btn.custom_minimum_size = Vector2(88, 0)
+	_settings_tracer_btn.pressed.connect(_toggle_tracers)
+	tracer_row.add_child(_settings_tracer_btn)
 
 	_settings_edit_joycon_btn = Button.new()
 	_settings_edit_joycon_btn.custom_minimum_size.y = 38
@@ -2344,6 +2368,7 @@ func _apply_localization() -> void:
 	_settings_sens_lbl.text = Localization.tr_key("camera_sens_label")
 	_settings_inv_y_lbl.text = Localization.tr_key("invert_y_label")
 	_settings_inv_x_lbl.text = Localization.tr_key("invert_x_label")
+	_settings_tracer_lbl.text = Localization.tr_key("tracers_label")
 	if _settings_edit_joycon_btn != null:
 		_settings_edit_joycon_btn.text = Localization.tr_key("edit_joycon_btn")
 	_settings_close_btn.text = Localization.tr_key("settings_close")

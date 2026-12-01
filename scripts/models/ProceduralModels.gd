@@ -828,10 +828,17 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 	var left_hand: Node3D = null
 
 	var wg: Dictionary = water_gun_mats("fp")
-	if weapon_id in ["ak47", "m4a1s", "awp", "p90", "nova", "deagle", "usps"]:
-		var built: Dictionary = _build_water_gun(root, weapon_id, wg)
+	var solver_gun: Node3D = null
+	if weapon_id in GUN_GLB_IDS:
+		var built: Dictionary = build_gun_visual(root, weapon_id, wg)
 		slide_or_bolt = built["slide"]
 		muzzle.position = built["muzzle"]
+		if built["from_glb"]:
+			root.set_meta("gun_from_glb", true)
+			# Bộ giải ngón tay cần hình khối gốc (capsule/cylinder...) nên dựng tạm bản code để đo.
+			solver_gun = Node3D.new()
+			root.add_child(solver_gun)
+			_build_water_gun(solver_gun, weapon_id, wg)
 	if weapon_id == "ak47" or weapon_id == "m4a1s":
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.15, -0.20, 0.32), Vector3(0.024, -0.076, 0.075), Vector3(0.18, 0.12, -1.25), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.22, 0.06), Vector3(-0.026, -0.044, -0.25), Vector3(0.12, -0.36, 0.42), -1.0, "cradle", mats)
@@ -862,7 +869,10 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.19, 0.14), Vector3(-0.095, 0.040, -0.065), Vector3(0.10, -0.58, 0.92), -1.0, "open", mats)
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
-	_resolve_finger_clipping(root, left_hand)
+	_resolve_finger_clipping(root, left_hand, solver_gun)
+	if solver_gun != null:
+		root.remove_child(solver_gun)
+		solver_gun.free()
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	merge_static_meshes(root, [slide_or_bolt, root.get_node_or_null("MeleeBone"), root.get_node_or_null("MeleeFish")])
 
@@ -876,10 +886,10 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 
 ## Tay trái: dời cả cánh tay ra khỏi thân súng, rồi xoay từng ngón (quanh trục gập)
 ## tới góc gần nhất không đâm xuyên súng.
-static func _resolve_finger_clipping(root: Node3D, hand: Node3D) -> void:
+static func _resolve_finger_clipping(root: Node3D, hand: Node3D, solid_src: Node3D = null) -> void:
 	if hand == null:
 		return
-	var solids: Array = _gun_solids(root)
+	var solids: Array = _gun_solids(root, solid_src)
 	var arm: Node3D = hand.get_parent()
 	var arm_base: Vector3 = arm.position
 	var dirs: Array = [Vector3.DOWN, Vector3(0.7, -0.7, 0.0), Vector3(-0.7, -0.7, 0.0), Vector3.RIGHT, Vector3.LEFT]
@@ -914,9 +924,9 @@ static func _resolve_finger_clipping(root: Node3D, hand: Node3D) -> void:
 						best = fn.rotation
 		fn.rotation = best
 
-static func _gun_solids(root: Node3D) -> Array:
+static func _gun_solids(root: Node3D, src: Node3D = null) -> Array:
 	var solids: Array = []
-	for mi in root.find_children("*", "MeshInstance3D", true, false):
+	for mi in (src if src != null else root).find_children("*", "MeshInstance3D", true, false):
 		if _has_ancestor_named(mi, root, ["RightArm", "LeftArm"]) or mi.mesh is TorusMesh:
 			continue
 		solids.append([_xform_in(root, mi).affine_inverse(), mi.mesh])
@@ -987,7 +997,11 @@ static func _has_ancestor_named(node: Node, root: Node, names: Array) -> bool:
 ## Gộp các MeshInstance3D tĩnh cùng material và cùng chế độ bóng thành 1 mesh để giảm draw call.
 ## Bỏ qua mesh trong suốt, mesh có node con và các node trong `exclude` (kèm con của chúng).
 ## auto_shadow: tắt đổ bóng cho sàn (PlaneMesh), vật nằm sát đất và vật nhỏ.
+static var merge_enabled: bool = true
+
 static func merge_static_meshes(root: Node3D, exclude: Array = [], auto_shadow: bool = false) -> int:
+	if not merge_enabled:
+		return 0
 	var groups: Dictionary = {}
 	var originals: Array[MeshInstance3D] = []
 	_collect_mergeable(root, Transform3D.IDENTITY, exclude, auto_shadow, groups, originals)
@@ -1428,7 +1442,8 @@ static func build_world_weapon_pickup(weapon_id: String) -> Node3D:
 	elif GameTypes.WEAPONS.has(weapon_id) and GameTypes.WEAPONS[weapon_id]["category"] == GameTypes.WeaponCategory.GRENADE:
 		_build_bubble_item(gun, weapon_id, Vector3.ZERO, 0.07)
 	else:
-		_build_water_gun(gun, weapon_id, water_gun_mats("neutral"))
+		build_gun_visual(gun, weapon_id, water_gun_mats("neutral"))
+		merge_static_meshes(gun)
 
 	return root
 
@@ -1866,8 +1881,51 @@ static func water_gun_mats(palette: String) -> Dictionary:
 		"dark": mats["wg_dark"],
 		"glass": mats["scope_glass"],
 	}
+	for k in wset.keys():
+		(wset[k] as Material).resource_name = "wg_" + k
 	mats[key] = wset
 	return wset
+
+const GUN_GLB_DIR := "res://assets/models/guns/"
+const GUN_GLB_IDS: Array[String] = ["ak47", "m4a1s", "awp", "p90", "nova", "deagle", "usps"]
+static var _gun_glb_cache: Dictionary = {}
+
+## Súng nước load từ assets/models/guns/<id>.glb (chỉnh được bằng Blender). Vật liệu trong file được thay bằng
+## bộ vật liệu dùng chung theo tên (wg_body, wg_accent...) để còn đổi màu theo phe. Thiếu file thì dựng bằng code.
+static func build_gun_visual(parent: Node3D, weapon_id: String, m: Dictionary) -> Dictionary:
+	var path := GUN_GLB_DIR + weapon_id + ".glb"
+	var scene: PackedScene = _gun_glb_cache.get(path, null)
+	if scene == null and ResourceLoader.exists(path):
+		scene = load(path)
+		_gun_glb_cache[path] = scene
+	if scene == null:
+		var built: Dictionary = _build_water_gun(parent, weapon_id, m)
+		built["from_glb"] = false
+		return built
+	var model: Node3D = scene.instantiate()
+	var muzzle := Vector3(0.0, 0.010, -0.65)
+	var slide: Node3D = null
+	for child in model.get_children():
+		model.remove_child(child)
+		if child.name == "MuzzlePoint":
+			muzzle = (child as Node3D).position
+			child.free()
+			continue
+		child.owner = null
+		for d in child.find_children("*", "", true, false):
+			d.owner = null
+		parent.add_child(child)
+		if child.name == "Slide":
+			slide = child
+	model.free()
+	for n in parent.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n
+		for si in range(mi.mesh.get_surface_count()):
+			var src: Material = mi.mesh.surface_get_material(si)
+			var key: String = src.resource_name.trim_prefix("wg_") if src != null else ""
+			if m.has(key):
+				mi.set_surface_override_material(si, m[key])
+	return {"muzzle": muzzle, "slide": slide, "from_glb": true}
 
 ## Dựng thân súng nước dọc trục -Z (giống hệ tọa độ view model cũ). Trả về điểm đầu nòng và phần chuyển động.
 static func _build_water_gun(parent: Node3D, weapon_id: String, m: Dictionary) -> Dictionary:
@@ -1976,6 +2034,8 @@ static func _build_water_gun(parent: Node3D, weapon_id: String, m: Dictionary) -
 			_add_capsule(parent, 0.019, 0.102, Vector3(0, -0.050, -0.012), m["accent"], Vector3(-0.25, 0, 0), 16, 5)
 			_add_torus(parent, 0.012, 0.017, Vector3(0, -0.016, -0.068), m["tip"], Vector3(0, 0, PI * 0.5), 14, 6)
 			muzzle = Vector3(0.0, 0.024, -0.39)
+	if slide != null:
+		slide.name = "Slide"
 	return {"muzzle": muzzle, "slide": slide}
 
 ## Xương (phe chó) và khô cá dài (phe mèo) dựng sẵn trong cùng 1 view model, đổi hiện/ẩn theo phe.

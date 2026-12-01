@@ -10,6 +10,7 @@ static var touch_mode: String = "auto"
 static var camera_sensitivity: float = 1.0
 static var invert_mouse_y: bool = false
 static var invert_mouse_x: bool = false
+static var show_tracers: bool = true
 static var touch_layout: Dictionary = {}
 static var crosshair_color: String = "green"
 static var crosshair_style: String = "cross"
@@ -58,6 +59,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "CAMERA SENSITIVITY",
 		"invert_y_label": "INVERT MOUSE Y",
 		"invert_x_label": "INVERT MOUSE X",
+		"tracers_label": "BULLET TRACERS",
 		"state_on": "ON",
 		"state_off": "OFF",
 		"faction_label": "FACTION",
@@ -262,6 +264,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "ĐỘ NHẠY CAMERA",
 		"invert_y_label": "NGHỊCH ĐẢO CHUỘT (Y)",
 		"invert_x_label": "NGHỊCH ĐẢO CHUỘT (X)",
+		"tracers_label": "ĐƯỜNG ĐẠN",
 		"state_on": "BẬT",
 		"state_off": "TẮT",
 		"faction_label": "CHỌN PHE",
@@ -466,6 +469,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "カメラ感度",
 		"invert_y_label": "マウスY軸反転",
 		"invert_x_label": "マウスX軸反転",
+		"tracers_label": "弾道エフェクト",
 		"state_on": "オン",
 		"state_off": "オフ",
 		"faction_label": "陣営",
@@ -670,6 +674,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "鏡頭靈敏度",
 		"invert_y_label": "反轉滑鼠Y軸",
 		"invert_x_label": "反轉滑鼠X軸",
+		"tracers_label": "子彈軌跡",
 		"state_on": "開",
 		"state_off": "關",
 		"faction_label": "陣營",
@@ -874,6 +879,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "镜头灵敏度",
 		"invert_y_label": "反转鼠标Y轴",
 		"invert_x_label": "反转鼠标X轴",
+		"tracers_label": "子弹轨迹",
 		"state_on": "开",
 		"state_off": "关",
 		"faction_label": "阵营",
@@ -1078,6 +1084,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "카메라 감도",
 		"invert_y_label": "마우스 Y축 반전",
 		"invert_x_label": "마우스 X축 반전",
+		"tracers_label": "탄도 표시",
 		"state_on": "켜짐",
 		"state_off": "꺼짐",
 		"faction_label": "진영",
@@ -1282,6 +1289,7 @@ const STRINGS: Dictionary = {
 		"camera_sens_label": "ความไวกล้อง",
 		"invert_y_label": "กลับแกน Y ของเมาส์",
 		"invert_x_label": "กลับแกน X ของเมาส์",
+		"tracers_label": "เส้นกระสุน",
 		"state_on": "เปิด",
 		"state_off": "ปิด",
 		"faction_label": "ฝ่าย",
@@ -1495,6 +1503,7 @@ static func ensure_loaded() -> void:
 		camera_sensitivity = clampf(float(cfg.get_value("input", "camera_sensitivity", camera_sensitivity)), 0.25, 3.0)
 		invert_mouse_y = bool(cfg.get_value("input", "invert_mouse_y", invert_mouse_y))
 		invert_mouse_x = bool(cfg.get_value("input", "invert_mouse_x", invert_mouse_x))
+		show_tracers = bool(cfg.get_value("video", "show_tracers", show_tracers))
 		touch_layout.clear()
 		if cfg.has_section("touch_layout"):
 			for cid in TOUCH_CONTROL_IDS:
@@ -1521,6 +1530,7 @@ static func _save_settings() -> void:
 	cfg.set_value("input", "camera_sensitivity", camera_sensitivity)
 	cfg.set_value("input", "invert_mouse_y", invert_mouse_y)
 	cfg.set_value("input", "invert_mouse_x", invert_mouse_x)
+	cfg.set_value("video", "show_tracers", show_tracers)
 	if cfg.has_section("touch_layout"):
 		cfg.erase_section("touch_layout")
 	for cid in touch_layout.keys():
@@ -1617,6 +1627,15 @@ static func set_invert_mouse_x(val: bool) -> void:
 static func get_invert_mouse_x() -> bool:
 	ensure_loaded()
 	return invert_mouse_x
+
+static func set_show_tracers(val: bool) -> void:
+	ensure_loaded()
+	show_tracers = val
+	_save_settings()
+
+static func get_show_tracers() -> bool:
+	ensure_loaded()
+	return show_tracers
 
 static func get_touch_layout() -> Dictionary:
 	ensure_loaded()

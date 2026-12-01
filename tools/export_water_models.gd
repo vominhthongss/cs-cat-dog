@@ -3,9 +3,10 @@ extends SceneTree
 ## Xuất các model dựng bằng code của Water Cat Dog ra file GLB (mở được bằng Blender để chỉnh tay).
 ## Run: godot --headless --path . -s tools/export_water_models.gd
 ## Kết quả:
+##   assets/models/guns/<súng>.glb                 (game load file này cho súng; sửa trong Blender là đổi trong game)
 ##   assets/models/weapons/<vũ khí>_<dog|cat>.glb  (súng nước 2 bộ màu, xương, khô cá, bong bóng, bình tưới)
 ##   assets/models/props/<bối cảnh>_<loại>.glb      (đồ vật map theo từng bối cảnh)
-## Game vẫn dựng các model này bằng code lúc chạy (để đổi màu theo phe và gắn tay người chơi).
+## Súng được game load từ assets/models/guns/; các model còn lại game vẫn dựng bằng code lúc chạy.
 
 const WEAPON_DIR := "res://assets/models/weapons/"
 const PROP_DIR := "res://assets/models/props/"
@@ -31,6 +32,16 @@ func _initialize() -> void:
 			root.name = "%s_%s" % [wid, palette]
 			ProceduralModels._build_water_gun(root, wid, ProceduralModels.water_gun_mats(palette))
 			count += _save(root, WEAPON_DIR + "%s_%s.glb" % [wid, palette])
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ProceduralModels.GUN_GLB_DIR))
+	for wid in GUN_IDS:
+		var gun := Node3D.new()
+		gun.name = wid
+		var built: Dictionary = ProceduralModels._build_water_gun(gun, wid, ProceduralModels.water_gun_mats("dog"))
+		var mp := Node3D.new()
+		mp.name = "MuzzlePoint"
+		mp.position = built["muzzle"]
+		gun.add_child(mp)
+		count += _save(gun, ProceduralModels.GUN_GLB_DIR + "%s.glb" % wid)
 	var melee := Node3D.new()
 	ProceduralModels._build_melee_pair(melee)
 	for child_name in ["MeleeBone", "MeleeFish"]:
