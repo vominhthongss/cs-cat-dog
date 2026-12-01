@@ -1410,6 +1410,44 @@ static func build_player_shadow_body(team: GameTypes.Team = GameTypes.Team.CT) -
 	}
 
 ## Bình tưới khổng lồ (thay cho C4). Giữ các key "led", "led_mat", "ring" để logic nhấp nháy cũ vẫn chạy.
+## Trạm nạp đạn (map Bắn Chủ): thùng đạn xanh có nắp, dây đai, 3 viên đạn trên nắp và vòng sáng dưới đất.
+static func build_ammo_station() -> Dictionary:
+	var root := Node3D.new()
+	root.name = "AmmoStation"
+	var box_mat := StandardMaterial3D.new()
+	box_mat.albedo_color = Color("#3f6b3a")
+	box_mat.roughness = 0.75
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color("#23331f")
+	trim_mat.roughness = 0.6
+	trim_mat.metallic = 0.3
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color("#e0b44c")
+	brass_mat.metallic = 0.8
+	brass_mat.roughness = 0.3
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_mat.albedo_color = Color("#facc15")
+
+	_add_rbox(root, 0.90, 0.56, 0.60, Vector3(0.0, 0.28, 0.0), box_mat, Vector3.ZERO, 0.10)
+	_add_rbox(root, 0.94, 0.12, 0.64, Vector3(0.0, 0.62, 0.0), trim_mat, Vector3.ZERO, 0.25)
+	for sx in [-0.30, 0.30]:
+		_add_rbox(root, 0.07, 0.60, 0.64, Vector3(sx, 0.31, 0.0), trim_mat, Vector3.ZERO, 0.3)
+	# Quai xách
+	_add_torus(root, 0.06, 0.085, Vector3(0.0, 0.69, 0.0), trim_mat, Vector3(PI * 0.5, 0.0, 0.0), 16, 6)
+	# Dấu cộng vàng ở mặt trước + sau
+	for sz in [0.305, -0.305]:
+		_add_rbox(root, 0.20, 0.06, 0.02, Vector3(0.0, 0.30, sz), glow_mat, Vector3.ZERO, 0.3)
+		_add_rbox(root, 0.06, 0.20, 0.02, Vector3(0.0, 0.30, sz), glow_mat, Vector3.ZERO, 0.3)
+	# Mấy viên đạn dựng trên nắp
+	for i in 3:
+		var bx: float = -0.16 + 0.16 * float(i)
+		_add_cyl(root, 0.035, 0.035, 0.12, Vector3(bx, 0.74, 0.17), brass_mat, 0.0, 12)
+		_add_sphere(root, 0.035, Vector3(bx, 0.80, 0.17), brass_mat, Vector3(1.0, 1.6, 1.0), 12, 8)
+	var ring := _add_torus(root, 0.80, 0.88, Vector3(0.0, 0.02, 0.0), glow_mat, Vector3.ZERO, 32, 6)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return {"root": root, "ring": ring}
+
 static func build_c4_bomb() -> Dictionary:
 	var mats := _get_mats()
 	var root := Node3D.new()

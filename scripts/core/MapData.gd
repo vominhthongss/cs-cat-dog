@@ -603,6 +603,7 @@ static func _ensure_maps() -> void:
 		"ct_spawns": oh_spawns,
 		"t_spawns": oh_spawns,
 		"boss_spawns": [Vector3(0.0, 0.0, -12.0), Vector3(-10.0, 0.0, -12.5), Vector3(10.0, 0.0, -12.5)],
+		"ammo_station": Vector3(-7.0, 0.0, 17.5),
 		"bomb_sites": [],
 		"theme": {
 			"style": "house",
@@ -702,6 +703,10 @@ static func get_team_spawns(map_id: String, team: GameTypes.Team) -> Array[Vecto
 	for pt in raw:
 		res.append(pt)
 	return res
+
+## Trạm nạp đạn của map (chỉ map Bắn Chủ có), hông có thì trả null.
+static func get_ammo_station(map_id: String) -> Variant:
+	return get_map(map_id).get("ammo_station", null)
 
 static func get_boss_spawns(map_id: String) -> Array[Vector3]:
 	var res: Array[Vector3] = []

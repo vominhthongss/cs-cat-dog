@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://jnyad0xnx6r2"
-path="res://.godot/imported/NotoSansSC-Bold-subset.ttf-21bbc6b5359663f49da01f2270636838.fontdata"
+uid="uid://bkbk44ayhqv56"
+path="res://.godot/imported/NotoSansThai-subset.ttf-f99436ce125599de385cd4e71c69c34e.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NotoSansSC-Bold-subset.ttf"
-dest_files=["res://.godot/imported/NotoSansSC-Bold-subset.ttf-21bbc6b5359663f49da01f2270636838.fontdata"]
+source_file="res://assets/fonts/NotoSansThai-subset.ttf"
+dest_files=["res://.godot/imported/NotoSansThai-subset.ttf-f99436ce125599de385cd4e71c69c34e.fontdata"]
 
 [params]
 

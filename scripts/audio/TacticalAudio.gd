@@ -90,6 +90,11 @@ func play_hitmarker(headshot: bool) -> void:
 func play_player_hurt() -> void:
 	_play_stream("player_hurt", 0.9, 1.0)
 
+## Mèo kêu "meo", chó kêu "ẳng ẳng" khi bị thương / bị hạ
+func play_pet_cry(is_cat: bool, dying: bool, volume: float = 1.0) -> void:
+	var key: String = ("meow" if is_cat else "yelp") + ("_die" if dying else "_hurt")
+	_play_stream(key, 0.95 * volume, 0.92 + _rng.randf() * 0.18)
+
 func play_footstep() -> void:
 	_play_stream("footstep", 0.7, 0.9 + _rng.randf() * 0.2)
 
@@ -192,6 +197,10 @@ func _build_all_streams() -> void:
 	_streams["hit_body"] = _make_sweep_wav(920.0, 480.0, 0.075, 0.18, false)
 	_streams["hit_head"] = _make_sweep_wav(1950.0, 2900.0, 0.075, 0.28, true)
 	_streams["player_hurt"] = _make_sweep_wav(140.0, 48.0, 0.16, 0.28, true)
+	_streams["meow_hurt"] = _make_pet_cry_wav(true, false)
+	_streams["meow_die"] = _make_pet_cry_wav(true, true)
+	_streams["yelp_hurt"] = _make_pet_cry_wav(false, false)
+	_streams["yelp_die"] = _make_pet_cry_wav(false, true)
 	_streams["footstep"] = _make_footstep_wav()
 	_streams["he_boom"] = _make_he_explosion_wav()
 	_streams["flash_bang"] = _make_flashbang_wav()
@@ -326,6 +335,68 @@ func _make_sweep_wav(f0: float, f1: float, dur: float, amp: float, sharp: bool) 
 		phase += TAU * freq / float(SAMPLE_RATE)
 		var wave: float = (absf(fmod(phase / PI, 2.0) - 1.0) * 2.0 - 1.0) if sharp else sin(phase)
 		buf[i] = wave * amp * exp(-frac * 4.8)
+	return _pack_wav(buf)
+
+## Tổng hợp tiếng kêu: chuỗi họa âm của cao độ f0, nhấn theo 2 formant (F1, F2) để ra nguyên âm.
+## Mèo: 1 tiếng "meo" (i -> a -> o, cao độ lên rồi xuống); chết thì kéo dài "meooo" trầm dần.
+## Chó: "ẳng ẳng" = 2 tiếng ngắn, cao, giọng mũi; chết thì thêm 1 tiếng rên dài tụt xuống.
+func _make_pet_cry_wav(is_cat: bool, dying: bool) -> AudioStreamWAV:
+	# [bắt đầu, độ dài, f0 đầu, f0 đỉnh, f0 cuối]
+	var syl: Array = []
+	if is_cat:
+		syl = [[0.0, 0.70, 560.0, 820.0, 380.0]] if dying else [[0.0, 0.38, 640.0, 900.0, 560.0]]
+	else:
+		syl = [[0.0, 0.12, 980.0, 1280.0, 720.0], [0.18, 0.13, 940.0, 1240.0, 680.0]]
+		if dying:
+			syl.append([0.38, 0.46, 1050.0, 1180.0, 430.0])
+	var last: Array = syl[syl.size() - 1]
+	var n: int = int(SAMPLE_RATE * (float(last[0]) + float(last[1]) + 0.04))
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var peak: float = 0.0
+	for sy in syl:
+		var start: int = int(SAMPLE_RATE * float(sy[0]))
+		var len_s: int = int(SAMPLE_RATE * float(sy[1]))
+		var phase: float = 0.0
+		for i in range(len_s):
+			var idx: int = start + i
+			if idx >= n:
+				break
+			var fr: float = float(i) / float(len_s)
+			var f0: float
+			if fr < 0.3:
+				f0 = lerpf(float(sy[2]), float(sy[3]), smoothstep(0.0, 1.0, fr / 0.3))
+			else:
+				f0 = lerpf(float(sy[3]), float(sy[4]), smoothstep(0.0, 1.0, (fr - 0.3) / 0.7))
+			var t: float = float(idx) / float(SAMPLE_RATE)
+			var f1: float
+			var f2: float
+			var env: float
+			if is_cat:
+				f0 *= 1.0 + 0.012 * sin(TAU * 6.0 * t)
+				f1 = lerpf(420.0, 950.0, smoothstep(0.0, 0.35, fr)) - 320.0 * smoothstep(0.55, 1.0, fr)
+				f2 = lerpf(2400.0, 1450.0, smoothstep(0.0, 0.4, fr)) - 500.0 * smoothstep(0.5, 1.0, fr)
+				env = smoothstep(0.0, 0.08, fr) * (1.0 - smoothstep(0.7, 1.0, fr))
+			else:
+				f1 = 760.0
+				f2 = lerpf(1900.0, 1500.0, fr)
+				env = smoothstep(0.0, 0.04, fr) * exp(-fr * 2.6) * (1.0 - smoothstep(0.85, 1.0, fr))
+			phase += TAU * f0 / float(SAMPLE_RATE)
+			var v: float = 0.0
+			for k in range(1, 13):
+				var fk: float = f0 * float(k)
+				if fk > 5200.0:
+					break
+				var w: float = exp(-pow((fk - f1) / 220.0, 2.0)) + 0.6 * exp(-pow((fk - f2) / 340.0, 2.0)) + 0.04
+				v += sin(phase * float(k)) * w / pow(float(k), 0.5)
+			if not is_cat:
+				v += (_rng.randf() * 2.0 - 1.0) * 0.08
+			buf[idx] += v * env
+	for i in range(n):
+		peak = maxf(peak, absf(buf[i]))
+	if peak > 0.0:
+		for i in range(n):
+			buf[i] = buf[i] / peak * 0.5
 	return _pack_wav(buf)
 
 func _make_footstep_wav() -> AudioStreamWAV:

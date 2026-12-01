@@ -154,9 +154,9 @@ var _c4_rig: Dictionary = {}
 const BOSS_TOTAL: int = 3
 ## Chủ trâu máu, chạy nhanh hơn người chơi (6.4 m/s). "poise": sau mỗi lần khựng sẽ lì đòn bấy nhiêu giây.
 const BOSS_LEVELS: Array[Dictionary] = [
-	{"hp": 3600.0, "speed": 6.8, "lunge_cd": 4.0, "dmg": 20, "attack_cd": 1.1, "stagger": 0.30, "poise": 1.6},
-	{"hp": 5400.0, "speed": 7.8, "lunge_cd": 3.0, "dmg": 28, "attack_cd": 0.9, "stagger": 0.24, "poise": 1.3},
-	{"hp": 7800.0, "speed": 8.8, "lunge_cd": 2.2, "dmg": 36, "attack_cd": 0.75, "stagger": 0.18, "poise": 1.0},
+	{"hp": 18000.0, "speed": 6.8, "lunge_cd": 4.0, "dmg": 20, "attack_cd": 1.1, "stagger": 0.30, "poise": 1.6},
+	{"hp": 27000.0, "speed": 7.8, "lunge_cd": 3.0, "dmg": 28, "attack_cd": 0.9, "stagger": 0.24, "poise": 1.3},
+	{"hp": 39000.0, "speed": 8.8, "lunge_cd": 2.2, "dmg": 36, "attack_cd": 0.75, "stagger": 0.18, "poise": 1.0},
 ]
 const BOSS_RADIUS: float = 0.8
 const BOSS_HEIGHT: float = 3.0
@@ -190,6 +190,12 @@ var _dropped_weapons: Array[Dictionary] = []
 var _next_pickup_id: int = 1
 var _nearby_pickup_id: int = -1
 var _nearby_pickup_weapon_id: String = ""
+## Trạm nạp đạn (map Bắn Chủ): lại gần bấm E để nạp đầy đạn súng chính + súng phụ
+const AMMO_STATION_RADIUS: float = 2.2
+var _ammo_station_pos: Variant = null
+var _ammo_station_ring: Node3D = null
+var _ammo_station_node: Node3D = null
+var _near_ammo_station: bool = false
 var _bot_laser_mesh: BoxMesh
 var _bot_laser_mat: StandardMaterial3D
 var _tracer_pool: Array[Dictionary] = []
@@ -292,6 +298,51 @@ func _load_map_geometry(map_id: String) -> void:
 		_arena_node.queue_free()
 		_arena_node = null
 	_arena_node = ArenaBuilder.build_arena(self, _textures, selected_map_id)
+	_build_ammo_station()
+
+func _build_ammo_station() -> void:
+	if _ammo_station_node != null and is_instance_valid(_ammo_station_node):
+		_ammo_station_node.queue_free()
+	_ammo_station_node = null
+	_ammo_station_pos = MapData.get_ammo_station(selected_map_id)
+	_ammo_station_ring = null
+	_near_ammo_station = false
+	if _ammo_station_pos == null:
+		return
+	var p: Vector3 = _ammo_station_pos
+	var rig: Dictionary = ProceduralModels.build_ammo_station()
+	_ammo_station_node = rig["root"]
+	_ammo_station_node.position = p
+	add_child(_ammo_station_node)
+	_ammo_station_ring = rig["ring"]
+	_colliders.append({
+		"id": "ammo_station", "min_x": p.x - 0.47, "max_x": p.x + 0.47, "min_y": p.y, "max_y": p.y + 0.68,
+		"min_z": p.z - 0.32, "max_z": p.z + 0.32, "material_type": "metal", "penetrable": false,
+	})
+
+func _update_ammo_station() -> void:
+	if _ammo_station_pos == null:
+		_near_ammo_station = false
+		return
+	var p: Vector3 = _ammo_station_pos
+	var dx: float = p.x - player_pos.x
+	var dz: float = p.z - player_pos.z
+	_near_ammo_station = player_hp > 0.0 and not _spectating and sqrt(dx * dx + dz * dz) <= AMMO_STATION_RADIUS and absf(p.y - player_pos.y) <= 1.8
+	if is_instance_valid(_ammo_station_ring):
+		var pulse: float = 1.0 + 0.06 * sin(_elapsed * 4.0)
+		_ammo_station_ring.scale = Vector3(pulse, 1.0, pulse)
+
+## Nạp đầy đạn ở trạm. Trả true nếu đã nạp.
+func try_use_ammo_station() -> bool:
+	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open or not _near_ammo_station:
+		return false
+	is_reloading = false
+	_refill_player_guns()
+	if _audio() != null:
+		_audio().play_reload()
+	_play_click(1320.0)
+	push_hud_snapshot()
+	return true
 
 func select_map(map_id: String) -> void:
 	var m: Dictionary = MapData.get_map(map_id)
@@ -333,10 +384,9 @@ func _init_default_loadout() -> void:
 	slots = {
 		1: GameTypes.create_weapon_instance(primary_id),
 		2: GameTypes.create_weapon_instance("usps"),
-		3: null,
-		4: GameTypes.create_weapon_instance("he_grenade"),
-		5: GameTypes.create_weapon_instance("flashbang"),
-		6: null,
+		3: GameTypes.create_weapon_instance("he_grenade"),
+		4: GameTypes.create_weapon_instance("flashbang"),
+		5: null,
 	}
 	active_slot = 1
 	he_count = 1
@@ -744,6 +794,7 @@ func _boss_hit_target(boss: Dictionary, target_id: String, dmg: int) -> void:
 	if tb.is_empty() or tb["state"] == GameTypes.BotAIState.KO:
 		return
 	tb["hp"] = maxf(0.0, float(tb["hp"]) - float(dmg))
+	_bot_hurt_cry(tb)
 	tb["hit_flash_timer"] = 0.08
 	var push: Vector3 = (tb["pos"] - boss["pos"])
 	push.y = 0.0
@@ -753,13 +804,14 @@ func _boss_hit_target(boss: Dictionary, target_id: String, dmg: int) -> void:
 		_handle_bot_eliminated(tb, "__BROOM__", false, 0, "__BOSS__", false)
 
 func _update_boss(boss: Dictionary, dt: float, combat_mode: bool, freeze_locked: bool) -> void:
-	var rig: Dictionary = boss["rig"]
-	var root_node: Node3D = rig["root"]
-	if not is_instance_valid(root_node):
+	# Xác đã queue_free thì hông được gán vào biến kiểu Node3D (debug báo "previously freed instance")
+	if bool(boss.get("corpse_removed", false)):
 		return
+	var rig: Dictionary = boss["rig"]
+	if not is_instance_valid(rig["root"]):
+		return
+	var root_node: Node3D = rig["root"]
 	if boss["state"] == GameTypes.BotAIState.KO:
-		if bool(boss.get("corpse_removed", false)):
-			return
 		boss["ko_timer"] = float(boss["ko_timer"]) + dt
 		var bp: Node3D = rig["body_pivot"]
 		bp.rotation.x = lerpf(bp.rotation.x, -PI * 0.5, 1.0 - exp(-5.0 * dt))
@@ -1146,18 +1198,18 @@ func start_grenade_charge(kind: String, source: String = "touch") -> bool:
 	if kind == "he_grenade":
 		if he_count <= 0:
 			return false
-		if active_slot != 4:
-			select_slot(4)
+		if active_slot != 3:
+			select_slot(3)
 	elif kind == "flashbang":
 		if flash_count <= 0:
 			return false
-		if active_slot != 5:
-			select_slot(5)
+		if active_slot != 4:
+			select_slot(4)
 	elif kind == "smoke_grenade":
 		if smoke_count <= 0:
 			return false
-		if active_slot != 6:
-			select_slot(6)
+		if active_slot != 5:
+			select_slot(5)
 	else:
 		return false
 	_grenade_charging = true
@@ -1194,17 +1246,17 @@ func trigger_virtual_grenade(kind: String, charge: float = 0.35) -> void:
 	if phase != GameTypes.GamePhase.PLAYING or buy_menu_open:
 		return
 	if kind == "he_grenade" and he_count > 0:
-		select_slot(4)
+		select_slot(3)
 		_throw_active_grenade("he_grenade", charge)
 	elif kind == "flashbang" and flash_count > 0:
-		select_slot(5)
+		select_slot(4)
 		_throw_active_grenade("flashbang", charge)
 	elif kind == "smoke_grenade" and smoke_count > 0:
-		select_slot(6)
+		select_slot(5)
 		_throw_active_grenade("smoke_grenade", charge)
 
 func trigger_virtual_pickup() -> bool:
-	return try_pickup_nearby_weapon()
+	return try_use_ammo_station() or try_pickup_nearby_weapon()
 
 func _is_player_crouching() -> bool:
 	return Input.is_action_pressed("crouch") or _virtual_crouch
@@ -1260,11 +1312,11 @@ func _play_click(freq: float) -> void:
 func select_slot(slot_idx: int, force_equip: bool = false) -> void:
 	if slots.get(slot_idx, null) == null:
 		return
-	if slot_idx == 4 and he_count <= 0:
+	if slot_idx == 3 and he_count <= 0:
 		return
-	if slot_idx == 5 and flash_count <= 0:
+	if slot_idx == 4 and flash_count <= 0:
 		return
-	if slot_idx == 6 and smoke_count <= 0:
+	if slot_idx == 5 and smoke_count <= 0:
 		return
 	if slot_idx == active_slot and not force_equip:
 		return
@@ -1324,13 +1376,13 @@ func buy_item(item: String) -> Dictionary:
 		player_has_helmet = true
 	elif item == "he_grenade":
 		he_count += 1
-		slots[4] = GameTypes.create_weapon_instance("he_grenade")
+		slots[3] = GameTypes.create_weapon_instance("he_grenade")
 	elif item == "flashbang":
 		flash_count += 1
-		slots[5] = GameTypes.create_weapon_instance("flashbang")
+		slots[4] = GameTypes.create_weapon_instance("flashbang")
 	elif item == "smoke_grenade":
 		smoke_count += 1
-		slots[6] = GameTypes.create_weapon_instance("smoke_grenade")
+		slots[5] = GameTypes.create_weapon_instance("smoke_grenade")
 	else:
 		var spec: Dictionary = GameTypes.WEAPONS[item]
 		var slot_idx: int = int(spec["slot"])
@@ -1375,8 +1427,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				select_slot(4)
 			elif kc == KEY_5:
 				select_slot(5)
-			elif kc == KEY_6:
-				select_slot(6)
 			elif kc == KEY_G:
 				if not is_round_frozen():
 					start_grenade_charge("he_grenade", "key_g")
@@ -1388,7 +1438,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					start_grenade_charge("smoke_grenade", "key_q")
 			elif kc == KEY_E:
 				if not is_round_frozen() and bomb_prompt_action.is_empty():
-					try_pickup_nearby_weapon()
+					if not try_use_ammo_station():
+						try_pickup_nearby_weapon()
 			elif kc == KEY_R:
 				_try_start_reload()
 		else:
@@ -1505,6 +1556,7 @@ func step_simulation(dt: float) -> void:
 				_update_bomb(dt)
 			_update_grenades(dt)
 			_update_dropped_weapons(dt)
+			_update_ammo_station()
 			_update_effects(dt)
 
 		if _boss_next_timer > 0.0 and _round_pending_state == "none":
@@ -1688,6 +1740,7 @@ func _try_fire_weapon() -> void:
 					)
 					var hp_dmg: int = int(dmg_res["hp_damage"])
 					bot["hp"] = maxf(0.0, float(bot["hp"]) - float(hp_dmg))
+					_bot_hurt_cry(bot)
 					bot["dodge_request"] = true
 					bot["armor"] = maxf(0.0, float(bot["armor"]) - float(dmg_res["armor_damage"]))
 					bot["hit_flash_timer"] = 0.055
@@ -1750,19 +1803,19 @@ func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 			return
 		he_count -= 1
 		if he_count == 0:
-			slots[4] = null
+			slots[3] = null
 	elif kind == "smoke_grenade":
 		if smoke_count <= 0:
 			return
 		smoke_count -= 1
 		if smoke_count == 0:
-			slots[6] = null
+			slots[5] = null
 	else:
 		if flash_count <= 0:
 			return
 		flash_count -= 1
 		if flash_count == 0:
-			slots[5] = null
+			slots[4] = null
 
 	if _audio() != null:
 		_audio().play_gunshot("throw", 0.8)
@@ -1851,6 +1904,7 @@ func _detonate_grenade(g: Dictionary) -> void:
 			var falloff: float = maxf(0.15, 1.0 - dist / blast_radius)
 			var dmg: int = int(round(he_dmg * falloff))
 			b["hp"] = maxf(0.0, float(b["hp"]) - float(dmg))
+			_bot_hurt_cry(b)
 			b["hit_flash_timer"] = 0.08
 			damage_dealt += dmg
 			var push_dir: Vector3 = (b_pos - g_pos)
@@ -2065,6 +2119,8 @@ func _handle_bot_eliminated(
 	bot["state"] = GameTypes.BotAIState.KO
 	bot["ko_timer"] = 0.25
 	bot["corpse_removed"] = false
+	if not bool(bot.get("is_boss", false)):
+		_pet_cry(int(bot["team"]), bot["pos"], true, bot)
 	var laser: Node3D = bot["laser"]
 	if is_instance_valid(laser):
 		laser.visible = false
@@ -2131,6 +2187,27 @@ func _handle_bot_eliminated(
 	if killer_is_player and _round_pending_state == "none":
 		push_hud_snapshot()
 
+## Mèo (phe T) kêu meo, chó (phe CT) kêu ẳng. Bị thương thì giãn cách để hông kêu liên tục.
+var _player_cry_t: float = -9.0
+func _pet_cry(team: int, pos: Vector3, dying: bool, bot: Dictionary) -> void:
+	if _audio() == null:
+		return
+	var is_player: bool = bot.is_empty()
+	if not dying:
+		var last_t: float = _player_cry_t if is_player else float(bot.get("cry_t", -9.0))
+		if _elapsed - last_t < (0.45 if is_player else 0.7):
+			return
+		if is_player:
+			_player_cry_t = _elapsed
+		else:
+			bot["cry_t"] = _elapsed
+	var vol: float = 1.0 if is_player else clampf(1.0 - pos.distance_to(player_pos) / 45.0, 0.12, 0.85)
+	_audio().play_pet_cry(team == GameTypes.Team.T, dying, vol)
+
+func _bot_hurt_cry(bot: Dictionary) -> void:
+	if float(bot["hp"]) > 0.0 and not bool(bot.get("is_boss", false)):
+		_pet_cry(int(bot["team"]), bot["pos"], false, bot)
+
 func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", weapon_short: String = "__RIFLE__") -> void:
 	if phase != GameTypes.GamePhase.PLAYING or player_hp <= 0.0:
 		return
@@ -2144,6 +2221,7 @@ func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", w
 	_camera_trauma = minf(0.85, _camera_trauma + 0.32)
 	if _audio() != null:
 		_audio().play_player_hurt()
+	_pet_cry(int(player_team), player_pos, player_hp <= 0.0, {})
 
 	if player_hp <= 0.0:
 		is_scoped = false
@@ -2721,8 +2799,8 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 				continue
 			bot["ko_timer"] = maxf(0.0, float(bot["ko_timer"]) - dt)
 			var ko_rig: Dictionary = bot["rig"]
-			var ko_root: Node3D = ko_rig["root"]
-			var ko_laser: MeshInstance3D = bot["laser"]
+			var ko_root: Node3D = ko_rig["root"] if is_instance_valid(ko_rig["root"]) else null
+			var ko_laser: MeshInstance3D = bot["laser"] if is_instance_valid(bot["laser"]) else null
 			if float(bot["ko_timer"]) <= 0.0:
 				bot["corpse_removed"] = true
 				_spawn_particle_burst(bot["pos"] + Vector3(0.0, 0.7, 0.0), Color("#81d4fa"), 12)
@@ -3194,6 +3272,7 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 				var target_bot: Dictionary = _bots_by_id.get(target_id, {})
 				if not target_bot.is_empty() and target_bot["state"] != GameTypes.BotAIState.KO and target_bot["team"] != bot["team"]:
 					target_bot["hp"] = maxf(0.0, float(target_bot["hp"]) - float(final_dmg))
+					_bot_hurt_cry(target_bot)
 					target_bot["dodge_request"] = true
 					target_bot["hit_flash_timer"] = 0.055
 					target_bot["last_heard_pos"] = bot["pos"]
@@ -3528,10 +3607,9 @@ func get_hud_snapshot() -> Dictionary:
 	var slot_summary: Dictionary = {
 		1: {"id": slots[1]["id"], "name": _weapon_token(String(slots[1]["id"]))} if slots.get(1, null) != null else null,
 		2: {"id": slots[2]["id"], "name": _weapon_token(String(slots[2]["id"]))} if slots.get(2, null) != null else null,
-		3: null,
-		4: {"id": "he_grenade", "name": "__HE__"} if he_count > 0 else null,
-		5: {"id": "flashbang", "name": "__FLASH__"} if flash_count > 0 else null,
-		6: {"id": "smoke_grenade", "name": "__SMOKE__"} if smoke_count > 0 else null,
+		3: {"id": "he_grenade", "name": "__HE__"} if he_count > 0 else null,
+		4: {"id": "flashbang", "name": "__FLASH__"} if flash_count > 0 else null,
+		5: {"id": "smoke_grenade", "name": "__SMOKE__"} if smoke_count > 0 else null,
 	}
 
 	return {
@@ -3614,6 +3692,7 @@ func get_hud_snapshot() -> Dictionary:
 		"grenade_charge_ratio": _grenade_charge_ratio,
 		"grenade_charge_kind": _grenade_charge_kind,
 		"nearby_pickup_weapon_id": _nearby_pickup_weapon_id,
+		"near_ammo_station": _near_ammo_station,
 		"is_victory": player_score >= bot_score,
 		"difficulty": difficulty,
 		"bot_count": bot_count,
