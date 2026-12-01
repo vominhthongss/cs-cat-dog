@@ -1,6 +1,7 @@
 extends SceneTree
 
-## Bakes the procedural Dog/Cat bot rigs into skinned GLB models (1 mesh, up to 3 surfaces, 10 bones).
+## Bakes the procedural Dog/Cat bot rigs into skinned GLB models (1 mesh, up to 3 surfaces, 12 bones).
+## Vertices near a joint are weighted to both bones so knees, hips, shoulders and neck bend smoothly.
 ## Run: godot --headless -s tools/export_bot_models.gd
 ## Surfaces: bot_base (sRGB vertex color + UV2 roughness/metallic), bot_armor and bot_visor (runtime-tinted materials).
 
@@ -119,6 +120,8 @@ func _export_rig(rig: Dictionary, path: String) -> Error:
 				else:
 					b["i"].append_array(PackedInt32Array([base + tri[t], base + tri[t + 1], base + tri[t + 2]]))
 
+	_smooth_joint_weights(buckets, pivots, root)
+
 	var mesh := ArrayMesh.new()
 	var names := [ProceduralModels.BOT_SURFACE_BASE, ProceduralModels.BOT_SURFACE_ARMOR, ProceduralModels.BOT_SURFACE_VISOR]
 	var total_verts: int = 0
@@ -162,3 +165,72 @@ func _export_rig(rig: Dictionary, path: String) -> Error:
 		err = doc.write_to_filesystem(state, ProjectSettings.globalize_path(path))
 	scene_root.free()
 	return err
+
+## Nửa bề rộng vùng uốn mềm quanh mỗi khớp (m) và bán kính ảnh hưởng.
+const JOINT_BLEND := {"knee_l": 0.08, "knee_r": 0.08, "leg_l": 0.07, "leg_r": 0.07, "foot_l": 0.035, "foot_r": 0.035,
+	"torso_pivot": 0.09, "head_group": 0.05, "arm_r": 0.06, "arm_l": 0.06, "tail_pivot": 0.05}
+const JOINT_RADIUS := 0.24
+
+## Đỉnh gần khớp được chia trọng số cho xương con và xương cha (smoothstep theo trục xương con),
+## nên chỗ gập uốn cong liền mạch thay vì gãy khúc. Bộ giáp/kính (surface 1, 2) giữ cứng.
+func _smooth_joint_weights(buckets: Array, pivots: Array[Node3D], root: Node3D) -> void:
+	var n: int = pivots.size()
+	var parent := PackedInt32Array()
+	var joint: Array[Vector3] = []
+	var sums: Array[Vector3] = []
+	var counts := PackedInt32Array()
+	for i in range(n):
+		parent.append(pivots.find(pivots[i].get_parent()))
+		joint.append(_rel_xform(pivots[i], root).origin)
+		sums.append(Vector3.ZERO)
+		counts.append(0)
+	var base: Dictionary = buckets[0]
+	var verts: PackedVector3Array = base["v"]
+	var bones: PackedInt32Array = base["b"]
+	for vi in range(verts.size()):
+		var bi: int = bones[vi * 4]
+		sums[bi] += verts[vi]
+		counts[bi] += 1
+	var axis: Array[Vector3] = []
+	for i in range(n):
+		var c: Vector3 = sums[i] / float(maxi(1, counts[i]))
+		var ax: Vector3 = c - joint[i]
+		axis.append(ax.normalized() if ax.length() > 0.001 else Vector3.DOWN)
+	var weights: PackedFloat32Array = base["w"]
+	var blended: int = 0
+	for vi in range(verts.size()):
+		var v: Vector3 = verts[vi]
+		var own: int = bones[vi * 4]
+		# Ứng viên: khớp của chính xương này (với cha) và khớp của các xương con
+		var best_j: int = -1
+		var best_d: float = JOINT_RADIUS
+		for j in range(n):
+			if parent[j] < 0 or not JOINT_BLEND.has(String(ProceduralModels.BOT_BONES[j])):
+				continue
+			if j != own and parent[j] != own:
+				continue
+			var d: float = v.distance_to(joint[j])
+			if d < best_d:
+				best_d = d
+				best_j = j
+		if best_j < 0:
+			continue
+		var h: float = float(JOINT_BLEND[String(ProceduralModels.BOT_BONES[best_j])])
+		var sd: float = (v - joint[best_j]).dot(axis[best_j])
+		var w_child: float = smoothstep(-h, h, sd)
+		# Đỉnh của xương con chỉ nhả bớt trọng số cho xương cha, và ngược lại
+		if own == best_j:
+			w_child = maxf(w_child, 0.5) if sd > 0.0 else w_child
+		else:
+			w_child = minf(w_child, 0.5) if sd < 0.0 else w_child
+		if w_child <= 0.001 or w_child >= 0.999:
+			continue
+		var p: int = parent[best_j]
+		bones[vi * 4] = best_j
+		bones[vi * 4 + 1] = p
+		weights[vi * 4] = w_child
+		weights[vi * 4 + 1] = 1.0 - w_child
+		blended += 1
+	base["b"] = bones
+	base["w"] = weights
+	print("  smooth-weighted %d / %d vertices" % [blended, verts.size()])

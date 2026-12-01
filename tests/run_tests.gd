@@ -131,8 +131,7 @@ func _test_localization_vi_en() -> void:
 	_assert(Localization.format_banner("banner_round_n", 3).find("HIỆP 3") >= 0, "Vietnamese round banner formats cleanly")
 
 	_assert(Localization.weapon_display_name("ak47") == "Súng Xịt", "Vietnamese water rifle name")
-	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.CT) == "Tay Quào", "Dog team melee is claw swipe")
-	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.T) == "Tay Quào", "Cat team melee is claw swipe")
+	_assert(not GameTypes.WEAPONS.has("karambit") and not GameTypes.ALL_WEAPON_IDS.has("karambit"), "Melee weapon removed")
 	_assert(Localization.tr_key("joycon_item_bomb") == "BÌNH TƯỚI", "Bomb is a giant watering can")
 	Localization.set_language("en")
 	_assert(Localization.get_language() == "en", "Localization switches to English")
@@ -1117,21 +1116,6 @@ func _test_scene_lighting_models_and_match() -> void:
 		gr.free()
 	var sob_awp: Node3D = main_node.view_models["awp"]["slide_or_bolt"]
 	_assert(sob_awp != null and is_instance_valid(sob_awp) and sob_awp.find_children("*", "MeshInstance3D", true, false).size() == 2, "AWP bolt stays separate so it can animate")
-	var claw_vm: Dictionary = main_node.view_models["karambit"]
-	_assert(claw_vm.get("right_arm", null) != null and claw_vm.get("left_arm", null) != null, "Claw view model has two separate arms")
-	_assert(is_equal_approx(float(GameTypes.WEAPONS["karambit"]["range"]), 2.6), "Claw range unchanged")
-	var asp: float = 16.0 / 9.0
-	var r_start: Vector3 = FpsGameController.claw_paw_point(1, 0.22, asp)
-	var r_end: Vector3 = FpsGameController.claw_paw_point(1, 0.549, asp)
-	var l_start: Vector3 = FpsGameController.claw_paw_point(-1, 0.22, asp)
-	var l_end: Vector3 = FpsGameController.claw_paw_point(-1, 0.549, asp)
-	var half_h: float = FpsGameController.CLAW_DEPTH * tan(deg_to_rad(75.0) * 0.5)
-	_assert(r_start.x < -half_h * asp and r_start.y > half_h, "Right claw starts beyond top-left screen corner")
-	_assert(r_end.x > half_h * asp * 0.95 and r_end.y < -half_h * 0.95, "Right claw ends at bottom-right screen corner")
-	_assert(l_start.x > half_h * asp and l_start.y > half_h, "Left claw starts beyond top-right screen corner")
-	_assert(l_end.x < -half_h * asp * 0.95 and l_end.y < -half_h * 0.95, "Left claw ends at bottom-left screen corner")
-	_assert(FpsGameController.claw_paw_point(1, 1.0, asp).is_equal_approx(FpsGameController.CLAW_REST_R), "Claw returns to rest")
-	_assert(FpsGameController.KNIFE_SWING_TIME < 60.0 / float(GameTypes.WEAPONS["karambit"]["fire_rate_rpm"]), "Swipe finishes before next swing")
 	var fp_mats: Array = ProceduralModels.water_gun_mats("fp").values()
 	for gid in ProceduralModels.GUN_GLB_IDS:
 		var gvm: Dictionary = main_node.view_models[gid]
@@ -1199,7 +1183,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ui._active_weapon_panel.anchor_left == 0.0 and ui._active_weapon_panel.anchor_top == 1.0, "Active weapon icon panel is anchored at bottom-left on desktop")
 		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("m4a1s"), "Active weapon icon matches held M4A1-S")
 		main_node.select_slot(3)
-		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("karambit"), "Switching to Karambit updates bottom-left weapon icon")
+		_assert(main_node.active_slot == 1 and main_node.slots.get(3, null) == null, "Slot 3 is empty (no melee)")
 		main_node.select_slot(2)
 		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("usps"), "Switching to USP-S updates bottom-left weapon icon")
 		main_node.select_slot(1)
@@ -1370,6 +1354,20 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 		main_node.step_simulation(0.016)
 	_assert(float(nb["crouch_amt"]) > 0.6 and bp.position.y < -0.2, "Bot crouch-dodge lowers body (and its hitboxes)")
 	_assert(GameRules.get_difficulty_tuning(GameTypes.BotDifficulty.ELITE)["dodge_on_hit"] > GameRules.get_difficulty_tuning(GameTypes.BotDifficulty.RECRUIT)["dodge_on_hit"], "Harder bots dodge more")
+	# Bot ngồi: bàn chân giữ trên mặt sàn (không xuyên đất, không lơ lửng)
+	var prig: Dictionary = ProceduralModels.build_bot_rig_procedural("ik_test", GameTypes.BotArchetype.ENTRY, GameTypes.Team.CT)
+	main_node.add_child(prig["root"])
+	var rest_low: float = _lowest_y_under(prig["foot_l"])
+	var ik: Vector2 = FpsGameController.bot_crouch_leg_ik(FpsGameController.BOT_CROUCH_DROP)
+	prig["body_pivot"].position.y = -FpsGameController.BOT_CROUCH_DROP
+	for k in ["l", "r"]:
+		prig["leg_" + k].rotation.x = ik.x
+		prig["knee_" + k].rotation.x = ik.y
+		prig["foot_" + k].rotation.x = -(ik.x + ik.y)
+	var crouch_low: float = minf(_lowest_y_under(prig["foot_l"]), _lowest_y_under(prig["foot_r"]))
+	_assert(crouch_low >= rest_low - 0.02 and crouch_low <= rest_low + 0.04, "Crouching bot feet stay on the floor (%.3f vs %.3f)" % [crouch_low, rest_low])
+	_assert(ik.x < -0.3 and ik.y > 0.6, "Crouch IK pushes knees forward and bends them")
+	prig["root"].free()
 
 	# Khói: click chuột khi cầm khói thì gồng lực (giữ để ném xa)
 	main_node.smoke_count = 1
@@ -1408,6 +1406,43 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 	boss["dodge_request"] = true
 	main_node.step_simulation(0.016)
 	_assert(float(boss["stagger"]) <= 0.0, "Bullets do not stop an owner mid-lunge")
+	# Lì đòn: vừa khựng xong thì trúng tiếp hông bị khựng liên tục
+	boss["lunge_t"] = 0.0
+	boss["stagger"] = 0.0
+	boss["poise_t"] = 0.0
+	boss["dodge_request"] = true
+	main_node.step_simulation(0.016)
+	boss["stagger"] = 0.0
+	boss["dodge_request"] = true
+	main_node.step_simulation(0.016)
+	_assert(float(boss["stagger"]) <= 0.0, "Owner has poise: constant fire cannot stagger-lock him")
+	_assert(float(FpsGameController.BOSS_LEVELS[0]["speed"]) > 6.4, "Every owner outruns the player (6.4 m/s)")
+	_assert(float(boss["max_hp"]) >= 3000.0, "Owner is very tanky")
+	var w1: Dictionary = main_node.slots[1]
+	_assert(int(w1["reserve_ammo"]) == int(GameTypes.WEAPONS[w1["id"]]["reserve_max"]) * FpsGameController.BOSS_AMMO_MULT, "Boss mode gives 3x reserve ammo")
+	var tgt: Dictionary = main_node._boss_pick_target(boss)
+	_assert(tgt.has("vel") and String(boss["target_id"]) == String(tgt["id"]), "Owner tracks a target with its velocity (to lead it)")
+	# Lách tường cao, nhảy qua vật thấp
+	var saved_cols: Array = main_node._colliders
+	main_node._colliders = [{"min_x": -1.0, "max_x": 1.0, "min_y": 0.0, "max_y": 4.0, "min_z": 1.0, "max_z": 1.6}]
+	var st: Dictionary = main_node._boss_steer(Vector3.ZERO, Vector3(0, 0, 1))
+	_assert(not bool(st["jump"]) and absf(Vector3(st["dir"]).x) > 0.3, "Owner steers around a tall wall")
+	main_node._colliders = [{"min_x": -1.0, "max_x": 1.0, "min_y": 0.0, "max_y": 1.2, "min_z": 1.0, "max_z": 1.6}]
+	st = main_node._boss_steer(Vector3.ZERO, Vector3(0, 0, 1))
+	_assert(bool(st["jump"]), "Owner jumps over a low obstacle")
+	main_node._colliders = saved_cols
+	_assert(FpsGameController.BOSS_JUMP_VEL * FpsGameController.BOSS_JUMP_VEL / (2.0 * 17.5) > 3.0, "Owner can jump onto the 3 m mezzanine")
+	# Model 3D sạch: không có mặt trùng nhau gây rạn/nhấp nháy
+	for t in [GameTypes.Team.CT, GameTypes.Team.T]:
+		var zr: Dictionary = ProceduralModels.build_bot_rig_procedural("zf", GameTypes.BotArchetype.ENTRY, t)
+		main_node.add_child(zr["root"])
+		_assert(ZFightScan.scan(zr["root"], 0.003).is_empty(), "Bot model (team %d) has no overlapping coplanar surfaces" % t)
+		zr["root"].free()
+	var orig: Dictionary = ProceduralModels.build_owner_rig("zf", 3)
+	main_node.add_child(orig["root"])
+	_assert(ZFightScan.scan(orig["root"], 0.003).is_empty(), "Owner model has no overlapping coplanar surfaces")
+	_assert(orig["root"].find_children("*", "MeshInstance3D", true, false).size() >= 30, "Owner model is detailed (sculpted face, hair, hands)")
+	orig["root"].free()
 	# Hạ Chủ 1 -> Chủ 2 xuất hiện, hạ đủ 3 -> thắng
 	for lvl in range(1, 4):
 		var cur: Dictionary = main_node.get_active_boss()
@@ -1430,3 +1465,13 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 func BOSS_LEVELS_OK() -> bool:
 	var L: Array = FpsGameController.BOSS_LEVELS
 	return float(L[0]["hp"]) < float(L[1]["hp"]) and float(L[1]["hp"]) < float(L[2]["hp"]) and float(L[0]["speed"]) < float(L[2]["speed"])
+
+func _lowest_y_under(node: Node3D) -> float:
+	var low: float = INF
+	for n in node.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n
+		var xf: Transform3D = mi.global_transform
+		for si in range(mi.mesh.get_surface_count()):
+			for v in mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				low = minf(low, (xf * v).y)
+	return low

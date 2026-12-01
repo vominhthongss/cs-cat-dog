@@ -5,7 +5,7 @@ enum GamePhase { TITLE, PLAYING, PAUSED, GAMEOVER }
 enum Team { CT, T }
 enum MapMode { BOMB, TEAM_BATTLE, BOSS }
 enum BombState { IDLE, PLANTING, PLANTED, DEFUSING, DEFUSED, EXPLODED }
-enum WeaponCategory { RIFLE, SNIPER, SMG, SHOTGUN, PISTOL, MELEE, GRENADE }
+enum WeaponCategory { RIFLE, SNIPER, SMG, SHOTGUN, PISTOL, GRENADE }
 enum BotDifficulty { RECRUIT, TACTICAL, ELITE }
 enum BotArchetype { ENTRY, ANCHOR, SNIPER }
 enum BotAIState { PATROL, INVESTIGATE, ENGAGE, TAKE_COVER, FLANK, RELOAD, BLINDED, KO }
@@ -31,7 +31,6 @@ const ALL_WEAPON_IDS: Array[String] = [
 	"nova",
 	"deagle",
 	"usps",
-	"karambit",
 	"he_grenade",
 	"flashbang",
 	"smoke_grenade",
@@ -271,34 +270,6 @@ const WEAPONS: Dictionary = {
 			Vector2(0.05, 0.8),
 			Vector2(-0.1, 1.0),
 		],
-	},
-	"karambit": {
-		"id": "karambit",
-		"name": "Melee",
-		"short_name": "MELEE",
-		"category": WeaponCategory.MELEE,
-		"slot": 3,
-		"price": 0,
-		"kill_reward": 750,
-		"damage": 55.0,
-		"headshot_multiplier": 1.5,
-		"armor_penetration": 0.85,
-		"wall_penetration": 0.0,
-		"fire_rate_rpm": 120.0,
-		"automatic": false,
-		"magazine_size": 0,
-		"reserve_max": 0,
-		"reload_time": 0.0,
-		"equip_time": 0.42,
-		"move_speed_multiplier": 1.15,
-		"base_spread": 0.0,
-		"move_spread_factor": 0.0,
-		"pellets": 1,
-		"range": 2.6,
-		"can_scope": false,
-		"silenced": true,
-		"role_hint": "+15% Sprint Speed · $1500 Bonus",
-		"recoil_pattern": [Vector2(-0.3, 0.2)],
 	},
 	"he_grenade": {
 		"id": "he_grenade",

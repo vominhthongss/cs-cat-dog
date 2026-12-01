@@ -65,8 +65,8 @@ func _play_stream(key: String, volume_linear: float = 1.0, pitch_scale: float = 
 func play_gunshot(weapon_id: String, distance_attenuation: float = 1.0) -> void:
 	var gain: float = clampf(distance_attenuation, 0.05, 1.0)
 	var pitch_var: float = 0.92 + _rng.randf() * 0.16
-	if weapon_id == "karambit":
-		_play_stream("karambit", gain, pitch_var)
+	if weapon_id == "throw":
+		_play_stream("throw", gain, pitch_var)
 	elif weapon_id == "m4a1s" or weapon_id == "usps":
 		_play_stream("gun_silenced", gain, pitch_var)
 	elif weapon_id == "awp":
@@ -109,10 +109,6 @@ func play_bolt_cycle() -> void:
 	_play_stream("click", 0.72, 0.78)
 
 func play_weapon_draw(weapon_id: String, is_rack_phase: bool = false) -> void:
-	if weapon_id == "karambit":
-		if not is_rack_phase:
-			_play_stream("karambit", 0.62, 1.22)
-		return
 	if weapon_id == "he_grenade" or weapon_id == "flashbang":
 		if not is_rack_phase:
 			_play_stream("click", 0.45, 0.92)
@@ -184,7 +180,7 @@ func _load_voice_wav(res_path: String) -> AudioStream:
 	return null
 
 func _build_all_streams() -> void:
-	_streams["karambit"] = _make_karambit_wav()
+	_streams["throw"] = _make_throw_wav()
 	# Water Cat Dog: tiếng xịt nước thay cho tiếng súng (pump + xì hơi + giọt nước)
 	_streams["gun_rifle"] = _make_spray_wav(0.20, 0.34, 0.42, 0.22, 3, false)
 	_streams["gun_silenced"] = _make_spray_wav(0.15, 0.22, 0.30, 0.10, 2, false)
@@ -228,7 +224,7 @@ func _pack_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	wav.data = bytes
 	return wav
 
-func _make_karambit_wav() -> AudioStreamWAV:
+func _make_throw_wav() -> AudioStreamWAV:
 	var n: int = int(SAMPLE_RATE * 0.14)
 	var buf := PackedFloat32Array()
 	buf.resize(n)

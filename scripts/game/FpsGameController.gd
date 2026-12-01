@@ -80,14 +80,6 @@ var _spray_count: int = 0
 var _spray_reset_timer: float = 0.0
 var _view_kick_z: float = 0.0
 var _view_kick_rot: float = 0.0
-var _knife_swing_timer: float = 0.0
-const KNIFE_SWING_TIME := 0.34
-## Tay đang cào: -1 = trái, 1 = phải. Cú đầu tiên là tay trái rồi luân phiên.
-var _claw_side: int = 1
-## Vị trí nghỉ của bàn tay và vai trong không gian camera (tay phải; tay trái lấy đối xứng X).
-const CLAW_REST_R := Vector3(0.25, -0.26, -0.44)
-const CLAW_SHOULDER_R := Vector3(0.46, -0.72, 0.16)
-const CLAW_DEPTH := 0.5
 var _grenade_charging: bool = false
 var _grenade_charge_kind: String = ""
 var _grenade_charge_ratio: float = 0.0
@@ -160,16 +152,21 @@ var _c4_rig: Dictionary = {}
 
 # Chế độ Bắn Chủ: 3 Chủ lần lượt từ dễ tới khó
 const BOSS_TOTAL: int = 3
+## Chủ trâu máu, chạy nhanh hơn người chơi (6.4 m/s). "poise": sau mỗi lần khựng sẽ lì đòn bấy nhiêu giây.
 const BOSS_LEVELS: Array[Dictionary] = [
-	{"hp": 1100.0, "speed": 3.4, "lunge_cd": 7.0, "dmg": 18, "attack_cd": 1.5, "stagger": 0.45},
-	{"hp": 1700.0, "speed": 4.1, "lunge_cd": 5.0, "dmg": 26, "attack_cd": 1.25, "stagger": 0.32},
-	{"hp": 2500.0, "speed": 4.8, "lunge_cd": 3.4, "dmg": 34, "attack_cd": 1.0, "stagger": 0.22},
+	{"hp": 3600.0, "speed": 6.8, "lunge_cd": 4.0, "dmg": 20, "attack_cd": 1.1, "stagger": 0.30, "poise": 1.6},
+	{"hp": 5400.0, "speed": 7.8, "lunge_cd": 3.0, "dmg": 28, "attack_cd": 0.9, "stagger": 0.24, "poise": 1.3},
+	{"hp": 7800.0, "speed": 8.8, "lunge_cd": 2.2, "dmg": 36, "attack_cd": 0.75, "stagger": 0.18, "poise": 1.0},
 ]
 const BOSS_RADIUS: float = 0.8
 const BOSS_HEIGHT: float = 3.0
 const BOSS_REACH: float = 2.7
-const BOSS_LUNGE_TIME: float = 0.75
-const BOSS_LUNGE_MULT: float = 3.0
+const BOSS_LUNGE_TIME: float = 0.7
+const BOSS_LUNGE_MULT: float = 2.1
+## Nhảy cao ~3.1 m: lên được gác lửng và mọi bục leo
+const BOSS_JUMP_VEL: float = 10.5
+## Chế độ Bắn Chủ: số đạn dự trữ gấp mấy lần bình thường
+const BOSS_AMMO_MULT: int = 3
 var _boss_level: int = 0
 var _boss_next_timer: float = 0.0
 
@@ -336,7 +333,7 @@ func _init_default_loadout() -> void:
 	slots = {
 		1: GameTypes.create_weapon_instance(primary_id),
 		2: GameTypes.create_weapon_instance("usps"),
-		3: GameTypes.create_weapon_instance("karambit"),
+		3: null,
 		4: GameTypes.create_weapon_instance("he_grenade"),
 		5: GameTypes.create_weapon_instance("flashbang"),
 		6: null,
@@ -423,7 +420,7 @@ func _setup_fx_pools() -> void:
 
 func get_active_weapon_id() -> String:
 	var inst = slots.get(active_slot, null)
-	return String(inst["id"]) if inst != null else "karambit"
+	return String(inst["id"]) if inst != null else "usps"
 
 func _update_visible_view_model() -> void:
 	var active_id: String = get_active_weapon_id()
@@ -437,7 +434,7 @@ func _update_visible_view_model() -> void:
 		s_root.visible = false
 		var gun_shadow: Node3D = _player_shadow_rig["gun_shadow"]
 		var cat: GameTypes.WeaponCategory = GameTypes.WEAPONS[active_id]["category"]
-		gun_shadow.visible = (cat != GameTypes.WeaponCategory.MELEE and cat != GameTypes.WeaponCategory.GRENADE)
+		gun_shadow.visible = (cat != GameTypes.WeaponCategory.GRENADE)
 
 func _create_bot_entry(
 	bid: String,
@@ -600,8 +597,23 @@ func _spawn_boss_mode_bots(tuning: Dictionary) -> void:
 	_boss_next_timer = 0.0
 	_spawn_next_boss()
 
+## Đạn dự trữ tối đa của 1 súng (Bắn Chủ được nhiều băng đạn hơn).
+func reserve_cap(weapon_id: String) -> int:
+	var res: int = int(GameTypes.WEAPONS[weapon_id]["reserve_max"])
+	return res * BOSS_AMMO_MULT if map_mode == GameTypes.MapMode.BOSS else res
+
+## Nạp đầy băng + đạn dự trữ cho súng chính và súng phụ.
+func _refill_player_guns() -> void:
+	for s in [1, 2]:
+		var w = slots.get(s, null)
+		if w != null:
+			w["ammo_in_mag"] = int(GameTypes.WEAPONS[w["id"]]["magazine_size"])
+			w["reserve_ammo"] = reserve_cap(String(w["id"]))
+
 func _spawn_next_boss() -> void:
 	_boss_level += 1
+	if _boss_level > 1:
+		_refill_player_guns()
 	var lvl: Dictionary = BOSS_LEVELS[clampi(_boss_level - 1, 0, BOSS_LEVELS.size() - 1)]
 	var diff_mult: float = [0.8, 1.0, 1.3][int(difficulty)]
 	var bid: String = "boss_%d" % _boss_level
@@ -622,7 +634,7 @@ func _spawn_next_boss() -> void:
 		"archetype": GameTypes.BotArchetype.ENTRY,
 		"rig": rig,
 		"laser": null,
-		"weapon_id": "karambit",
+		"weapon_id": "",
 		"pos": sp,
 		"vel": Vector3.ZERO,
 		"yaw": 0.0,
@@ -651,6 +663,11 @@ func _spawn_next_boss() -> void:
 		"attack_rate": float(lvl["attack_cd"]),
 		"stagger_time": float(lvl["stagger"]),
 		"lunge_rate": float(lvl["lunge_cd"]),
+		"poise_time": float(lvl["poise"]),
+		"poise_t": 0.0,
+		"target_id": "",
+		"stuck_t": 0.0,
+		"zig_phase": randf() * TAU,
 	}
 	bots.append(boss)
 	_bots_by_id[bid] = boss
@@ -661,24 +678,62 @@ func get_active_boss() -> Dictionary:
 			return b
 	return {}
 
-## Mục tiêu gần nhất của Chủ: người chơi hoặc bot đồng đội còn sống.
+## Chủ chọn mục tiêu theo điểm: gần + ưu tiên người chơi + đứa yếu máu + giữ mục tiêu cũ (khỏi đổi qua đổi lại).
+## Trả thêm vận tốc mục tiêu để đón đầu.
 func _boss_pick_target(boss: Dictionary) -> Dictionary:
 	var b_pos: Vector3 = boss["pos"]
+	var cur: String = String(boss.get("target_id", ""))
 	var best: Dictionary = {}
-	var best_d: float = 1e9
+	var best_score: float = 1e9
 	if player_hp > 0.0 and not _spectating:
-		best_d = b_pos.distance_to(player_pos)
-		best = {"id": "__PLAYER__", "pos": player_pos}
+		var d: float = b_pos.distance_to(player_pos)
+		var sc: float = d - 5.0 - (1.0 - player_hp / 100.0) * 4.0 - (2.5 if cur == "__PLAYER__" else 0.0)
+		best_score = sc
+		best = {"id": "__PLAYER__", "pos": player_pos, "vel": player_vel, "dist": d}
 	for o in bots:
 		if bool(o.get("is_boss", false)) or o["team"] == boss["team"] or o["state"] == GameTypes.BotAIState.KO:
 			continue
-		var d: float = b_pos.distance_to(o["pos"])
-		if d < best_d:
-			best_d = d
-			best = {"id": String(o["id"]), "pos": o["pos"]}
+		var od: float = b_pos.distance_to(o["pos"])
+		var osc: float = od - (1.0 - float(o["hp"]) / 100.0) * 4.0 - (2.5 if cur == String(o["id"]) else 0.0)
+		if osc < best_score:
+			best_score = osc
+			best = {"id": String(o["id"]), "pos": o["pos"], "vel": o["vel"], "dist": od}
 	if not best.is_empty():
-		best["dist"] = best_d
+		boss["target_id"] = best["id"]
 	return best
+
+## Hướng đi không bị chặn gần hướng mong muốn nhất. Trả Vector3 (x, z) + w=1 nếu phải nhảy qua vật thấp.
+func _boss_steer(b_pos: Vector3, want_dir: Vector3) -> Dictionary:
+	var angles: Array[float] = [0.0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0]
+	for a in angles:
+		var d: Vector3 = want_dir.rotated(Vector3.UP, a)
+		var probe_low := Vector3(b_pos.x, b_pos.y + 0.7, b_pos.z)
+		var probe_high := Vector3(b_pos.x, b_pos.y + 2.4, b_pos.z)
+		var blocked_low := false
+		var blocked_high := false
+		for box in _colliders:
+			if float(box["max_y"]) <= b_pos.y + 0.55:
+				continue
+			if not blocked_low and GameRules.intersect_segment_aabb(probe_low, probe_low + d * 2.4, box) >= 0.0:
+				blocked_low = true
+			if not blocked_high and GameRules.intersect_segment_aabb(probe_high, probe_high + d * 2.4, box) >= 0.0:
+				blocked_high = true
+			if blocked_low and blocked_high:
+				break
+		if not blocked_low:
+			return {"dir": d, "jump": false}
+		if not blocked_high and a == 0.0:
+			# Vật thấp chắn ngay hướng đi: nhảy qua luôn
+			return {"dir": d, "jump": true}
+	return {"dir": want_dir, "jump": true}
+
+## Người chơi đang chĩa súng gần trúng điểm này.
+func _player_aiming_at(p: Vector3) -> bool:
+	if player_hp <= 0.0 or camera == null:
+		return false
+	var cam_xf: Transform3D = camera.global_transform
+	var to_p: Vector3 = (p - cam_xf.origin).normalized()
+	return (-cam_xf.basis.z).dot(to_p) > 0.985
 
 func _boss_hit_target(boss: Dictionary, target_id: String, dmg: int) -> void:
 	if target_id == "__PLAYER__":
@@ -722,25 +777,35 @@ func _update_boss(boss: Dictionary, dt: float, combat_mode: bool, freeze_locked:
 	var lunge_t: float = maxf(0.0, float(boss["lunge_t"]) - dt)
 	var stagger: float = maxf(0.0, float(boss["stagger"]) - dt)
 	# Trúng đạn thì khựng lại, trừ lúc đang chòm tới (đạn hông cản được)
+	boss["poise_t"] = maxf(0.0, float(boss["poise_t"]) - dt)
 	if bool(boss["dodge_request"]):
 		boss["dodge_request"] = false
-		if lunge_t <= 0.0:
-			stagger = maxf(stagger, float(boss["stagger_time"]))
+		# Lì đòn: sau mỗi lần khựng, một lúc sau mới khựng tiếp được
+		if lunge_t <= 0.0 and stagger <= 0.0 and float(boss["poise_t"]) <= 0.0:
+			stagger = float(boss["stagger_time"])
+			boss["poise_t"] = float(boss["stagger_time"]) + float(boss["poise_time"])
 	if float(boss["blind_timer"]) > 0.0 and lunge_t <= 0.0:
 		stagger = maxf(stagger, 0.1)
 
 	var target: Dictionary = _boss_pick_target(boss) if combat_mode else {}
 	var speed: float = float(boss["speed"])
 	var want := Vector3.ZERO
+	var grounded_now: bool = b_pos.y <= GameRules.get_support_floor_y(b_pos.x, b_pos.z, b_pos.y, BOSS_RADIUS, _colliders) + 0.02
 	if freeze_locked or target.is_empty():
 		b_vel.x *= 0.8
 		b_vel.z *= 0.8
 	else:
 		var t_pos: Vector3 = target["pos"]
+		var t_vel: Vector3 = target.get("vel", Vector3.ZERO)
+		var dist: float = float(target["dist"])
+		# Đón đầu: nhắm vị trí mục tiêu sắp tới thay vì vị trí hiện tại
+		var lead: float = clampf(dist / maxf(1.0, speed), 0.0, 0.8)
+		var aim_pos: Vector3 = t_pos + Vector3(t_vel.x, 0.0, t_vel.z) * lead
 		var to_t: Vector3 = t_pos - b_pos
 		to_t.y = 0.0
-		var dist: float = to_t.length()
-		var dir: Vector3 = to_t / maxf(0.001, dist)
+		var to_aim: Vector3 = aim_pos - b_pos
+		to_aim.y = 0.0
+		var dir: Vector3 = to_aim.normalized() if to_aim.length() > 0.05 else to_t / maxf(0.001, dist)
 		if lunge_t > 0.0:
 			var ld: Vector3 = boss["lunge_dir"]
 			want = ld * speed * BOSS_LUNGE_MULT
@@ -750,23 +815,17 @@ func _update_boss(boss: Dictionary, dt: float, combat_mode: bool, freeze_locked:
 		elif stagger > 0.0:
 			want = Vector3.ZERO
 		else:
-			# Né vật cản đơn giản như bot
-			var probe_from := Vector3(b_pos.x, b_pos.y + 0.9, b_pos.z)
-			var probe_to: Vector3 = probe_from + dir * 1.8
-			for box in _colliders:
-				if float(box["max_y"]) <= b_pos.y + 0.55:
-					continue
-				if GameRules.intersect_segment_aabb(probe_from, probe_to, box) >= 0.0:
-					var side_v := Vector3(-dir.z, 0.0, dir.x)
-					if side_v.dot(Vector3(float(box["min_x"]) + float(box["max_x"]), 0.0, float(box["min_z"]) + float(box["max_z"])) * 0.5 - b_pos) > 0.0:
-						side_v = -side_v
-					dir = (dir * 0.3 + side_v * 0.9).normalized()
-					break
-			want = dir * (speed if dist > BOSS_REACH * 0.7 else 0.0)
+			var steer: Dictionary = _boss_steer(b_pos, dir)
+			var move_dir: Vector3 = steer["dir"]
+			# Bị người chơi ngắm từ xa: lạng zigzag cho khó bắn
+			if target["id"] == "__PLAYER__" and dist > BOSS_REACH * 1.6 and _player_aiming_at(b_pos + Vector3(0, 1.8, 0)):
+				var side_v := Vector3(-move_dir.z, 0.0, move_dir.x)
+				move_dir = (move_dir + side_v * sin(_elapsed * 5.5 + float(boss["zig_phase"])) * 0.85).normalized()
+			want = move_dir * (speed if dist > BOSS_REACH * 0.7 else 0.0)
 			boss["lunge_cd"] = float(boss["lunge_cd"]) - dt
-			if float(boss["lunge_cd"]) <= 0.0 and dist > 3.5 and dist < 16.0 and _has_line_of_sight(b_pos + Vector3(0, 2.4, 0), t_pos + Vector3(0, 1.0, 0)):
+			if float(boss["lunge_cd"]) <= 0.0 and dist > 3.5 and dist < 18.0 and absf(t_pos.y - b_pos.y) < 1.5 and _has_line_of_sight(b_pos + Vector3(0, 2.4, 0), t_pos + Vector3(0, 1.0, 0)):
 				lunge_t = BOSS_LUNGE_TIME
-				boss["lunge_dir"] = (to_t / maxf(0.001, dist))
+				boss["lunge_dir"] = dir
 				boss["lunge_hit"] = false
 				boss["lunge_cd"] = float(boss["lunge_rate"]) * randf_range(0.8, 1.2)
 				if _audio() != null:
@@ -775,15 +834,22 @@ func _update_boss(boss: Dictionary, dt: float, combat_mode: bool, freeze_locked:
 				boss["attack_cd"] = float(boss["attack_rate"])
 				boss["swing_t"] = 0.45
 				_boss_hit_target(boss, String(target["id"]), int(boss["dmg"]))
-			# Mục tiêu ở cao hơn và đang bị chặn thì nhảy lên
-			var grounded_now: bool = b_pos.y <= GameRules.get_support_floor_y(b_pos.x, b_pos.z, b_pos.y, BOSS_RADIUS, _colliders) + 0.02
-			if grounded_now and t_pos.y > b_pos.y + 0.6 and dist < 9.0 and Vector2(b_vel.x, b_vel.z).length() < speed * 0.35:
-				b_vel.y = 7.0
-		boss["yaw"] = lerp_angle(float(boss["yaw"]), atan2(to_t.x, to_t.z), 1.0 - exp(-(4.0 if lunge_t > 0.0 else 8.0) * dt))
+			# Kẹt (muốn chạy mà hông nhúc nhích) thì nhảy
+			var h_now: float = Vector2(b_vel.x, b_vel.z).length()
+			if want.length() > 0.1 and h_now < speed * 0.3:
+				boss["stuck_t"] = float(boss["stuck_t"]) + dt
+			else:
+				boss["stuck_t"] = 0.0
+			# Nhảy: vượt vật thấp, thoát kẹt, hoặc mục tiêu đứng trên cao gần đó
+			var target_above: bool = t_pos.y > b_pos.y + 0.6 and dist < 7.0
+			if grounded_now and (bool(steer["jump"]) or float(boss["stuck_t"]) > 0.25 or target_above):
+				b_vel.y = BOSS_JUMP_VEL
+				boss["stuck_t"] = 0.0
+		boss["yaw"] = lerp_angle(float(boss["yaw"]), atan2(to_t.x, to_t.z), 1.0 - exp(-(4.0 if lunge_t > 0.0 else 10.0) * dt))
 	boss["lunge_t"] = lunge_t
 	boss["stagger"] = stagger
 
-	var accel: float = 12.0 if lunge_t > 0.0 else 7.0
+	var accel: float = 14.0 if lunge_t > 0.0 else (10.0 if grounded_now else 3.0)
 	b_vel.x = lerpf(b_vel.x, want.x, 1.0 - exp(-accel * dt))
 	b_vel.z = lerpf(b_vel.z, want.z, 1.0 - exp(-accel * dt))
 	b_vel.y -= 17.5 * dt
@@ -920,12 +986,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	reset_virtual_inputs()
 	_ensure_player_shadow_matches_team()
 
-	for s in [1, 2]:
-		var w = slots.get(s, null)
-		if w != null:
-			var spec: Dictionary = GameTypes.WEAPONS[w["id"]]
-			w["ammo_in_mag"] = int(spec["magazine_size"])
-			w["reserve_ammo"] = int(spec["reserve_max"])
+	_refill_player_guns()
 
 	for child in _grenades_container.get_children():
 		child.queue_free()
@@ -1274,6 +1335,7 @@ func buy_item(item: String) -> Dictionary:
 		var spec: Dictionary = GameTypes.WEAPONS[item]
 		var slot_idx: int = int(spec["slot"])
 		slots[slot_idx] = GameTypes.create_weapon_instance(item)
+		slots[slot_idx]["reserve_ammo"] = reserve_cap(item)
 		select_slot(slot_idx, true)
 
 	push_hud_snapshot()
@@ -1481,7 +1543,7 @@ func _try_start_reload() -> void:
 		return
 	var spec: Dictionary = GameTypes.WEAPONS[inst["id"]]
 	var cat: GameTypes.WeaponCategory = spec["category"]
-	if cat == GameTypes.WeaponCategory.MELEE or cat == GameTypes.WeaponCategory.GRENADE:
+	if cat == GameTypes.WeaponCategory.GRENADE:
 		return
 	if is_reloading or int(inst["ammo_in_mag"]) >= int(spec["magazine_size"]) or int(inst["reserve_ammo"]) <= 0:
 		return
@@ -1518,14 +1580,10 @@ func _try_fire_weapon() -> void:
 		_throw_active_grenade(wid, 0.35)
 		return
 
-	if cat != GameTypes.WeaponCategory.MELEE:
-		if int(inst["ammo_in_mag"]) <= 0:
-			_try_start_reload()
-			return
-		inst["ammo_in_mag"] = int(inst["ammo_in_mag"]) - 1
-	else:
-		_knife_swing_timer = KNIFE_SWING_TIME
-		_claw_side = -_claw_side
+	if int(inst["ammo_in_mag"]) <= 0:
+		_try_start_reload()
+		return
+	inst["ammo_in_mag"] = int(inst["ammo_in_mag"]) - 1
 
 	_fire_cooldown = 60.0 / float(spec["fire_rate_rpm"])
 	_spray_reset_timer = 0.4
@@ -1558,19 +1616,18 @@ func _try_fire_weapon() -> void:
 	_view_kick_rot = 0.09
 	_camera_trauma = minf(0.65, _camera_trauma + (0.45 if wid == "awp" else 0.14))
 
-	if cat != GameTypes.WeaponCategory.MELEE:
-		shots_fired += 1
-		_muzzle_flash_timer = 0.045
-		_muzzle_flash_mesh.visible = not bool(spec["silenced"])
-		if view_models.has(wid):
-			var mp: Node3D = view_models[wid]["muzzle_point"]
-			_muzzle_flash_mesh.position = mp.position
-			_muzzle_flash_mesh.rotation.z = randf() * PI
-		var hear_radius: float = 16.0 if bool(spec["silenced"]) else 36.0
-		for b in bots:
-			if not bool(b["is_ally"]) and b["pos"].distance_to(player_pos) <= hear_radius:
-				b["last_heard_pos"] = player_pos
-				b["time_since_heard"] = 0.0
+	shots_fired += 1
+	_muzzle_flash_timer = 0.045
+	_muzzle_flash_mesh.visible = not bool(spec["silenced"])
+	if view_models.has(wid):
+		var mp: Node3D = view_models[wid]["muzzle_point"]
+		_muzzle_flash_mesh.position = mp.position
+		_muzzle_flash_mesh.rotation.z = randf() * PI
+	var hear_radius: float = 16.0 if bool(spec["silenced"]) else 36.0
+	for b in bots:
+		if not bool(b["is_ally"]) and b["pos"].distance_to(player_pos) <= hear_radius:
+			b["last_heard_pos"] = player_pos
+			b["time_since_heard"] = 0.0
 
 	if _audio() != null:
 		_audio().play_gunshot(wid, 1.0)
@@ -1653,17 +1710,15 @@ func _try_fire_weapon() -> void:
 		elif not wall_hits.is_empty():
 			var first_dist: float = float(wall_hits[0]["t"]) * max_range
 			end_point = eye_origin + ray_dir * first_dist
-			if cat != GameTypes.WeaponCategory.MELEE:
-				_spawn_particle_burst(end_point, Color("#81d4fa"), 6)
+			_spawn_particle_burst(end_point, Color("#81d4fa"), 6)
 
-		if cat != GameTypes.WeaponCategory.MELEE:
-			var start_pt: Vector3
-			if view_models.has(wid) and not is_scoped:
-				var mp: Node3D = view_models[wid]["muzzle_point"]
-				start_pt = mp.global_position
-			else:
-				start_pt = eye_origin + cam_right * 0.12 - cam_up * 0.08
-			_spawn_tracer(start_pt, end_point)
+		var start_pt: Vector3
+		if view_models.has(wid) and not is_scoped:
+			var mp: Node3D = view_models[wid]["muzzle_point"]
+			start_pt = mp.global_position
+		else:
+			start_pt = eye_origin + cam_right * 0.12 - cam_up * 0.08
+		_spawn_tracer(start_pt, end_point)
 
 	if hit_something:
 		shots_hit += 1
@@ -1710,7 +1765,7 @@ func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 			slots[5] = null
 
 	if _audio() != null:
-		_audio().play_gunshot("karambit", 0.8)
+		_audio().play_gunshot("throw", 0.8)
 
 	var c: float = clampf(charge, 0.0, 1.0)
 	var mesh: Node3D = ProceduralModels.build_grenade_projectile(kind)
@@ -1740,8 +1795,6 @@ func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 		select_slot(1)
 	elif slots.get(2, null) != null:
 		select_slot(2)
-	else:
-		select_slot(3)
 
 func _detonate_grenade(g: Dictionary) -> void:
 	g["active"] = false
@@ -1834,7 +1887,7 @@ func _spawn_dropped_weapon(weapon_id: String, world_pos: Vector3, ammo_in_mag: i
 		return {}
 	var spec: Dictionary = GameTypes.WEAPONS[weapon_id]
 	var cat: GameTypes.WeaponCategory = spec["category"]
-	if cat == GameTypes.WeaponCategory.MELEE or cat == GameTypes.WeaponCategory.GRENADE:
+	if cat == GameTypes.WeaponCategory.GRENADE:
 		return {}
 
 	var floor_y: float = GameRules.get_support_floor_y(world_pos.x, world_pos.z, world_pos.y + 0.5, 0.3, _colliders, 0.55)
@@ -2518,7 +2571,6 @@ func _update_player(dt: float) -> void:
 	_recoil_yaw = lerpf(_recoil_yaw, 0.0, 1.0 - exp(-10.0 * dt))
 	_view_kick_z = lerpf(_view_kick_z, 0.0, 1.0 - exp(-14.0 * dt))
 	_view_kick_rot = lerpf(_view_kick_rot, 0.0, 1.0 - exp(-14.0 * dt))
-	_knife_swing_timer = maxf(0.0, _knife_swing_timer - dt)
 
 	var eye_h: float = 1.25 if crouching else 1.62
 	# Keep scoped optics completely steady (no vertical walk-bob drift while aiming through AWP scope)
@@ -2553,8 +2605,6 @@ func _update_player(dt: float) -> void:
 			)
 
 	var reload_dip: float = (sin((_reload_timer / maxf(0.1, float(spec["reload_time"]))) * PI) * 0.14) if is_reloading else 0.0
-	var knife_pos: Vector3 = Vector3.ZERO
-	var knife_rot: Vector3 = Vector3.ZERO
 	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
 	var bolt_tilt: float = bolt_pull_norm * 0.22 if active_wid == "awp" else 0.0
 
@@ -2573,13 +2623,7 @@ func _update_player(dt: float) -> void:
 		eq_rot.x = -ease_inv * 0.88
 		eq_rot.y = ease_inv * 0.34
 		eq_rot.z = -ease_inv * 0.42
-		if active_wid == "karambit":
-			var spin_s: float = sin(equip_progress * PI)
-			eq_pos.x -= spin_s * 0.04
-			eq_rot.x += spin_s * 0.36
-			eq_rot.y -= spin_s * 0.52
-			eq_rot.z += spin_s * 1.45
-		elif cat == GameTypes.WeaponCategory.GRENADE:
+		if cat == GameTypes.WeaponCategory.GRENADE:
 			eq_pos.y += equip_rack_pulse * 0.022
 			eq_rot.z += equip_rack_pulse * 0.28
 		elif active_wid == "awp" or active_wid == "nova":
@@ -2603,58 +2647,16 @@ func _update_player(dt: float) -> void:
 	var idle_breath_y: float = sin(_elapsed * 2.1) * 0.0045
 	var idle_breath_x: float = cos(_elapsed * 1.15) * 0.0030
 	view_model_mount.position = Vector3(
-		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) + knife_pos.x + charge_pull * 0.06 - bolt_tilt * 0.08 + eq_pos.x,
-		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip + knife_pos.y - charge_pull * 0.05 - bolt_tilt * 0.05 + eq_pos.y,
-		-0.34 + _view_kick_z + knife_pos.z + charge_pull * 0.14 + bolt_tilt * 0.06 + eq_pos.z
+		0.20 + idle_breath_x + cos(_walk_bob_phase * 0.5) * 0.012 * minf(1.0, h_speed / 5.0) + charge_pull * 0.06 - bolt_tilt * 0.08 + eq_pos.x,
+		-0.21 + idle_breath_y + absf(sin(_walk_bob_phase * 0.5)) * 0.012 * minf(1.0, h_speed / 5.0) - reload_dip - charge_pull * 0.05 - bolt_tilt * 0.05 + eq_pos.y,
+		-0.34 + _view_kick_z + charge_pull * 0.14 + bolt_tilt * 0.06 + eq_pos.z
 	)
 	view_model_mount.rotation = Vector3(
-		_view_kick_rot + knife_rot.x - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45 + eq_rot.x,
-		knife_rot.y + eq_rot.y,
-		knife_rot.z - charge_pull * 0.18 + bolt_tilt * 0.65 + eq_rot.z
+		_view_kick_rot - reload_dip * 1.4 - charge_pull * 0.35 + bolt_tilt * 0.45 + eq_rot.x,
+		eq_rot.y,
+		-charge_pull * 0.18 + bolt_tilt * 0.65 + eq_rot.z
 	)
-	if active_wid == "karambit":
-		_update_claw_arms()
 	_sync_player_shadow(h_speed, crouching)
-
-## Đặt hai tay quào trong không gian camera rồi đổi sang hệ của view_model_mount.
-func _update_claw_arms() -> void:
-	var vm: Dictionary = view_models.get("karambit", {})
-	if vm.is_empty() or vm.get("right_arm", null) == null:
-		return
-	var vp_size: Vector2 = get_viewport().get_visible_rect().size
-	var aspect: float = vp_size.x / maxf(1.0, vp_size.y)
-	var p: float = (1.0 - _knife_swing_timer / KNIFE_SWING_TIME) if _knife_swing_timer > 0.0 else -1.0
-	var inv_mount: Transform3D = view_model_mount.transform.affine_inverse()
-	for side in [1, -1]:
-		var arm: Node3D = vm["right_arm"] if side == 1 else vm["left_arm"]
-		var paw: Vector3 = claw_paw_point(side, p if side == _claw_side else -1.0, aspect, camera.fov)
-		var shoulder: Vector3 = CLAW_SHOULDER_R * Vector3(float(side), 1.0, 1.0)
-		var dir: Vector3 = (paw - shoulder).normalized()
-		var basis := Basis.looking_at(dir, Vector3.UP)
-		arm.transform = inv_mount * Transform3D(basis, paw)
-
-## Vị trí bàn tay quào (không gian camera). p < 0: đứng nghỉ; p 0..1: một cú cào.
-## Tay phải cào từ góc trên-trái xuống góc dưới-phải màn hình, tay trái ngược lại.
-static func claw_paw_point(side: int, p: float, aspect: float = 16.0 / 9.0, fov_deg: float = 75.0) -> Vector3:
-	var sx: float = float(side)
-	var rest: Vector3 = CLAW_REST_R * Vector3(sx, 1.0, 1.0)
-	if p < 0.0 or p >= 1.0:
-		return rest
-	var half_h: float = CLAW_DEPTH * tan(deg_to_rad(fov_deg) * 0.5)
-	var half_w: float = half_h * aspect
-	var start := Vector3(-sx * half_w * 1.05, half_h * 1.05, -CLAW_DEPTH)
-	var finish := Vector3(sx * half_w * 1.12, -half_h * 1.12, -CLAW_DEPTH)
-	if p < 0.22:
-		# Vung lên: cong qua phía trên để vào từ góc màn hình
-		var t: float = 1.0 - pow(1.0 - p / 0.22, 2.0)
-		var ctrl := Vector3(sx * 0.3, half_h * 1.7, -CLAW_DEPTH * 1.1)
-		return rest.lerp(ctrl, t).lerp(ctrl.lerp(start, t), t)
-	if p < 0.55:
-		var t2: float = (p - 0.22) / 0.33
-		t2 = t2 * t2 * (3.0 - 2.0 * t2)
-		return start.lerp(finish, t2)
-	var t3: float = smoothstep(0.55, 1.0, p)
-	return finish.lerp(rest, t3)
 
 func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
 	if not combat_mode:
@@ -3078,14 +3080,20 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		var body_pivot: Node3D = rig["body_pivot"]
 		var run_bounce: float = absf(sin(wd)) * 0.032 * speed_norm
 		var breath_bob: float = sin(_elapsed * 2.5 + anim_phase) * 0.011
-		body_pivot.position.y = run_bounce + breath_bob - crouch_amt * 0.42
-		if crouch_amt > 0.01:
-			# Ngồi thụp: đùi đưa ra trước, gối gập để chân vẫn chạm đất
-			rig["leg_l"].rotation.x = lerpf(rig["leg_l"].rotation.x, -0.95, crouch_amt)
-			rig["leg_r"].rotation.x = lerpf(rig["leg_r"].rotation.x, -0.95, crouch_amt)
-			if rig.has("knee_l"):
-				rig["knee_l"].rotation.x = lerpf(rig["knee_l"].rotation.x, 1.7, crouch_amt)
-				rig["knee_r"].rotation.x = lerpf(rig["knee_r"].rotation.x, 1.7, crouch_amt)
+		var crouch_drop: float = crouch_amt * BOT_CROUCH_DROP
+		body_pivot.position.y = run_bounce + breath_bob - crouch_drop
+		if crouch_amt > 0.01 and rig.has("knee_l"):
+			# Ngồi thụp: IK 2 khúc giữ bàn chân nằm đúng trên sàn khi hông hạ xuống
+			var ik: Vector2 = bot_crouch_leg_ik(crouch_drop - run_bounce - breath_bob)
+			var ik_w: float = minf(1.0, crouch_amt * 3.0)
+			for leg_key in ["l", "r"]:
+				rig["leg_" + leg_key].rotation.x = lerpf(rig["leg_" + leg_key].rotation.x, ik.x, ik_w)
+				rig["knee_" + leg_key].rotation.x = lerpf(rig["knee_" + leg_key].rotation.x, ik.y, ik_w)
+		if rig.has("foot_l"):
+			# Bàn chân luôn giữ phẳng song song mặt sàn
+			for leg_key in ["l", "r"]:
+				var shin_ang: float = rig["leg_" + leg_key].rotation.x + rig["knee_" + leg_key].rotation.x
+				rig["foot_" + leg_key].rotation.x = -shin_ang * lerpf(0.45, 1.0, crouch_amt)
 
 		# Torso twist, forward combat lean, strafe tilt & subtle recoil torso snap
 		if rig.has("torso_pivot"):
@@ -3124,6 +3132,22 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		_bot_defuse_progress = maxf(0.0, _bot_defuse_progress - dt * 0.5)
 
 const BOT_MAX_HIP_OFFSET: float = 0.55
+## Bot ngồi: hông hạ bao nhiêu mét; chiều dài đùi/ống chân khớp với _build_articulated_leg.
+const BOT_CROUCH_DROP := 0.36
+const BOT_THIGH_LEN := 0.41
+const BOT_SHIN_LEN := 0.37
+const BOT_FOOT_FWD := 0.05
+
+## Góc (đùi, gối) để bàn chân nằm dưới hông, cách đúng chiều dài chân trừ đi độ hạ `drop`.
+static func bot_crouch_leg_ik(drop: float) -> Vector2:
+	var l1: float = BOT_THIGH_LEN
+	var l2: float = BOT_SHIN_LEN
+	var d: float = maxf(0.05, l1 + l2 - drop)
+	var r: float = clampf(sqrt(d * d + BOT_FOOT_FWD * BOT_FOOT_FWD), absf(l1 - l2) + 0.01, l1 + l2 - 0.0001)
+	var inner: float = acos(clampf((l1 * l1 + l2 * l2 - r * r) / (2.0 * l1 * l2), -1.0, 1.0))
+	var alpha: float = acos(clampf((l1 * l1 + r * r - l2 * l2) / (2.0 * l1 * r), -1.0, 1.0))
+	var phi: float = atan2(-BOT_FOOT_FWD, d)
+	return Vector2(phi - alpha, PI - inner)
 const BOT_FIRE_FACING_TOLERANCE: float = 0.14
 
 func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, aim_error_rad: float, headshot_chance: float) -> void:
@@ -3465,7 +3489,7 @@ func _update_effects(dt: float) -> void:
 
 func get_hud_snapshot() -> Dictionary:
 	var active_inst = slots.get(active_slot, null)
-	var active_id: String = String(active_inst["id"]) if active_inst != null else "karambit"
+	var active_id: String = String(active_inst["id"]) if active_inst != null else "usps"
 	var spec: Dictionary = GameTypes.WEAPONS[active_id]
 	var h_speed: float = Vector2(player_vel.x, player_vel.z).length()
 	var spread: float = GameRules.compute_dynamic_spread(
@@ -3504,7 +3528,7 @@ func get_hud_snapshot() -> Dictionary:
 	var slot_summary: Dictionary = {
 		1: {"id": slots[1]["id"], "name": _weapon_token(String(slots[1]["id"]))} if slots.get(1, null) != null else null,
 		2: {"id": slots[2]["id"], "name": _weapon_token(String(slots[2]["id"]))} if slots.get(2, null) != null else null,
-		3: {"id": "karambit", "name": _weapon_token("karambit", player_team)},
+		3: null,
 		4: {"id": "he_grenade", "name": "__HE__"} if he_count > 0 else null,
 		5: {"id": "flashbang", "name": "__FLASH__"} if flash_count > 0 else null,
 		6: {"id": "smoke_grenade", "name": "__SMOKE__"} if smoke_count > 0 else null,
