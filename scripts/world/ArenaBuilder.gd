@@ -76,6 +76,7 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 	barrel_mat.metallic = 0.56
 
 	var props: Array = map_spec["props"]
+	var container_mats: Dictionary = {}
 	for p in props:
 		var group := Node3D.new()
 		group.name = p["id"]
@@ -95,12 +96,16 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 			_add_box(group, Vector3(w, h, d), Vector3(0, h * 0.5, 0), wood_mat)
 			_add_box(group, Vector3(w + 0.04, 0.10, d + 0.04), Vector3(0, h * 0.5, 0), trim_mat)
 		elif kind == "container":
-			var c_mat := StandardMaterial3D.new()
-			c_mat.albedo_color = p.get("tint", Color("#334d5c")).darkened(0.08)
-			c_mat.albedo_texture = textures["metal"]
-			c_mat.uv1_scale = Vector3(2.0, 1.0, 1.0)
-			c_mat.roughness = 0.54
-			c_mat.metallic = 0.48
+			var tint: Color = p.get("tint", Color("#334d5c"))
+			var c_mat: StandardMaterial3D = container_mats.get(tint, null)
+			if c_mat == null:
+				c_mat = StandardMaterial3D.new()
+				c_mat.albedo_color = tint.darkened(0.08)
+				c_mat.albedo_texture = textures["metal"]
+				c_mat.uv1_scale = Vector3(2.0, 1.0, 1.0)
+				c_mat.roughness = 0.54
+				c_mat.metallic = 0.48
+				container_mats[tint] = c_mat
 			_add_box(group, Vector3(w, h, d), Vector3(0, h * 0.5, 0), c_mat)
 			var corners := [
 				Vector2(-w * 0.5 + 0.08, -d * 0.5 + 0.08),
@@ -122,17 +127,17 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 					var cap := CapsuleMesh.new()
 					cap.radius = minf(bag_h * 0.52, d * 0.48)
 					cap.height = maxf(cap.radius * 2.0 + 0.04, bag_w * 0.96)
-					cap.radial_segments = 12
-					cap.rings = 4
+					cap.radial_segments = 8
+					cap.rings = 2
 					bag.mesh = cap
 					bag.material_override = sandbag_mat
 					bag.position = Vector3(-w * 0.5 + bag_w * (float(i) + 0.5) + offset_x, (float(r) + 0.5) * bag_h, 0.0)
 					bag.rotation.z = PI * 0.5
 					group.add_child(bag)
 		elif kind == "barrel":
-			_add_cyl(group, w * 0.5, w * 0.5, h, Vector3(0, h * 0.5, 0), barrel_mat, 20)
+			_add_cyl(group, w * 0.5, w * 0.5, h, Vector3(0, h * 0.5, 0), barrel_mat, 12)
 			for ry_frac in [0.28, 0.72]:
-				_add_cyl(group, w * 0.52, w * 0.52, maxf(0.08, h * 0.06), Vector3(0, h * ry_frac, 0), trim_mat, 20)
+				_add_cyl(group, w * 0.52, w * 0.52, maxf(0.08, h * 0.06), Vector3(0, h * ry_frac, 0), trim_mat, 12)
 
 		arena_root.add_child(group)
 
@@ -286,8 +291,9 @@ static func _setup_environment_and_lighting(parent: Node3D, theme: Dictionary) -
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.025
 	sun.shadow_normal_bias = 1.15
-	sun.shadow_blur = 1.35
-	sun.directional_shadow_max_distance = 110.0
+	sun.shadow_blur = 1.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 45.0
 	sun.look_at_from_position(theme["sun_pos"], Vector3.ZERO, Vector3.UP)
 	parent.add_child(sun)
 

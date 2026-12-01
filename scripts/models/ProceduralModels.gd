@@ -1633,6 +1633,9 @@ static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype, tea
 	bot_hand_l.basis = _hand_basis(Vector3(-0.36, 0.10, 0.92), Vector3(0.42, -0.90, 0.08))
 	_attach_hitbox(torso_pivot, Vector3(0.20, 0.46, 0.24), Vector3(0.26, 0.32, 0.10), GameTypes.HitRegion.LIMB, bot_id)
 
+	# Bots rely on the contact shadow disc; skip real shadow casting (halves bot draw calls)
+	_set_shadow_mode(body_pivot, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+
 	# Grounded contact shadow disc
 	var contact_shadow := MeshInstance3D.new()
 	contact_shadow.mesh = _get_cyl_mesh(0.55, 0.55, 0.01, 16)
