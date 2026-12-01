@@ -950,6 +950,21 @@ func _test_scene_lighting_models_and_match() -> void:
 		var hl: Node3D = test_rig["hand_l"]
 		_assert(hr.find_child("Thumb", true, false) != null and hr.find_child("Finger_3", true, false) != null, "Character right hand has 5 sculpted fingers")
 		_assert(hl.find_child("Thumb", true, false) != null and hl.find_child("Finger_3", true, false) != null, "Character left hand has 5 sculpted fingers")
+		# Pre-merged skinned GLB body: 1 skinned mesh + contact shadow instead of ~80 mesh pieces
+		var t_root: Node3D = test_rig["root"]
+		_assert(test_rig.has("skeleton") and test_rig.has("skinned_mesh"), "Bot rig uses the pre-merged skinned GLB model")
+		_assert(t_root.find_children("*", "MeshInstance3D", true, false).size() == 2, "Bot rig renders only skinned body + contact shadow")
+		var sk_mi: MeshInstance3D = test_rig["skinned_mesh"]
+		_assert(sk_mi.mesh.get_surface_count() == 3 and sk_mi.get_surface_override_material(0) == ProceduralModels.get_bot_base_material(), "Skinned bot body has 3 surfaces with shared base material")
+		_assert(sk_mi.get_surface_override_material(1) == test_rig["armor_mat"] and sk_mi.get_surface_override_material(2) == test_rig["visor_mat"], "Skinned bot body keeps per-bot armor/visor materials for hit flash and AI visor cues")
+		_assert(t_root.find_children("*", "Area3D", true, false).size() == 5, "Bot rig keeps all 5 hitboxes on animated pivots")
+		test_rig["knee_l"].rotation.x = 0.6
+		test_rig["head_group"].rotation.y = -0.4
+		t_root.get_node("BotSkinSync").sync_now()
+		var sk: Skeleton3D = test_rig["skeleton"]
+		var knee_pose: Transform3D = sk.get_bone_pose(sk.find_bone("knee_l"))
+		var head_pose: Transform3D = sk.get_bone_pose(sk.find_bone("head_group"))
+		_assert(knee_pose.basis.is_equal_approx(test_rig["knee_l"].basis) and head_pose.basis.is_equal_approx(test_rig["head_group"].basis), "Skeleton bones follow animated rig pivots")
 	dog_rig["root"].free()
 	cat_rig["root"].free()
 

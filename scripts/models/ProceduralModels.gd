@@ -1381,7 +1381,108 @@ static func _attach_hitbox(parent: Node3D, size: Vector3, pos: Vector3, region: 
 	parent.add_child(area)
 	return area
 
+const BOT_MODEL_DIR := "res://assets/models/"
+## Rig pivots that become skeleton bones in the exported skinned bot model (parent pivots listed first).
+const BOT_BONES: Array[String] = ["body_pivot", "leg_l", "knee_l", "leg_r", "knee_r", "tail_pivot", "torso_pivot", "head_group", "arm_r", "arm_l"]
+const BOT_SURFACE_BASE := "bot_base"
+const BOT_SURFACE_ARMOR := "bot_armor"
+const BOT_SURFACE_VISOR := "bot_visor"
+const _BotSkinSync := preload("res://scripts/models/BotSkinSync.gd")
+static var _bot_model_cache: Dictionary = {}
+static var _bot_base_mat: ShaderMaterial = null
+
+static func bot_model_path(team: GameTypes.Team, is_sniper: bool) -> String:
+	return BOT_MODEL_DIR + "bot_%s_%s.glb" % ["dog" if team == GameTypes.Team.CT else "cat", "sniper" if is_sniper else "rifle"]
+
+## Shared material for the merged bot body: albedo from sRGB vertex color, roughness/metallic from UV2,
+## emission strength from (1 - vertex alpha). One instance for every bot -> one draw call per bot body.
+static func get_bot_base_material() -> ShaderMaterial:
+	if _bot_base_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+
+void fragment() {
+	vec3 lin = COLOR.rgb;
+	if (!OUTPUT_IS_SRGB) {
+		lin = mix(lin / 12.92, pow((lin + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), lin));
+	}
+	ALBEDO = lin;
+	ROUGHNESS = UV2.x;
+	METALLIC = UV2.y;
+	EMISSION = lin * (1.0 - COLOR.a);
+}
+"""
+		_bot_base_mat = ShaderMaterial.new()
+		_bot_base_mat.shader = sh
+	return _bot_base_mat
+
+## Builds a bot rig. Pivots, hitboxes and muzzle point come from the procedural builder; the visible body is
+## the pre-merged skinned GLB (1 mesh, 3 surfaces) whose bones follow the pivots. Falls back to procedural meshes.
 static func build_bot_rig(bot_id: String, archetype: GameTypes.BotArchetype, team: GameTypes.Team = GameTypes.Team.T) -> Dictionary:
+	var rig := build_bot_rig_procedural(bot_id, archetype, team)
+	var path := bot_model_path(team, archetype == GameTypes.BotArchetype.SNIPER)
+	var scene: PackedScene = _bot_model_cache.get(path, null)
+	if scene == null and ResourceLoader.exists(path):
+		scene = load(path)
+		_bot_model_cache[path] = scene
+	if scene != null:
+		_apply_skinned_bot_model(rig, scene.instantiate())
+	return rig
+
+static func _apply_skinned_bot_model(rig: Dictionary, model: Node3D) -> void:
+	var skels := model.find_children("*", "Skeleton3D", true, false)
+	var mis := model.find_children("*", "MeshInstance3D", true, false)
+	if skels.is_empty() or mis.is_empty():
+		model.free()
+		return
+	var skel: Skeleton3D = skels[0]
+	var body_mi: MeshInstance3D = mis[0]
+	var pivots: Array[Node3D] = []
+	var bone_ids := PackedInt32Array()
+	for bname in BOT_BONES:
+		var bi: int = skel.find_bone(bname)
+		if bi < 0:
+			model.free()
+			return
+		pivots.append(rig[bname])
+		bone_ids.append(bi)
+
+	# Drop the ~80 procedural mesh pieces; keep pivots, hitboxes and marker nodes (ears, shoes, fingers, muzzle)
+	var body_pivot: Node3D = rig["body_pivot"]
+	for n in body_pivot.find_children("*", "MeshInstance3D", true, false):
+		var piece: MeshInstance3D = n
+		var parent := piece.get_parent()
+		for c in piece.get_children():
+			piece.remove_child(c)
+			parent.add_child(c)
+		parent.remove_child(piece)
+		piece.free()
+
+	var mesh: Mesh = body_mi.mesh
+	for si in range(mesh.get_surface_count()):
+		var smat: Material = mesh.surface_get_material(si)
+		var sname: String = smat.resource_name if smat != null else ""
+		var use_mat: Material = get_bot_base_material()
+		if sname == BOT_SURFACE_ARMOR:
+			use_mat = rig["armor_mat"]
+		elif sname == BOT_SURFACE_VISOR:
+			use_mat = rig["visor_mat"]
+		body_mi.set_surface_override_material(si, use_mat)
+	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var root: Node3D = rig["root"]
+	model.name = "SkinnedModel"
+	root.add_child(model)
+	var sync: Node = _BotSkinSync.new()
+	sync.name = "BotSkinSync"
+	root.add_child(sync)
+	sync.setup(skel, pivots, bone_ids)
+	rig["skeleton"] = skel
+	rig["skinned_mesh"] = body_mi
+	rig["visor_mesh"] = body_mi
+
+## Original procedural bot builder (~80 mesh pieces). Used as the source for tools/export_bot_models.gd and as fallback.
+static func build_bot_rig_procedural(bot_id: String, archetype: GameTypes.BotArchetype, team: GameTypes.Team = GameTypes.Team.T) -> Dictionary:
 	var mats := _get_mats()
 	var is_ct: bool = (team == GameTypes.Team.CT)
 	var root := Node3D.new()
