@@ -170,6 +170,7 @@ var _touch_active: bool = false
 # UI performance caches (avoid per-tick StyleBox/Control allocation churn)
 var _btn_style_cache: Dictionary = {}
 var _killfeed_panel_style: StyleBoxFlat
+var _killfeed_self_panel_style: StyleBoxFlat
 var _slider_track_style: StyleBoxFlat
 var _slider_fill_style: StyleBoxFlat
 var _slider_fill_hi_style: StyleBoxFlat
@@ -1843,6 +1844,7 @@ func _build_hud() -> void:
 	_hud_root.add_child(_kill_badge)
 
 	_killfeed_panel_style = _style_box(Color(0.033, 0.104, 0.163, 0.86), UiPalette.BORDER, 0, 1, 8, 3)
+	_killfeed_self_panel_style = _style_box(Color(0.033, 0.104, 0.163, 0.92), UiPalette.ACCENT, 0, 2, 8, 3)
 
 func _build_joycon_editor() -> void:
 	_joycon_editor_root = Control.new()
@@ -2448,6 +2450,10 @@ func _localize_token(tok: String) -> String:
 		var parts: PackedStringArray = tok.substr(4, tok.length() - 6).split(":")
 		var team_id: int = int(parts[1]) if parts.size() > 1 else -1
 		return Localization.weapon_short_name(parts[0], team_id)
+	if tok.begins_with("__N:") and tok.ends_with("__"):
+		var n_parts: PackedStringArray = tok.substr(4, tok.length() - 6).split(":")
+		if n_parts.size() == 2:
+			return Localization.bot_name(int(n_parts[0]), int(n_parts[1]))
 	match tok:
 		"__YOU__":
 			return Localization.tr_key("you")
@@ -2654,7 +2660,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	if _spectator_panel != null:
 		_spectator_panel.visible = is_spec and not buy_open
 		if is_spec:
-			var ally_name: String = String(hud.get("spectate_ally_name", "BOT"))
+			var ally_name: String = _localize_token(String(hud.get("spectate_ally_name", "BOT")))
 			var s_key: String = "spectating_label_touch" if _touch_active else "spectating_label"
 			_spectator_lbl.text = Localization.tr_key(s_key) % ally_name
 
@@ -2667,15 +2673,21 @@ func _on_hud_updated(hud: Dictionary) -> void:
 		for child in _killfeed_box.get_children():
 			child.queue_free()
 		for k in hud["killfeed"]:
+			var killer_tok: String = String(k["killer"])
+			var victim_tok: String = String(k["victim"])
+			var involves_me: bool = killer_tok == "__YOU__" or victim_tok == "__YOU__"
 			var kp := PanelContainer.new()
 			kp.size_flags_horizontal = Control.SIZE_SHRINK_END
-			kp.add_theme_stylebox_override("panel", _killfeed_panel_style)
+			kp.add_theme_stylebox_override("panel", _killfeed_self_panel_style if involves_me else _killfeed_panel_style)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var hs_tag: String = " [HS]" if bool(k["headshot"]) else ""
-			var killer_str: String = _localize_token(String(k["killer"]))
-			var victim_str: String = _localize_token(String(k["victim"]))
 			var weap_str: String = _localize_token(String(k["weapon"]))
-			var kl := _make_label("%s  [%s]%s  %s" % [killer_str, weap_str, hs_tag, victim_str], 11, UiPalette.TEXT_LIGHT)
-			kp.add_child(kl)
+			row.add_child(_make_label(_localize_token(killer_tok), 11, UiPalette.ACCENT if killer_tok == "__YOU__" else UiPalette.TEXT_LIGHT, killer_tok == "__YOU__"))
+			row.add_child(_make_label("[%s]%s" % [weap_str, hs_tag], 11, UiPalette.TEXT_MUTED))
+			row.add_child(_make_label(_localize_token(victim_tok), 11, UiPalette.ACCENT if victim_tok == "__YOU__" else UiPalette.TEXT_LIGHT, victim_tok == "__YOU__"))
+			kp.add_child(row)
 			_killfeed_box.add_child(kp)
 
 	var hp_val: int = int(hud["hp"])
