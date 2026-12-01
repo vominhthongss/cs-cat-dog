@@ -703,8 +703,8 @@ static func _build_five_finger_hand(
 	side: float,
 	pose: String,
 	palm_mat: Material,
-	finger_mat: Material,
-	knuckle_mat: Material,
+	_finger_mat: Material,
+	_knuckle_mat: Material,
 	scale_val: float = 1.0
 ) -> Node3D:
 	var hand := Node3D.new()
@@ -714,9 +714,8 @@ static func _build_five_finger_hand(
 	hand.scale = Vector3.ONE * scale_val
 	parent.add_child(hand)
 
-	# Palm + armored knuckle guard on back of hand
+	# Lòng bàn tay (bỏ tấm ốp đốt tay rời để mu bàn tay liền mạch)
 	_add_rbox(hand, 0.068, 0.026, 0.076, Vector3(0.0, 0.0, -0.024), palm_mat, Vector3.ZERO, 0.42)
-	_add_rbox(hand, 0.064, 0.011, 0.022, Vector3(0.0, 0.014, -0.052), knuckle_mat, Vector3.ZERO, 0.40)
 
 	# 4 individual fingers: index, middle, ring, pinky (ordered from inner thumb side outward)
 	var f_lengths: Array[float] = [0.056, 0.062, 0.057, 0.045]
@@ -754,29 +753,30 @@ static func _build_five_finger_hand(
 			curl_base = 0.28 + float(i) * 0.07
 			curl_tip = 0.36
 
-		# Proximal phalanx
-		var seg1_len: float = fl * 0.56
+		# Một ống cong liền mạch từ trong lòng bàn tay tới đầu ngón (hông lộ khớp nối).
 		var seg1_dir := Vector3(0.0, -sin(curl_base), -cos(curl_base))
-		var p1: Vector3 = seg1_dir * seg1_len
-		_add_limb_between(fn, Vector3.ZERO, p1, fr, palm_mat, 10)
-		# Distal phalanx (finger tip — fur/skin tip visible on fingerless tactical gloves!)
-		var seg2_len: float = fl * 0.48
+		var p1: Vector3 = seg1_dir * (fl * 0.56)
 		var total_ang: float = curl_base + curl_tip
-		var seg2_dir := Vector3(0.0, -sin(total_ang), -cos(total_ang))
-		var p2: Vector3 = p1 + seg2_dir * seg2_len
-		_add_limb_between(fn, p1, p2, fr * 0.88, finger_mat, 10)
+		var p2: Vector3 = p1 + Vector3(0.0, -sin(total_ang), -cos(total_ang)) * (fl * 0.48)
+		_add_finger_tube(fn, "fing|%s|%d" % [pose, i], [Vector3(0.0, 0.0, 0.016), Vector3.ZERO, p1, p2], [fr, fr, fr * 0.92, fr * 0.8], palm_mat)
 
 	# Opposable Thumb (2 phalanges)
 	var thumb := Node3D.new()
 	thumb.name = "Thumb"
 	thumb.position = Vector3(-0.032 * side, -0.002, -0.022)
 	hand.add_child(thumb)
-	var t_p1 := Vector3(-0.020 * side, -0.006 if pose == "grip" else 0.012, -0.024)
-	var t_p2 := t_p1 + Vector3(-0.008 * side, -0.004 if pose == "grip" else 0.014, -0.026)
-	_add_limb_between(thumb, Vector3.ZERO, t_p1, 0.0095, palm_mat, 10)
-	_add_limb_between(thumb, t_p1, t_p2, 0.0084, finger_mat, 10)
+	var t_p1 := Vector3(-0.020 * side, -0.006 if pose == "grip" else (0.002 if pose == "open" else 0.012), -0.024)
+	var t_p2 := t_p1 + Vector3(-0.008 * side, -0.004 if pose == "grip" else (-0.006 if pose == "open" else 0.014), -0.026)
+	_add_finger_tube(thumb, "thumb|%s|%d" % [pose, int(side)], [Vector3(0.016 * side, 0.0, 0.010), Vector3.ZERO, t_p1, t_p2], [0.0098, 0.0096, 0.0088, 0.0076], palm_mat)
 
 	return hand
+
+## Ngón tay = 1 ống spline; lưu điểm điều khiển để bộ chống xuyên súng đo va chạm.
+static func _add_finger_tube(parent: Node3D, key: String, pts: Array[Vector3], radii: Array[float], mat: Material) -> MeshInstance3D:
+	var mi := _add_spline_tube(parent, key, pts, radii, mat, 10, 5)
+	mi.set_meta("solver_pts", pts)
+	mi.set_meta("solver_r", radii[1])
+	return mi
 
 ## Builds a complete First-Person forearm + wrist + 5-finger hand anchored cleanly into camera space.
 static func _add_fp_arm_and_hand(
@@ -793,11 +793,11 @@ static func _add_fp_arm_and_hand(
 	arm_root.name = arm_name
 	root.add_child(arm_root)
 
-	# Tactical sleeved forearm + reinforced cuff + fur wrist glimpse
-	var cuff_pos: Vector3 = elbow_pos.lerp(wrist_pos, 0.84)
-	_add_limb_between(arm_root, elbow_pos, cuff_pos, 0.044, mats["fp_sleeve"], 18)
-	_add_limb_between(arm_root, cuff_pos, wrist_pos, 0.038, mats["fp_cuff"], 16)
-	_add_sphere(arm_root, 0.033, wrist_pos, mats["fp_fur"], Vector3(1.0, 0.85, 1.0), 14, 8)
+	# Cẳng tay là 1 ống thon liền mạch, đầu ống cắm sâu vào lòng bàn tay (hông còn khối cổ tay rời).
+	var into_palm: Vector3 = wrist_pos + Basis.from_euler(hand_rot) * Vector3(0.0, 0.0, -0.024)
+	var arm_pts: Array[Vector3] = [elbow_pos, elbow_pos.lerp(wrist_pos, 0.5), elbow_pos.lerp(wrist_pos, 0.86), wrist_pos, into_palm]
+	var arm_r: Array[float] = [0.044, 0.042, 0.034, 0.022, 0.014]
+	_add_spline_tube(arm_root, "", arm_pts, arm_r, mats["fp_sleeve"], 18, 6)
 
 	var hand := _build_five_finger_hand(
 		arm_root,
@@ -971,17 +971,21 @@ static func _hand_hits(root: Node3D, hand: Node3D, solids: Array) -> int:
 static func _finger_hits(root: Node3D, finger: Node3D, solids: Array) -> int:
 	var hits: int = 0
 	for seg in finger.get_children():
-		if not (seg is MeshInstance3D and seg.mesh is CapsuleMesh):
+		if not (seg is MeshInstance3D and seg.has_meta("solver_pts")):
 			continue
-		var cap: CapsuleMesh = seg.mesh
-		var half: float = maxf(0.0, cap.height * 0.5 - cap.radius)
+		var pts: Array = seg.get_meta("solver_pts")
+		var margin: float = float(seg.get_meta("solver_r")) * 0.5
 		var xf: Transform3D = _xform_in(root, seg)
-		for k in range(5):
-			var p: Vector3 = xf * Vector3(0.0, lerpf(-half, half + cap.radius * 0.6, float(k) / 4.0), 0.0)
-			for sd in solids:
-				if _point_in_solid((sd[0] as Transform3D) * p, sd[1], cap.radius * 0.5):
-					hits += 1
-					break
+		# Bỏ đoạn đầu (nằm trong lòng bàn tay), lấy mẫu dọc phần ngón lộ ra.
+		for j in range(1, pts.size() - 1):
+			for k in range(5):
+				if j > 1 and k == 0:
+					continue
+				var p: Vector3 = xf * (pts[j] as Vector3).lerp(pts[j + 1], float(k) / 4.0)
+				for sd in solids:
+					if _point_in_solid((sd[0] as Transform3D) * p, sd[1], margin):
+						hits += 1
+						break
 	return hits
 
 static func _point_in_solid(lp: Vector3, mesh: Mesh, margin: float) -> bool:
