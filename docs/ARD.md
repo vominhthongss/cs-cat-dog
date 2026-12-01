@@ -1,6 +1,6 @@
-# Architecture Requirements & Design Document (ARD) — CS Cat Dog
+# Architecture Requirements & Design Document (ARD) — Water Cat Dog
 
-- **Dự án**: CS Cat Dog // Tactical Bot FPS (`v1.0.0`)
+- **Dự án**: Water Cat Dog // Tactical Bot FPS (`v1.0.0`)
 - **Engine**: Godot 4.7.2 (`GL Compatibility` renderer)
 - **Nền tảng mục tiêu**: Desktop (macOS / Windows / Linux), Web (HTML5 / WebGL — hỗ trợ cả Desktop Web & Mobile Web), Android, iOS
 - **Định hướng màn hình**: Landscape (`1280×720`, stretch `canvas_items` / `expand`, `sensor_landscape`)

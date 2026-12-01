@@ -1,6 +1,6 @@
-# Documentation Hub — CS Cat Dog
+# Documentation Hub — Water Cat Dog
 
-Welcome to the official technical & user documentation for **CS Cat Dog // Tactical Bot FPS** (`v1.0.0`, Godot 4.7.2).  
+Welcome to the official technical & user documentation for **Water Cat Dog // Tactical Bot FPS** (`v1.0.0`, Godot 4.7.2).  
 Documentation is maintained symmetrically in **English (`en/`)** and **Vietnamese (`vi/`)**, structured according to **IEEE 29148**, **arc42 / IEEE 1016**, and **Diátaxis**.
 
 ---
