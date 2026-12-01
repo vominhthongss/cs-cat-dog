@@ -1,4 +1,4 @@
-# Setup quảng cáo AdMob từ A đến Z — CS Cat Dog
+# Setup quảng cáo AdMob từ A đến Z — Water Cat Dog
 
 Tài liệu thiết lập theo đúng chuẩn của dự án mẫu `lofi-garden`.
 
@@ -38,8 +38,8 @@ Tài liệu thiết lập theo đúng chuẩn của dự án mẫu `lofi-garden`
 ## B. Tạo app & Ad Unit trên Google AdMob
 
 1. Truy cập https://admob.google.com → **Apps → Add app**:
-   - Tạo 1 app **Android** (`CS Cat Dog`) → lấy **Android App ID** (có dấu `~`).
-   - Tạo 1 app **iOS** (`CS Cat Dog`) → lấy **iOS App ID** (có dấu `~`).
+   - Tạo 1 app **Android** (`Water Cat Dog`) → lấy **Android App ID** (có dấu `~`).
+   - Tạo 1 app **iOS** (`Water Cat Dog`) → lấy **iOS App ID** (có dấu `~`).
 2. Trong mỗi app, vào **Ad units → Add ad unit**, tạo **2 đơn vị quảng cáo**:
    - **Interstitial** (`cs_interstitial`)
    - **Rewarded** (`cs_rewarded`)
@@ -54,7 +54,7 @@ Tài liệu thiết lập theo đúng chuẩn của dự án mẫu `lofi-garden`
 ## C. Chính sách bảo mật, GDPR & `app-ads.txt`
 
 1. Đặt `store/app-ads.txt` lên gốc domain: `https://vominhthongss.github.io/app-ads.txt`.
-2. Đăng trang chính sách bảo mật từ mẫu `store/privacy_policy_template.md` lên `https://vominhthongss.github.io/cs-cat-dog/policy.html`.
+2. Đăng trang chính sách bảo mật từ mẫu `store/privacy_policy_template.md` lên `https://vominhthongss.github.io/water-cat-dog/policy.html`.
 3. Trên **AdMob → Privacy & messaging**:
    - Tạo và **Publish** thông điệp **GDPR** cho app Android & iOS.
    - Tạo và **Publish** thông điệp **IDFA explainer** cho iOS (preset iOS đã khai sẵn `NSUserTrackingUsageDescription` song ngữ Việt–Anh).

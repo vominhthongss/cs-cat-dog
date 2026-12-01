@@ -40,7 +40,7 @@ mediation/vungle=false
 short_name="Water Cat Dog"
 developer="vominhthongss"
 website="https://vominhthongss.github.io"
-privacy_policy_path="/cs-cat-dog/policy.html"
+privacy_policy_path="/water-cat-dog/policy.html"
 support_email="contact@vominhthongss.github.io"
 
 [application]

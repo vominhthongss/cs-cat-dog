@@ -74,8 +74,8 @@ Team Dog and Team Cat face off with water guns in **Water Cat Dog**!
 | Mục | Giá trị |
 | --- | --- |
 | Developer | `vominhthongss` |
-| Package / Bundle ID | `com.vominhthongss.cscatdog` |
+| Package / Bundle ID | `com.vominhthongss.watercatdog` |
 | Website / Marketing URL | `https://vominhthongss.github.io` |
-| Support URL | `https://vominhthongss.github.io/cs-cat-dog/` |
-| Privacy Policy URL | `https://vominhthongss.github.io/cs-cat-dog/policy.html` |
+| Support URL | `https://vominhthongss.github.io/water-cat-dog/` |
+| Privacy Policy URL | `https://vominhthongss.github.io/water-cat-dog/policy.html` |
 | `app-ads.txt` | `https://vominhthongss.github.io/app-ads.txt` |
