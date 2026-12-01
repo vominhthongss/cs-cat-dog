@@ -1608,8 +1608,6 @@ func _try_start_reload() -> void:
 	_awp_bolt_timer = 0.0
 	camera.fov = 75.0
 	_update_visible_view_model()
-	if _audio() != null:
-		_audio().play_reload()
 
 func _finish_reload() -> void:
 	is_reloading = false
