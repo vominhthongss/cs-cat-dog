@@ -24,6 +24,7 @@ signal edit_selection_changed(control_id: String, scale_val: float, alpha_val: f
 const DEADZONE_RATIO: float = 0.12
 const BASE_JOYSTICK_RADIUS: float = 108.0
 const BASE_KNOB_RADIUS: float = 44.0
+const TOUCH_SIZE_BOOST: float = 1.2
 const MAX_LOOK_STEP_PX: float = 180.0
 const MOUSE_FINGER_ID: int = -100
 const MIN_CONTROL_SCALE: float = 0.60
@@ -494,7 +495,8 @@ func _recompute_layout() -> void:
 	var safe_r: float = float(insets["right"])
 	var safe_b: float = float(insets["bottom"])
 
-	var s: float = clampf(minf(vp.x / 1280.0, vp.y / 720.0), 0.85, 1.45)
+	# Nút cảm ứng mặc định to hơn ~20% cho vừa ngón tay trên điện thoại.
+	var s: float = clampf(minf(vp.x / 1280.0, vp.y / 720.0), 0.85, 1.45) * TOUCH_SIZE_BOOST
 	_scale_factor = s
 
 	var joy_scale: float = 1.0
@@ -533,9 +535,9 @@ func _recompute_layout() -> void:
 		"crouch": {"center": fire_center + Vector2(-132.0 * s, 74.0 * s), "base_radius": 44.0 * s},
 		"pickup": {"center": fire_center + Vector2(-194.0 * s, -144.0 * s), "base_radius": 42.0 * s},
 		"bomb": {"center": fire_center + Vector2(-248.0 * s, -38.0 * s), "base_radius": 46.0 * s},
-		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
-		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
-		"smoke": {"center": Vector2(safe_l + 256.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
+		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 310.0 * s), "base_radius": 36.0 * s},
+		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 310.0 * s), "base_radius": 36.0 * s},
+		"smoke": {"center": Vector2(safe_l + 256.0 * s, vp.y - safe_b - 310.0 * s), "base_radius": 36.0 * s},
 	}
 	_buttons = {}
 	for btn_id in default_buttons.keys():
