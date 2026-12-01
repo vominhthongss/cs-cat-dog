@@ -158,6 +158,32 @@ func _test_multilang_and_crosshair() -> void:
 	Localization.set_language("vi")
 	for f in UiFonts.FALLBACK_PATHS.values():
 		_assert(ResourceLoader.exists(f), "Fallback font exists: %s" % f)
+	# Mọi chữ trong bảng dịch, tên ngôn ngữ, tên bot phải có glyph trong font chính hoặc font fallback (hông ra ô vuông)
+	var font_chain: Array[Font] = [load("res://assets/fonts/ui_font.ttf"), load("res://assets/fonts/ui_font_bold.ttf")]
+	font_chain.append_array(UiFonts.ordered_fallbacks("en"))
+	var texts: Array[String] = []
+	for lang in Localization.STRINGS.keys():
+		for v in (Localization.STRINGS[lang] as Dictionary).values():
+			texts.append(str(v))
+	for v in Localization.NATIVE_NAMES.values():
+		texts.append(str(v))
+	texts.append(var_to_str(Localization.BOT_PET_NAMES))
+	var missing_glyphs: String = ""
+	for t in texts:
+		for i in t.length():
+			var cp: int = t.unicode_at(i)
+			if cp <= 32 or missing_glyphs.contains(char(cp)):
+				continue
+			var found: bool = false
+			for fnt in font_chain:
+				if fnt.has_char(cp):
+					found = true
+					break
+			if not found:
+				missing_glyphs += char(cp)
+	_assert(missing_glyphs.is_empty(), "Font covers all UI text in every language (missing: %s)" % missing_glyphs)
+	var base_font: Font = font_chain[0]
+	_assert(base_font.has_char("ạ".unicode_at(0)) and base_font.has_char("ữ".unicode_at(0)) and base_font.has_char("Ợ".unicode_at(0)), "Base font has full Vietnamese diacritics")
 
 	var prev_c: String = Localization.get_crosshair_color()
 	var prev_s: String = Localization.get_crosshair_style()
@@ -291,6 +317,9 @@ func _test_scene_lighting_models_and_match() -> void:
 	audio_mgr.name = "TacticalAudio"
 	root.add_child(audio_mgr)
 	_assert(audio_mgr._streams.size() >= 16, "All procedural WAV sound effects synthesized")
+	for ck in ["meow_hurt", "meow_die", "yelp_hurt", "yelp_die"]:
+		_assert(audio_mgr._streams.has(ck) and (audio_mgr._streams[ck] as AudioStreamWAV).get_length() > 0.2, "Pet cry sound synthesized: %s" % ck)
+	_assert((audio_mgr._streams["meow_die"] as AudioStreamWAV).get_length() > (audio_mgr._streams["meow_hurt"] as AudioStreamWAV).get_length(), "Dying meow is longer than hurt meow")
 	audio_mgr.set_ad_mute(true)
 	_assert(audio_mgr._ad_muted == true, "TacticalAudio supports ad mute")
 	audio_mgr.set_ad_mute(false)
@@ -645,7 +674,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	# 3b) Smoke Bubble: mua, ném, nổ thành đám bọt che tầm nhìn bot, rồi tan
 	main_node.player_cash = 5000
 	var smoke_buy: Dictionary = main_node.buy_item("smoke_grenade")
-	_assert(bool(smoke_buy["ok"]) and main_node.smoke_count == 1 and main_node.slots.get(6, null) != null, "Buying Smoke Bubble fills slot 6")
+	_assert(bool(smoke_buy["ok"]) and main_node.smoke_count == 1 and main_node.slots.get(5, null) != null, "Buying Smoke Bubble fills slot 5")
 	_assert(bool(main_node.buy_item("smoke_grenade")["ok"]) == false, "Only one Smoke Bubble can be carried")
 	_assert(main_node.start_grenade_charge("smoke_grenade", "key_q") == true, "Smoke Bubble charge starts on Q")
 	_assert(main_node.release_grenade_charge("key_q") == true and main_node.smoke_count == 0, "Releasing Q throws the Smoke Bubble")
@@ -1182,8 +1211,9 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ui._active_weapon_panel != null and ui._active_weapon_panel.visible, "Bottom-left active weapon icon panel is visible during PLAYING")
 		_assert(ui._active_weapon_panel.anchor_left == 0.0 and ui._active_weapon_panel.anchor_top == 1.0, "Active weapon icon panel is anchored at bottom-left on desktop")
 		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("m4a1s"), "Active weapon icon matches held M4A1-S")
+		_assert(not main_node.slots.has(6) and main_node.slots.get(3, null) != null and String(main_node.slots[3]["id"]) == "he_grenade", "Slots are 1-5 with HE on slot 3 (no melee gap)")
 		main_node.select_slot(3)
-		_assert(main_node.active_slot == 1 and main_node.slots.get(3, null) == null, "Slot 3 is empty (no melee)")
+		_assert(main_node.active_slot == 3, "Key 3 selects the HE grenade")
 		main_node.select_slot(2)
 		_assert(ui._active_weapon_icon.texture == WeaponIcons.get_icon("usps"), "Switching to USP-S updates bottom-left weapon icon")
 		main_node.select_slot(1)
@@ -1371,7 +1401,7 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 
 	# Khói: click chuột khi cầm khói thì gồng lực (giữ để ném xa)
 	main_node.smoke_count = 1
-	main_node.slots[6] = GameTypes.create_weapon_instance("smoke_grenade")
+	main_node.slots[5] = GameTypes.create_weapon_instance("smoke_grenade")
 	main_node.select_slot(6, true)
 	_assert(main_node.start_grenade_charge("smoke_grenade", "fire") == true, "Smoke bubble can be charged (hold to throw far)")
 	main_node.cancel_grenade_charge()
@@ -1417,7 +1447,7 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 	main_node.step_simulation(0.016)
 	_assert(float(boss["stagger"]) <= 0.0, "Owner has poise: constant fire cannot stagger-lock him")
 	_assert(float(FpsGameController.BOSS_LEVELS[0]["speed"]) > 6.4, "Every owner outruns the player (6.4 m/s)")
-	_assert(float(boss["max_hp"]) >= 3000.0, "Owner is very tanky")
+	_assert(float(boss["max_hp"]) >= 15000.0, "Owner is extremely tanky (5x HP)")
 	var w1: Dictionary = main_node.slots[1]
 	_assert(int(w1["reserve_ammo"]) == int(GameTypes.WEAPONS[w1["id"]]["reserve_max"]) * FpsGameController.BOSS_AMMO_MULT, "Boss mode gives 3x reserve ammo")
 	var tgt: Dictionary = main_node._boss_pick_target(boss)
@@ -1443,7 +1473,29 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 	_assert(ZFightScan.scan(orig["root"], 0.003).is_empty(), "Owner model has no overlapping coplanar surfaces")
 	_assert(orig["root"].find_children("*", "MeshInstance3D", true, false).size() >= 30, "Owner model is detailed (sculpted face, hair, hands)")
 	orig["root"].free()
-	# Hạ Chủ 1 -> Chủ 2 xuất hiện, hạ đủ 3 -> thắng
+	# Trạm nạp đạn: lại gần bấm E nạp đầy đạn, ở xa thì hông nạp được
+	_assert(MapData.get_ammo_station("owner_house") != null, "Owner house has an ammo station")
+	var st_pos: Vector3 = MapData.get_ammo_station("owner_house")
+	var st_w1: Dictionary = main_node.slots[1]
+	st_w1["ammo_in_mag"] = 1
+	st_w1["reserve_ammo"] = 0
+	var saved_pp: Vector3 = main_node.player_pos
+	main_node.player_pos = st_pos + Vector3(0.0, 0.0, 6.0)
+	main_node._update_ammo_station()
+	_assert(not main_node.try_use_ammo_station() and int(st_w1["reserve_ammo"]) == 0, "Ammo station does nothing when far away")
+	main_node.player_pos = st_pos + Vector3(0.0, 0.0, 1.2)
+	main_node._update_ammo_station()
+	_assert(bool(main_node.get_hud_snapshot()["near_ammo_station"]), "HUD shows ammo station prompt when close")
+	_assert(main_node.try_use_ammo_station(), "Pressing E at the ammo station refills")
+	var st_id: String = String(st_w1["id"])
+	_assert(int(st_w1["ammo_in_mag"]) == int(GameTypes.WEAPONS[st_id]["magazine_size"]) and int(st_w1["reserve_ammo"]) == main_node.reserve_cap(st_id), "Ammo station fills magazine and reserve (3x in boss mode)")
+	var st_blocked: bool = false
+	for c in main_node._colliders:
+		if String(c["id"]) == "ammo_station":
+			st_blocked = true
+	_assert(st_blocked, "Ammo station crate is solid")
+	main_node.player_pos = saved_pp
+	# Hạ Chủ 1 -> Chủ 2 xuất hiện, hạ đủ 3 -> thắng (chạy thêm sau khi xác Chủ cũ bị xóa: hông được lỗi freed instance)
 	for lvl in range(1, 4):
 		var cur: Dictionary = main_node.get_active_boss()
 		_assert(int(cur.get("boss_level", -1)) == lvl, "Owner %d/3 is active" % lvl)
@@ -1453,6 +1505,10 @@ func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
 			main_node.step_simulation(0.016)
 			if main_node._round_pending_state != "none" or not main_node.get_active_boss().is_empty():
 				break
+		if lvl < 3:
+			for _i in range(90):
+				main_node.step_simulation(0.016)
+			_assert(bool(cur.get("corpse_removed", false)), "Owner %d corpse removed safely" % lvl)
 	_assert(main_node._round_pending_state == "won", "Beating all 3 owners wins the match")
 	_assert(BOSS_LEVELS_OK(), "Owner levels get harder")
 	# Mọi vật thể map load từ .glb

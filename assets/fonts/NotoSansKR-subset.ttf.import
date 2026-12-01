@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://b0bixn7hhllb2"
-path="res://.godot/imported/NotoSansKR-Bold-subset.ttf-7a7b6a294bdc35004ca5b845fe8da800.fontdata"
+uid="uid://dkv8rf88pndc2"
+path="res://.godot/imported/NotoSansKR-subset.ttf-9c1ed6aed12741110f5fc413b9a7dae9.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NotoSansKR-Bold-subset.ttf"
-dest_files=["res://.godot/imported/NotoSansKR-Bold-subset.ttf-7a7b6a294bdc35004ca5b845fe8da800.fontdata"]
+source_file="res://assets/fonts/NotoSansKR-subset.ttf"
+dest_files=["res://.godot/imported/NotoSansKR-subset.ttf-9c1ed6aed12741110f5fc413b9a7dae9.fontdata"]
 
 [params]
 

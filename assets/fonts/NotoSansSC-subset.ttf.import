@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ng63uq6wu5y6"
-path="res://.godot/imported/NotoSansThai-Medium.ttf-c2086ceda7318b6d72800d3e3cafbb7b.fontdata"
+uid="uid://tesluyqols8p"
+path="res://.godot/imported/NotoSansSC-subset.ttf-138f690985473c71e8a46dce553d9cb7.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NotoSansThai-Medium.ttf"
-dest_files=["res://.godot/imported/NotoSansThai-Medium.ttf-c2086ceda7318b6d72800d3e3cafbb7b.fontdata"]
+source_file="res://assets/fonts/NotoSansSC-subset.ttf"
+dest_files=["res://.godot/imported/NotoSansSC-subset.ttf-138f690985473c71e8a46dce553d9cb7.fontdata"]
 
 [params]
 

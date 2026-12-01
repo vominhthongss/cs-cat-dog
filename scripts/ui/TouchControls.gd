@@ -363,7 +363,7 @@ func update_hud_state(hud: Dictionary) -> void:
 	var next_gchg: bool = bool(hud.get("grenade_charging", false))
 	var next_gratio: float = float(hud.get("grenade_charge_ratio", 0.0))
 	var next_gkind: String = String(hud.get("grenade_charge_kind", ""))
-	var next_pickup: String = String(hud.get("nearby_pickup_weapon_id", ""))
+	var next_pickup: String = "__AMMO__" if bool(hud.get("near_ammo_station", false)) else String(hud.get("nearby_pickup_weapon_id", ""))
 	var next_bomb_act: String = String(hud.get("bomb_prompt_action", ""))
 	var next_bomb_prog: float = float(hud.get("bomb_action_progress", 0.0))
 

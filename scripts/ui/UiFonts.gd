@@ -1,15 +1,15 @@
 class_name UiFonts
 extends RefCounted
 
-## Font UI chính (Arial) + chuỗi fallback CJK/Thái, sắp xếp theo ngôn ngữ đang chọn
+## Font UI chính (Noto Sans, đủ dấu tiếng Việt) + chuỗi fallback Noto CJK/Thái, sắp xếp theo ngôn ngữ đang chọn
 ## để chữ Hán hiện đúng nét chuẩn từng vùng (ja / zh_TW / zh_CN).
 
 const FALLBACK_PATHS: Dictionary = {
-	"ja": "res://assets/fonts/NotoSansJP-Bold-subset.ttf",
-	"zh_TW": "res://assets/fonts/NotoSansTC-Bold-subset.ttf",
-	"zh_CN": "res://assets/fonts/NotoSansSC-Bold-subset.ttf",
-	"ko": "res://assets/fonts/NotoSansKR-Bold-subset.ttf",
-	"th": "res://assets/fonts/NotoSansThai-Medium.ttf",
+	"ja": "res://assets/fonts/NotoSansJP-subset.ttf",
+	"zh_TW": "res://assets/fonts/NotoSansTC-subset.ttf",
+	"zh_CN": "res://assets/fonts/NotoSansSC-subset.ttf",
+	"ko": "res://assets/fonts/NotoSansKR-subset.ttf",
+	"th": "res://assets/fonts/NotoSansThai-subset.ttf",
 }
 const FALLBACK_ORDER: Array[String] = ["ja", "zh_TW", "zh_CN", "ko", "th"]
 const BASE_FONT_PATHS: Array[String] = [

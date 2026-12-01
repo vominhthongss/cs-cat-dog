@@ -1688,7 +1688,7 @@ func _build_hud() -> void:
 	_slots_row.alignment = BoxContainer.ALIGNMENT_END
 	_slots_row.add_theme_constant_override("separation", 6)
 	_br_box.add_child(_slots_row)
-	for s in [1, 2, 4, 5, 6]:
+	for s in [1, 2, 3, 4, 5]:
 		var sb := Button.new()
 		sb.text = "[%d]" % s
 		sb.add_theme_font_size_override("font_size", 11)
@@ -2739,7 +2739,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 
 	var active_s: int = int(hud["active_slot"])
 	var hud_slots: Dictionary = hud["slots"]
-	for s in [1, 2, 4, 5, 6]:
+	for s in [1, 2, 3, 4, 5]:
 		var btn: Button = _slot_buttons[s]
 		var item = hud_slots.get(s, null)
 		var is_active_slot: bool = (s == active_s)
@@ -2780,16 +2780,20 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_pointer_hint.visible = not bool(hud["pointer_locked"]) and not buy_open and not _touch_active
 
 	# Dropped weapon pickup prompt (dirty-checked)
-	var nearby_wid: String = String(hud.get("nearby_pickup_weapon_id", ""))
+	var nearby_wid: String = "__AMMO__" if bool(hud.get("near_ammo_station", false)) else String(hud.get("nearby_pickup_weapon_id", ""))
 	var pickup_sig: String = "%s|%s|%s|%s" % [nearby_wid, str(_touch_active), str(buy_open), cur_lang]
 	if pickup_sig != _last_pickup_key and _pickup_prompt_panel != null:
 		_last_pickup_key = pickup_sig
 		if nearby_wid.is_empty() or buy_open:
 			_pickup_prompt_panel.visible = false
 		else:
-			var w_disp: String = Localization.weapon_display_name(nearby_wid).to_upper()
-			var fmt: String = Localization.tr_key("pickup_prompt_touch") if _touch_active else Localization.tr_key("pickup_prompt_desktop")
-			_pickup_prompt_lbl.text = fmt % w_disp
+			if nearby_wid == "__AMMO__":
+				var a_txt: String = Localization.tr_key("ammo_station")
+				_pickup_prompt_lbl.text = a_txt if _touch_active else ("[E] %s" % a_txt)
+			else:
+				var w_disp: String = Localization.weapon_display_name(nearby_wid).to_upper()
+				var fmt: String = Localization.tr_key("pickup_prompt_touch") if _touch_active else Localization.tr_key("pickup_prompt_desktop")
+				_pickup_prompt_lbl.text = fmt % w_disp
 			_pickup_prompt_panel.visible = true
 
 	if buy_open:
