@@ -317,7 +317,7 @@ func _test_scene_lighting_models_and_match() -> void:
 	audio_mgr.name = "TacticalAudio"
 	root.add_child(audio_mgr)
 	_assert(audio_mgr._streams.size() >= 16, "All procedural WAV sound effects synthesized")
-	_assert(audio_mgr._streams.has("ammo_refill") and audio_mgr._streams["ammo_refill"] != audio_mgr._streams["reload"], "Ammo station has its own refill sound")
+	_assert(audio_mgr._streams.has("ammo_refill") and not audio_mgr._streams.has("reload"), "Ammo station has its own refill sound; gun reload is silent")
 	for ck in ["meow_hurt", "meow_die", "yelp_hurt", "yelp_die"]:
 		_assert(audio_mgr._streams.has(ck) and (audio_mgr._streams[ck] as AudioStreamWAV).get_length() > 0.2, "Pet cry sound synthesized: %s" % ck)
 	_assert((audio_mgr._streams["meow_die"] as AudioStreamWAV).get_length() > (audio_mgr._streams["meow_hurt"] as AudioStreamWAV).get_length(), "Dying meow is longer than hurt meow")
