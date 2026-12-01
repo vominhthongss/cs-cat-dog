@@ -13,6 +13,9 @@ static var invert_mouse_x: bool = false
 static var touch_layout: Dictionary = {}
 static var crosshair_color: String = "green"
 static var crosshair_style: String = "cross"
+## Phe của người chơi, quyết định đơn vị tiền: Chó (CT) = Xương, Mèo (T) = Cá
+static var currency_team: int = GameTypes.Team.CT
+static var _money_re: RegEx = null
 static var _loaded: bool = false
 
 const SUPPORTED_LANGS: Array[String] = ["en", "vi", "ja", "zh_TW", "zh_CN", "ko", "th"]
@@ -237,6 +240,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "4 BARS",
 		"xhair_circle": "CIRCLE",
 		"choose_language_title": "CHOOSE LANGUAGE",
+		"currency_bone": "Bones",
+		"currency_fish": "Fish",
+		"buy_time_over": "BUY TIME IS OVER",
+		"buy_go_home": "GO BACK TO SPAWN TO BUY",
 	},
 	"vi": {
 		"title_sub": "CHIẾN TRANH SÚNG NƯỚC // CHÓ ĐẠI CHIẾN MÈO",
@@ -437,6 +444,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "4 CẠNH",
 		"xhair_circle": "TRÒN",
 		"choose_language_title": "CHỌN NGÔN NGỮ",
+		"currency_bone": "Xương",
+		"currency_fish": "Cá",
+		"buy_time_over": "HẾT GIỜ MUA",
+		"buy_go_home": "VỀ NHÀ ĐỂ MUA",
 	},
 	"ja": {
 		"title_sub": "裏庭ウォーターウォー // イヌ VS ネコ",
@@ -637,6 +648,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "十字",
 		"xhair_circle": "円",
 		"choose_language_title": "言語を選択",
+		"currency_bone": "骨",
+		"currency_fish": "魚",
+		"buy_time_over": "購入時間終了",
+		"buy_go_home": "スポーン地点に戻って購入",
 	},
 	"zh_TW": {
 		"title_sub": "後院水槍大戰 // 狗狗 VS 貓咪",
@@ -837,6 +852,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "十字",
 		"xhair_circle": "圓形",
 		"choose_language_title": "選擇語言",
+		"currency_bone": "骨頭",
+		"currency_fish": "魚",
+		"buy_time_over": "購買時間已結束",
+		"buy_go_home": "回到出生點才能購買",
 	},
 	"zh_CN": {
 		"title_sub": "后院水枪大战 // 狗狗 VS 猫咪",
@@ -1037,6 +1056,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "十字",
 		"xhair_circle": "圆形",
 		"choose_language_title": "选择语言",
+		"currency_bone": "骨头",
+		"currency_fish": "鱼",
+		"buy_time_over": "购买时间已结束",
+		"buy_go_home": "回到出生点才能购买",
 	},
 	"ko": {
 		"title_sub": "뒷마당 물총 전쟁 // 강아지 VS 고양이",
@@ -1237,6 +1260,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "십자",
 		"xhair_circle": "원형",
 		"choose_language_title": "언어 선택",
+		"currency_bone": "뼈다귀",
+		"currency_fish": "생선",
+		"buy_time_over": "구매 시간 종료",
+		"buy_go_home": "기지로 돌아가야 구매 가능",
 	},
 	"th": {
 		"title_sub": "สงครามปืนฉีดน้ำหลังบ้าน // หมา VS แมว",
@@ -1437,6 +1464,10 @@ const STRINGS: Dictionary = {
 		"xhair_cross": "4 ขีด",
 		"xhair_circle": "วงกลม",
 		"choose_language_title": "เลือกภาษา",
+		"currency_bone": "กระดูก",
+		"currency_fish": "ปลา",
+		"buy_time_over": "หมดเวลาซื้อ",
+		"buy_go_home": "กลับฐานเพื่อซื้อ",
 	},
 }
 
@@ -1608,9 +1639,24 @@ static func reset_touch_layout() -> void:
 static func tr_key(key: String) -> String:
 	ensure_loaded()
 	var table: Dictionary = STRINGS.get(current_lang, STRINGS["en"])
-	if table.has(key):
-		return String(table[key])
-	return String(STRINGS["en"].get(key, key))
+	var text: String = String(table[key]) if table.has(key) else String(STRINGS["en"].get(key, key))
+	if text.contains("$"):
+		text = _localize_money(text)
+	return text
+
+static func currency_unit() -> String:
+	return tr_key("currency_bone") if currency_team == GameTypes.Team.CT else tr_key("currency_fish")
+
+static func money(amount: int) -> String:
+	return "%d %s" % [amount, currency_unit()]
+
+static func currency_color() -> Color:
+	return Color("#f3e3c3") if currency_team == GameTypes.Team.CT else Color("#4fc3f7")
+
+static func _localize_money(text: String) -> String:
+	if _money_re == null:
+		_money_re = RegEx.create_from_string("\\$(\\d+)")
+	return _money_re.sub(text, "$1 " + currency_unit(), true)
 
 static func difficulty_label(diff: GameTypes.BotDifficulty) -> String:
 	match diff:

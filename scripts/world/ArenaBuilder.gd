@@ -507,7 +507,8 @@ static func _prop_backyard(g: Node3D, kind: String, w: float, h: float, d: float
 			# Khối gỗ liền một màu: tránh z-fighting gây chớp nháy của ván xếp chồng
 			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _smat("#b98352", 0.95))
 		"arch":
-			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _smat("#a8743f", 0.85))
+			# Cùng màu/vật liệu với cột "wall": mặt trước/sau trùng mặt phẳng với cột nên khác màu sẽ chớp
+			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _smat("#b98352", 0.95))
 			for i in range(int(w / 0.8)):
 				_add_sphere(g, 0.32, Vector3(-w * 0.5 + 0.4 + 0.8 * i, -0.05, 0), _smat("#4caf50", 0.9), Vector3(1.0, 0.7, d / 0.7))
 		"ramp_block":
