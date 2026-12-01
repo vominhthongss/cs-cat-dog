@@ -163,6 +163,7 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 
 	# Map trong nhà (bếp, phòng ngủ, phòng tắm, gara) không có đồi núi phía xa.
 	if style in ["kitchen", "bedroom", "bathroom", "garage"]:
+		ProceduralModels.merge_static_meshes(arena_root, [], true)
 		return arena_root
 
 	# Distant Backdrop Silhouette (Canyon Rocks / Ice Peaks / Harbor Stacks)
@@ -192,8 +193,10 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 		mm.set_instance_transform(i, Transform3D(basis, pos))
 	mmi.multimesh = mm
 	mmi.material_override = rock_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_root.add_child(mmi)
 
+	ProceduralModels.merge_static_meshes(arena_root, [], true)
 	return arena_root
 
 static func _perimeter_material(style: String, textures: Dictionary, fallback: Material) -> Material:
