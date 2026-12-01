@@ -1,6 +1,6 @@
 # Phương án: Water Cat Dog (đổi chủ đề sang súng nước)
 
-Trạng thái: đã chốt phương án, CHƯA sửa code.
+Trạng thái: ĐÃ LÀM XONG (code, model, map, icon, bản web).
 
 ## 1. Tên game
 - Đổi thành **Water Cat Dog** (`project.godot`, màn hình tiêu đề, `store/`).
@@ -56,9 +56,11 @@ Cảm giác chung: chó mèo "tí hon" chạy giữa đồ vật lớn.
 - Xuất lại bot để cầm súng nước.
 - Container chưa có Godot: tải Godot đúng bản về để chạy, hoặc Thông chạy tool trên máy.
 
-## Còn chưa chốt
-- Tên tiếng Anh (Thông đặt hay tui đề xuất).
-- Làm từng bước hay làm hết một lần.
+## Ghi chú khi làm
+- Tên tiếng Anh là bản tui đề xuất (Water Rifle, Bone, Long Dried Fish, Smoke Bubble...), Thông đổi được trong `Localization.gd`.
+- Bong Bóng Khói: phím Q (ném) / phím 6 (chọn), nút KHÓI trên cảm ứng, mua tối đa 1 quả, giá $300.
+- Icon: `tools/render_store_icons.gd` chụp model Súng Nước Trường thật trong game (cần màn hình hoặc xvfb).
+- GLB: `tools/export_water_models.gd` xuất súng, xương, khô cá, bong bóng, bình tưới, đồ vật map ra `assets/models/weapons|props` (có `.gdignore`, không vào bản build).
 
 ## File liên quan
 - `scripts/core/GameTypes.gd`, `scripts/core/Localization.gd`, `scripts/core/MapData.gd`

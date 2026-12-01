@@ -10,11 +10,11 @@ const _DEFAULT_PRIVACY_PATH: String = "/cs-cat-dog/policy.html"
 
 
 static func game_name() -> String:
-	return String(ProjectSettings.get_setting("application/config/name", "CS Cat Dog"))
+	return String(ProjectSettings.get_setting("application/config/name", "Water Cat Dog"))
 
 
 static func short_name() -> String:
-	return String(ProjectSettings.get_setting("app_info/short_name", "CS Cat Dog"))
+	return String(ProjectSettings.get_setting("app_info/short_name", "Water Cat Dog"))
 
 
 static func version() -> String:

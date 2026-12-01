@@ -30,7 +30,7 @@ const MIN_CONTROL_SCALE: float = 0.60
 const MAX_CONTROL_SCALE: float = 1.60
 const MIN_CONTROL_ALPHA: float = 0.25
 const MAX_CONTROL_ALPHA: float = 1.00
-const EDIT_ORDER: Array[String] = ["joystick", "fire", "jump", "crouch", "reload", "scope", "pickup", "bomb", "he", "flash"]
+const EDIT_ORDER: Array[String] = ["joystick", "fire", "jump", "crouch", "reload", "scope", "pickup", "bomb", "he", "flash", "smoke"]
 
 var _font_bold: Font
 var _active: bool = false
@@ -45,6 +45,7 @@ var _is_reloading: bool = false
 var _reload_progress: float = 0.0
 var _he_count: int = 0
 var _flash_count: int = 0
+var _smoke_count: int = 0
 var _crouch_active: bool = false
 var _grenade_charging: bool = false
 var _grenade_charge_ratio: float = 0.0
@@ -356,6 +357,7 @@ func update_hud_state(hud: Dictionary) -> void:
 	var next_reload_prog: float = float(hud.get("reload_progress", 0.0))
 	var next_he: int = int(hud.get("he_count", 0))
 	var next_flash: int = int(hud.get("flash_count", 0))
+	var next_smoke: int = int(hud.get("smoke_count", 0))
 	var next_crouch: bool = bool(hud.get("is_crouching", _crouch_active))
 	var next_gchg: bool = bool(hud.get("grenade_charging", false))
 	var next_gratio: float = float(hud.get("grenade_charge_ratio", 0.0))
@@ -371,6 +373,7 @@ func update_hud_state(hud: Dictionary) -> void:
 		or absf(next_reload_prog - _reload_progress) > 0.01
 		or next_he != _he_count
 		or next_flash != _flash_count
+		or next_smoke != _smoke_count
 		or next_crouch != _crouch_active
 		or next_gchg != _grenade_charging
 		or absf(next_gratio - _grenade_charge_ratio) > 0.01
@@ -385,6 +388,7 @@ func update_hud_state(hud: Dictionary) -> void:
 	_reload_progress = next_reload_prog
 	_he_count = next_he
 	_flash_count = next_flash
+	_smoke_count = next_smoke
 	_crouch_active = next_crouch
 	_grenade_charging = next_gchg
 	_grenade_charge_ratio = next_gratio
@@ -531,6 +535,7 @@ func _recompute_layout() -> void:
 		"bomb": {"center": fire_center + Vector2(-248.0 * s, -38.0 * s), "base_radius": 46.0 * s},
 		"he": {"center": Vector2(safe_l + 68.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
 		"flash": {"center": Vector2(safe_l + 162.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
+		"smoke": {"center": Vector2(safe_l + 256.0 * s, vp.y - safe_b - 332.0 * s), "base_radius": 38.0 * s},
 	}
 	_buttons = {}
 	for btn_id in default_buttons.keys():
@@ -564,6 +569,8 @@ func _is_button_visible(btn_id: String) -> bool:
 		return _he_count > 0
 	if btn_id == "flash":
 		return _flash_count > 0
+	if btn_id == "smoke":
+		return _smoke_count > 0
 	return true
 
 func _hit_test_button(pos: Vector2) -> String:
@@ -748,6 +755,8 @@ func _release_finger(finger_id: int) -> bool:
 			emit_signal("grenade_charge_released", "he_grenade")
 		elif bid == "flash":
 			emit_signal("grenade_charge_released", "flashbang")
+		elif bid == "smoke":
+			emit_signal("grenade_charge_released", "smoke_grenade")
 		elif bid == "bomb":
 			emit_signal("bomb_hold_changed", false)
 		consumed = true
@@ -788,6 +797,8 @@ func _handle_pointer_touch(finger_id: int, pos: Vector2, pressed: bool, widgets_
 				emit_signal("grenade_charge_started", "he_grenade")
 			elif btn_id == "flash":
 				emit_signal("grenade_charge_started", "flashbang")
+			elif btn_id == "smoke":
+				emit_signal("grenade_charge_started", "smoke_grenade")
 			queue_redraw()
 			return true
 
@@ -963,14 +974,17 @@ func _draw() -> void:
 	if _flash_count > 0 or _edit_mode:
 		var fl_badge: int = 1 if _edit_mode else _flash_count
 		_draw_action_button("flash", Color(0.06, 0.20, 0.30, 0.64), Color("#38bdf8"), (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "flashbang", fl_badge)
+	if _smoke_count > 0 or _edit_mode:
+		var sm_badge: int = 1 if _edit_mode else _smoke_count
+		_draw_action_button("smoke", Color(0.16, 0.20, 0.24, 0.64), Color("#e2e8f0"), (not _edit_mode) and _grenade_charging and _grenade_charge_kind == "smoke_grenade", sm_badge)
 
 	if not _edit_mode and _grenade_charging:
-		var chg_btn_id: String = "he" if _grenade_charge_kind == "he_grenade" else "flash"
+		var chg_btn_id: String = "he" if _grenade_charge_kind == "he_grenade" else ("smoke" if _grenade_charge_kind == "smoke_grenade" else "flash")
 		if bool(_pressed_buttons.get("fire", false)):
 			chg_btn_id = "fire"
 		if _buttons.has(chg_btn_id):
 			var gb: Dictionary = _buttons[chg_btn_id]
-			var arc_col: Color = Color("#38bdf8") if _grenade_charge_kind == "flashbang" else Color("#fbbf24").lerp(Color("#ef4444"), _grenade_charge_ratio)
+			var arc_col: Color = Color("#38bdf8") if _grenade_charge_kind == "flashbang" else (Color("#e2e8f0") if _grenade_charge_kind == "smoke_grenade" else Color("#fbbf24").lerp(Color("#ef4444"), _grenade_charge_ratio))
 			draw_arc(
 				gb["center"],
 				float(gb["radius"]) + 6.0 * s,
@@ -1181,30 +1195,41 @@ func _draw_button_icon(btn_id: String, c: Vector2, r: float, col: Color, accent:
 				Vector2(c.x - aw + ah * 1.2, ay_bot + ah),
 			]), col)
 		"bomb":
-			# C4 tactical satchel icon (rectangular pack + center LED)
-			var bw: float = r * 0.68
-			var bh: float = r * 0.46
-			draw_rect(Rect2(c.x - bw * 0.5, c.y - bh * 0.5, bw, bh), col, false, lw)
-			draw_rect(Rect2(c.x - bw * 0.22, c.y - bh * 0.24, bw * 0.44, bh * 0.48), accent, true)
-			draw_circle(c, r * 0.10, Color("#faf5eb"))
+			# Giant watering can (body + spout + handle)
+			var bw: float = r * 0.52
+			var bh: float = r * 0.44
+			var body := Rect2(c.x - bw * 0.62, c.y - bh * 0.30, bw, bh)
+			draw_rect(body, col, false, lw)
+			draw_line(Vector2(body.end.x, body.position.y + bh * 0.55), Vector2(c.x + r * 0.52, c.y - r * 0.30), col, lw, true)
+			draw_circle(Vector2(c.x + r * 0.54, c.y - r * 0.32), r * 0.08, accent)
+			draw_arc(Vector2(body.position.x + bw * 0.5, body.position.y), bw * 0.34, PI, TAU, 16, col, lw * 0.9, true)
+			draw_circle(Vector2(body.position.x + bw * 0.5, body.position.y + bh * 0.55), r * 0.08, Color("#faf5eb"))
 		"he":
-			# Stylized frag grenade (body + collar + safety ring)
+			# Water balloon (round body + tied knot + highlight)
 			var gr: float = r * 0.34
-			var body_c := c + Vector2(0.0, r * 0.10)
+			var body_c := c + Vector2(0.0, -r * 0.04)
 			draw_circle(body_c, gr, col)
-			draw_line(body_c + Vector2(-gr * 0.85, 0.0), body_c + Vector2(gr * 0.85, 0.0), Color(0.24, 0.10, 0.04, 0.9), lw * 0.85, true)
-			draw_line(body_c + Vector2(0.0, -gr * 0.85), body_c + Vector2(0.0, gr * 0.85), Color(0.24, 0.10, 0.04, 0.9), lw * 0.85, true)
-			var neck := Rect2(c.x - gr * 0.36, body_c.y - gr - r * 0.14, gr * 0.72, r * 0.18)
-			draw_rect(neck, col, true)
-			# Pin pull ring on top-right
-			draw_arc(Vector2(c.x + gr * 0.66, body_c.y - gr - r * 0.08), r * 0.13, 0.0, TAU, 16, accent, lw * 0.85, true)
+			draw_colored_polygon(PackedVector2Array([
+				body_c + Vector2(-gr * 0.22, gr * 0.92),
+				body_c + Vector2(gr * 0.22, gr * 0.92),
+				body_c + Vector2(0.0, gr * 1.30),
+			]), col)
+			draw_circle(body_c + Vector2(-gr * 0.38, -gr * 0.38), gr * 0.20, Color(1, 1, 1, 0.75))
+			draw_arc(body_c + Vector2(0.0, gr * 1.34), r * 0.08, 0.0, PI, 10, accent, lw * 0.8, true)
 		"flash":
-			# Crisp 8-ray flashbang starburst icon
-			var inner_r: float = r * 0.16
+			# Stun bubble: bubble ring with sparkle rays
+			var inner_r: float = r * 0.22
 			for i in range(8):
 				var ang: float = float(i) * (TAU / 8.0)
-				var outer_r: float = r * (0.50 if (i % 2 == 0) else 0.33)
+				var outer_r: float = r * (0.50 if (i % 2 == 0) else 0.40)
 				var dir := Vector2(cos(ang), sin(ang))
-				draw_line(c + dir * inner_r, c + dir * outer_r, col, lw * (1.1 if (i % 2 == 0) else 0.85), true)
-			draw_circle(c, inner_r * 0.85, col)
-			draw_arc(c, inner_r * 1.15, 0.0, TAU, 20, accent, 1.6 * _scale_factor, true)
+				draw_line(c + dir * (inner_r * 1.35), c + dir * outer_r, col, lw * 0.8, true)
+			draw_arc(c, inner_r, 0.0, TAU, 24, col, lw, true)
+			draw_circle(c + Vector2(-inner_r * 0.35, -inner_r * 0.35), inner_r * 0.22, accent)
+		"smoke":
+			# Smoke bubble: cluster of foam bubbles
+			draw_circle(c + Vector2(-r * 0.16, r * 0.06), r * 0.22, col)
+			draw_circle(c + Vector2(r * 0.18, r * 0.08), r * 0.19, col)
+			draw_circle(c + Vector2(0.0, -r * 0.16), r * 0.21, col)
+			draw_arc(c + Vector2(r * 0.34, -r * 0.30), r * 0.09, 0.0, TAU, 12, accent, lw * 0.7, true)
+			draw_arc(c + Vector2(-r * 0.36, -r * 0.30), r * 0.06, 0.0, TAU, 12, accent, lw * 0.7, true)

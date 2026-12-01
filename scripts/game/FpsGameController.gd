@@ -58,6 +58,7 @@ var slots: Dictionary = {}
 var active_slot: int = 1
 var he_count: int = 1
 var flash_count: int = 1
+var smoke_count: int = 0
 var _fire_cooldown: float = 0.0
 var _equip_timer: float = 0.0
 var _equip_duration: float = 0.0
@@ -160,6 +161,7 @@ var _fx_container: Node3D
 var bots: Array[Dictionary] = []
 var _bots_by_id: Dictionary = {}
 var _grenades: Array[Dictionary] = []
+var _smoke_clouds: Array[Dictionary] = []
 var _dropped_weapons: Array[Dictionary] = []
 var _next_pickup_id: int = 1
 var _nearby_pickup_id: int = -1
@@ -310,10 +312,12 @@ func _init_default_loadout() -> void:
 		3: GameTypes.create_weapon_instance("karambit"),
 		4: GameTypes.create_weapon_instance("he_grenade"),
 		5: GameTypes.create_weapon_instance("flashbang"),
+		6: null,
 	}
 	active_slot = 1
 	he_count = 1
 	flash_count = 1
+	smoke_count = 0
 
 func _setup_view_models() -> void:
 	view_model_mount = Node3D.new()
@@ -341,26 +345,26 @@ func _setup_view_models() -> void:
 	var flash_mat := StandardMaterial3D.new()
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flash_mat.albedo_color = Color(1.0, 0.82, 0.48, 0.92)
+	flash_mat.albedo_color = Color(0.70, 0.90, 1.0, 0.85)
 	_muzzle_flash_mesh.material_override = flash_mat
 	_muzzle_flash_mesh.visible = false
 	view_model_mount.add_child(_muzzle_flash_mesh)
 
 func _setup_fx_pools() -> void:
 	var tracer_box := BoxMesh.new()
-	tracer_box.size = Vector3(0.018, 0.018, 1.0)
+	tracer_box.size = Vector3(0.03, 0.03, 1.0)
 	for i in range(TRACER_POOL_SIZE):
 		var mi := MeshInstance3D.new()
 		mi.mesh = tracer_box
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(1.0, 0.87, 0.6, 0.0)
+		mat.albedo_color = Color(0.55, 0.85, 1.0, 0.0)
 		mi.material_override = mat
 		mi.visible = false
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_fx_container.add_child(mi)
-		_tracer_pool.append({"mesh": mi, "mat": mat, "life": 0.0, "max_life": 0.12})
+		_tracer_pool.append({"mesh": mi, "mat": mat, "life": 0.0, "max_life": 0.16})
 
 	_particle_mmi = MultiMeshInstance3D.new()
 	_particle_mmi.name = "Particles"
@@ -400,6 +404,8 @@ func _update_visible_view_model() -> void:
 	for wid in view_models.keys():
 		var vm_root: Node3D = view_models[wid]["root"]
 		vm_root.visible = (wid == active_id and show_fp)
+	if view_models.has("karambit"):
+		ProceduralModels.set_melee_team(view_models["karambit"]["root"], player_team)
 	if not _player_shadow_rig.is_empty():
 		var s_root: Node3D = _player_shadow_rig["root"]
 		s_root.visible = (phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0 and not _spectating)
@@ -644,6 +650,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	for child in _grenades_container.get_children():
 		child.queue_free()
 	_grenades.clear()
+	_smoke_clouds.clear()
 
 	_clear_dropped_weapons()
 
@@ -763,7 +770,7 @@ func set_virtual_fire(pressed: bool) -> void:
 		_virtual_fire_just_pressed = false
 		return
 	var active_id: String = get_active_weapon_id()
-	if active_id == "he_grenade" or active_id == "flashbang":
+	if active_id == "he_grenade" or active_id == "flashbang" or active_id == "smoke_grenade":
 		if pressed:
 			start_grenade_charge(active_id, "fire")
 		else:
@@ -804,6 +811,11 @@ func start_grenade_charge(kind: String, source: String = "touch") -> bool:
 			return false
 		if active_slot != 5:
 			select_slot(5)
+	elif kind == "smoke_grenade":
+		if smoke_count <= 0:
+			return false
+		if active_slot != 6:
+			select_slot(6)
 	else:
 		return false
 	_grenade_charging = true
@@ -845,6 +857,9 @@ func trigger_virtual_grenade(kind: String, charge: float = 0.35) -> void:
 	elif kind == "flashbang" and flash_count > 0:
 		select_slot(5)
 		_throw_active_grenade("flashbang", charge)
+	elif kind == "smoke_grenade" and smoke_count > 0:
+		select_slot(6)
+		_throw_active_grenade("smoke_grenade", charge)
 
 func trigger_virtual_pickup() -> bool:
 	return try_pickup_nearby_weapon()
@@ -907,6 +922,8 @@ func select_slot(slot_idx: int, force_equip: bool = false) -> void:
 		return
 	if slot_idx == 5 and flash_count <= 0:
 		return
+	if slot_idx == 6 and smoke_count <= 0:
+		return
 	if slot_idx == active_slot and not force_equip:
 		return
 	if _grenade_charging and slot_idx != active_slot:
@@ -934,7 +951,8 @@ func buy_item(item: String) -> Dictionary:
 		he_count,
 		flash_count,
 		primary_id,
-		pistol_id
+		pistol_id,
+		smoke_count
 	)
 	if not bool(check["ok"]):
 		_play_click(320.0)
@@ -952,6 +970,9 @@ func buy_item(item: String) -> Dictionary:
 	elif item == "flashbang":
 		flash_count += 1
 		slots[5] = GameTypes.create_weapon_instance("flashbang")
+	elif item == "smoke_grenade":
+		smoke_count += 1
+		slots[6] = GameTypes.create_weapon_instance("smoke_grenade")
 	else:
 		var spec: Dictionary = GameTypes.WEAPONS[item]
 		var slot_idx: int = int(spec["slot"])
@@ -995,12 +1016,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				select_slot(4)
 			elif kc == KEY_5:
 				select_slot(5)
+			elif kc == KEY_6:
+				select_slot(6)
 			elif kc == KEY_G:
 				if not is_round_frozen():
 					start_grenade_charge("he_grenade", "key_g")
 			elif kc == KEY_F:
 				if not is_round_frozen():
 					start_grenade_charge("flashbang", "key_f")
+			elif kc == KEY_Q:
+				if not is_round_frozen():
+					start_grenade_charge("smoke_grenade", "key_q")
 			elif kc == KEY_E:
 				if not is_round_frozen() and bomb_prompt_action.is_empty():
 					try_pickup_nearby_weapon()
@@ -1011,6 +1037,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				release_grenade_charge("key_g")
 			elif kc == KEY_F:
 				release_grenade_charge("key_f")
+			elif kc == KEY_Q:
+				release_grenade_charge("key_q")
 	elif event is InputEventMouseButton:
 		# Always allow button release to clear fire/drag latches even while dead, spectating, or frozen
 		if not event.pressed:
@@ -1298,10 +1326,10 @@ func _try_fire_weapon() -> void:
 
 					bot["vel"] = bot["vel"] + ray_dir * (3.5 if wid == "nova" else 1.4)
 					var is_hs: bool = bool(dmg_res["is_headshot"])
-					_spawn_particle_burst(hit_pos, Color("#ff453a") if is_hs else Color("#d9483b"), 10)
+					_spawn_particle_burst(hit_pos, Color("#e1f5fe") if is_hs else Color("#4fc3f7"), 14)
 
 					if float(bot["hp"]) <= 0.0:
-						_handle_bot_eliminated(bot, String(spec["short_name"]), is_hs, int(spec["kill_reward"]), "__YOU__", true)
+						_handle_bot_eliminated(bot, _weapon_token(String(spec["id"]), player_team), is_hs, int(spec["kill_reward"]), "__YOU__", true)
 						best_hit_type = "kill"
 						_hitstop_timer = 0.045
 					elif is_hs and best_hit_type != "kill":
@@ -1311,7 +1339,7 @@ func _try_fire_weapon() -> void:
 			var first_dist: float = float(wall_hits[0]["t"]) * max_range
 			end_point = eye_origin + ray_dir * first_dist
 			if cat != GameTypes.WeaponCategory.MELEE:
-				_spawn_particle_burst(end_point, Color("#e8d5b5"), 5)
+				_spawn_particle_burst(end_point, Color("#81d4fa"), 6)
 
 		if cat != GameTypes.WeaponCategory.MELEE:
 			var start_pt: Vector3
@@ -1353,6 +1381,12 @@ func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 		he_count -= 1
 		if he_count == 0:
 			slots[4] = null
+	elif kind == "smoke_grenade":
+		if smoke_count <= 0:
+			return
+		smoke_count -= 1
+		if smoke_count == 0:
+			slots[6] = null
 	else:
 		if flash_count <= 0:
 			return
@@ -1377,7 +1411,7 @@ func _throw_active_grenade(kind: String, charge: float = 0.35) -> void:
 	throw_vel.z += player_vel.z * 0.35
 	throw_vel.y += up_boost
 
-	var fuse_sec: float = lerpf(1.45, 2.05, c) if kind == "he_grenade" else lerpf(1.20, 1.75, c)
+	var fuse_sec: float = lerpf(1.45, 2.05, c) if kind != "flashbang" else lerpf(1.20, 1.75, c)
 	_grenades.append({
 		"kind": kind,
 		"mesh": mesh,
@@ -1402,9 +1436,12 @@ func _detonate_grenade(g: Dictionary) -> void:
 
 	var is_flash: bool = (String(g["kind"]) == "flashbang")
 	var g_pos: Vector3 = g["pos"]
+	if String(g["kind"]) == "smoke_grenade":
+		_spawn_smoke_cloud(g_pos)
+		return
 	if _audio() != null:
 		_audio().play_explosion(is_flash)
-	_spawn_particle_burst(g_pos, Color.WHITE if is_flash else Color("#ff7b29"), 24)
+	_spawn_particle_burst(g_pos, Color("#fce4ec") if is_flash else Color("#29b6f6"), 36)
 	_camera_trauma = minf(1.0, _camera_trauma + (0.25 if is_flash else 0.65))
 
 	for b in bots:
@@ -1454,6 +1491,10 @@ func _detonate_grenade(g: Dictionary) -> void:
 	if p_dist <= blast_radius:
 		var falloff: float = maxf(0.1, 1.0 - p_dist / blast_radius)
 		_apply_player_damage(int(round(58.0 * falloff)))
+
+## Token weapon cho killfeed/slot: GameUI dịch sang tên theo ngôn ngữ (và theo phe cho vũ khí cận chiến).
+static func _weapon_token(weapon_id: String, team: int = -1) -> String:
+	return "__W:%s:%d__" % [weapon_id, team]
 
 func _disable_bot_hitboxes(node: Node) -> void:
 	if node is Area3D:
@@ -1769,7 +1810,7 @@ func _spawn_tracer(start_pt: Vector3, end_pt: Vector3) -> void:
 	var mat: StandardMaterial3D = slot["mat"]
 	_orient_beam(mi, start_pt, end_pt)
 	slot["life"] = slot["max_life"]
-	mat.albedo_color = Color(1.0, 0.87, 0.6, 0.9)
+	mat.albedo_color = Color(0.55, 0.85, 1.0, 0.85)
 	mi.visible = true
 
 func _spawn_particle_burst(origin: Vector3, col: Color, count: int) -> void:
@@ -1934,7 +1975,8 @@ func _update_bomb(dt: float) -> void:
 			_clear_c4_visual()
 			if _audio() != null:
 				_audio().play_explosion(false)
-			_spawn_particle_burst(bomb_pos + Vector3(0.0, 0.6, 0.0), Color("#ff7b29"), 40)
+			_spawn_particle_burst(bomb_pos + Vector3(0.0, 0.6, 0.0), Color("#29b6f6"), 60)
+			_spawn_particle_burst(bomb_pos + Vector3(0.0, 1.2, 0.0), Color("#e1f5fe"), 40)
 			_camera_trauma = 1.0
 			_finish_round(GameTypes.Team.T, "banner_bomb_exploded")
 			return
@@ -2269,11 +2311,11 @@ func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
 
 	if not c1_id.is_empty():
 		var eye1 := Vector3(c1_pos.x, c1_pos.y + 1.5, c1_pos.z)
-		if _has_line_of_sight(bot_eye, eye1):
+		if _has_line_of_sight(bot_eye, eye1) and not _smoke_blocks_sight(bot_eye, eye1):
 			return {"can_see": true, "target_id": c1_id, "target_pos": c1_pos, "dist": c1_dist}
 	if not c2_id.is_empty():
 		var eye2 := Vector3(c2_pos.x, c2_pos.y + 1.5, c2_pos.z)
-		if _has_line_of_sight(bot_eye, eye2):
+		if _has_line_of_sight(bot_eye, eye2) and not _smoke_blocks_sight(bot_eye, eye2):
 			return {"can_see": true, "target_id": c2_id, "target_pos": c2_pos, "dist": c2_dist}
 	return {"can_see": false, "target_id": "", "target_pos": c1_pos if not c1_id.is_empty() else b_pos, "dist": c1_dist}
 
@@ -2291,7 +2333,7 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 			var ko_laser: MeshInstance3D = bot["laser"]
 			if float(bot["ko_timer"]) <= 0.0:
 				bot["corpse_removed"] = true
-				_spawn_particle_burst(bot["pos"] + Vector3(0.0, 0.7, 0.0), Color("#a8a29e"), 8)
+				_spawn_particle_burst(bot["pos"] + Vector3(0.0, 0.7, 0.0), Color("#81d4fa"), 12)
 				if is_instance_valid(ko_root):
 					ko_root.queue_free()
 				if is_instance_valid(ko_laser):
@@ -2696,7 +2738,7 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 
 			if target_id == "__PLAYER__":
 				if not bool(bot["is_ally"]):
-					_apply_player_damage(final_dmg, String(bot["name"]), String(spec["short_name"]))
+					_apply_player_damage(final_dmg, String(bot["name"]), _weapon_token(wid, int(bot["team"])))
 			else:
 				var target_bot: Dictionary = _bots_by_id.get(target_id, {})
 				if not target_bot.is_empty() and target_bot["state"] != GameTypes.BotAIState.KO and target_bot["team"] != bot["team"]:
@@ -2705,9 +2747,9 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 					target_bot["last_heard_pos"] = bot["pos"]
 					target_bot["time_since_heard"] = 0.0
 					target_bot["vel"] = target_bot["vel"] + dir * 1.1
-					_spawn_particle_burst(closest, Color("#ff453a") if is_head else Color("#d9483b"), 5)
+					_spawn_particle_burst(closest, Color("#e1f5fe") if is_head else Color("#4fc3f7"), 7)
 					if float(target_bot["hp"]) <= 0.0:
-						_handle_bot_eliminated(target_bot, String(spec["short_name"]), is_head, 0, String(bot["name"]), false)
+						_handle_bot_eliminated(target_bot, _weapon_token(wid, int(bot["team"])), is_head, 0, String(bot["name"]), false)
 
 	if not hit_target:
 		for box in _colliders:
@@ -2718,7 +2760,59 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 
 	_spawn_tracer(muzzle_pos, end_pt)
 
+const SMOKE_CLOUD_DURATION: float = 13.0
+
+func _spawn_smoke_cloud(origin: Vector3) -> void:
+	var radius: float = float(GameTypes.WEAPONS["smoke_grenade"]["range"])
+	var center := Vector3(origin.x, origin.y + radius * 0.45, origin.z)
+	var mesh: Node3D = ProceduralModels.build_smoke_cloud(radius)
+	mesh.position = center
+	mesh.scale = Vector3.ONE * 0.2
+	_grenades_container.add_child(mesh)
+	_smoke_clouds.append({"pos": center, "radius": radius, "life": SMOKE_CLOUD_DURATION, "mesh": mesh})
+	if _audio() != null:
+		_audio().play_explosion(true)
+	_spawn_particle_burst(origin, Color("#e0f2fe"), 18)
+	for b in bots:
+		if b["state"] != GameTypes.BotAIState.KO and b["pos"].distance_to(origin) < 30.0:
+			b["last_heard_pos"] = origin
+			b["time_since_heard"] = 0.0
+
+## Đám bọt của Bong Bóng Khói che tầm nhìn: đoạn thẳng cắt qua khối cầu bọt thì coi như bị che.
+func _smoke_blocks_sight(from_pt: Vector3, to_pt: Vector3) -> bool:
+	for cloud in _smoke_clouds:
+		var c: Vector3 = cloud["pos"]
+		var r: float = float(cloud["radius"]) * clampf(float(cloud["life"]) / 1.5, 0.0, 1.0)
+		var seg: Vector3 = to_pt - from_pt
+		var len_sq: float = seg.length_squared()
+		var t: float = 0.0 if len_sq < 0.0001 else clampf((c - from_pt).dot(seg) / len_sq, 0.0, 1.0)
+		if (from_pt + seg * t).distance_to(c) < r * 0.85:
+			return true
+	return false
+
+func _update_smoke_clouds(dt: float) -> void:
+	if _smoke_clouds.is_empty():
+		return
+	var kept: Array[Dictionary] = []
+	for cloud in _smoke_clouds:
+		var life: float = float(cloud["life"]) - dt
+		cloud["life"] = life
+		var mesh: Node3D = cloud["mesh"]
+		if life <= 0.0:
+			if is_instance_valid(mesh):
+				mesh.queue_free()
+			continue
+		if is_instance_valid(mesh):
+			var age: float = SMOKE_CLOUD_DURATION - life
+			var grow: float = clampf(age / 0.8, 0.2, 1.0)
+			var fade: float = clampf(life / 1.5, 0.0, 1.0)
+			mesh.scale = Vector3.ONE * grow * lerpf(0.6, 1.0, fade)
+			mesh.rotation.y += dt * 0.12
+		kept.append(cloud)
+	_smoke_clouds = kept
+
 func _update_grenades(dt: float) -> void:
+	_update_smoke_clouds(dt)
 	if _grenades.is_empty():
 		return
 	var kept: Array[Dictionary] = []
@@ -2870,11 +2964,12 @@ func get_hud_snapshot() -> Dictionary:
 	var t_total: int = ally_total if player_team == GameTypes.Team.T else enemy_total
 
 	var slot_summary: Dictionary = {
-		1: {"id": slots[1]["id"], "name": GameTypes.WEAPONS[slots[1]["id"]]["short_name"]} if slots.get(1, null) != null else null,
-		2: {"id": slots[2]["id"], "name": GameTypes.WEAPONS[slots[2]["id"]]["short_name"]} if slots.get(2, null) != null else null,
-		3: {"id": "karambit", "name": "__KNIFE__"},
+		1: {"id": slots[1]["id"], "name": _weapon_token(String(slots[1]["id"]))} if slots.get(1, null) != null else null,
+		2: {"id": slots[2]["id"], "name": _weapon_token(String(slots[2]["id"]))} if slots.get(2, null) != null else null,
+		3: {"id": "karambit", "name": _weapon_token("karambit", player_team)},
 		4: {"id": "he_grenade", "name": "__HE__"} if he_count > 0 else null,
 		5: {"id": "flashbang", "name": "__FLASH__"} if flash_count > 0 else null,
+		6: {"id": "smoke_grenade", "name": "__SMOKE__"} if smoke_count > 0 else null,
 	}
 
 	return {
@@ -2926,6 +3021,7 @@ func get_hud_snapshot() -> Dictionary:
 		"hitmarker_type": _hitmarker_type,
 		"he_count": he_count,
 		"flash_count": flash_count,
+		"smoke_count": smoke_count,
 		"slots": slot_summary,
 		"kills": kills,
 		"headshots": headshots,

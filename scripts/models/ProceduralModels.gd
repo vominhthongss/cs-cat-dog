@@ -75,6 +75,32 @@ static func _get_mats() -> Dictionary:
 	flash_band_unshaded.albedo_color = Color("#38bdf8")
 	_mats["flash_band_glow"] = flash_band_unshaded
 
+	# Water Cat Dog: bình nước trong, nước, xương, khô cá, bong bóng, bọt, bình tưới
+	_mats["wg_tank"] = _make_clear(Color("#b3e5fc"), 0.42)
+	_mats["wg_water"] = _make_clear(Color("#0288d1"), 0.82)
+	_mats["wg_dark"] = _make_mat(Color("#1f2937"), 0.5, 0.1)
+	_mats["bone_white"] = _make_mat(Color("#f5ecd7"), 0.62, 0.0)
+	_mats["fish_dried"] = _make_mat(Color("#c08a4e"), 0.70, 0.0)
+	_mats["fish_dried_dark"] = _make_mat(Color("#7a4f2a"), 0.74, 0.0)
+	_mats["balloon_water"] = _make_clear(Color("#29b6f6"), 0.78)
+	_mats["balloon_knot"] = _make_mat(Color("#0277bd"), 0.4, 0.0)
+	var shine := StandardMaterial3D.new()
+	shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shine.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shine.albedo_color = Color(1, 1, 1, 0.75)
+	_mats["bubble_shine"] = shine
+	_mats["bubble_stun"] = _make_clear(Color("#f8bbd0"), 0.45, Color("#f48fb1"), 0.35)
+	var stun_core := StandardMaterial3D.new()
+	stun_core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	stun_core.albedo_color = Color("#fff59d")
+	_mats["bubble_stun_core"] = stun_core
+	_mats["foam"] = _make_mat(Color("#f1f5f9"), 0.95, 0.0)
+	_mats["foam_shade"] = _make_mat(Color("#dbe7f0"), 0.95, 0.0)
+	_mats["can_body"] = _make_plastic(Color("#43a047"))
+	_mats["can_accent"] = _make_plastic(Color("#ffca28"))
+	_mats["he_body"] = _mats["balloon_water"]
+	_mats["flash_body"] = _mats["bubble_stun"]
+
 	# Shared static bot materials
 	_mats["bot_pants_ct"] = _make_mat(Color("#1f2c3d"), 0.84, 0.05)
 	_mats["bot_pants_t"] = _make_mat(Color("#36312d"), 0.86, 0.04)
@@ -100,6 +126,11 @@ static func apply_viewmodel_team_theme(team: GameTypes.Team) -> void:
 	var fur: StandardMaterial3D = mats["fp_fur"]
 	var glove: StandardMaterial3D = mats["fp_glove"]
 	var ftip: StandardMaterial3D = mats["fp_finger_tip"]
+	var wg: Dictionary = water_gun_mats("fp")
+	var pal: Dictionary = WATER_GUN_PALETTES[_palette_key_for_team(team)]
+	(wg["body"] as StandardMaterial3D).albedo_color = pal["body"]
+	(wg["accent"] as StandardMaterial3D).albedo_color = pal["accent"]
+	(wg["tip"] as StandardMaterial3D).albedo_color = pal["tip"]
 	if team == GameTypes.Team.CT:
 		# Police Dog: SWAT navy sleeve + black tactical fingerless glove + tan K9 fur fingers
 		sleeve.albedo_color = Color("#1e3552")
@@ -796,137 +827,39 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 	var right_hand: Node3D = null
 	var left_hand: Node3D = null
 
-	if weapon_id == "ak47":
-		# Rounded receiver & domed steel dust cover
-		_add_rbox(root, 0.052, 0.068, 0.34, Vector3(0, 0, -0.04), mats["gunmetal_dark"], Vector3.ZERO, 0.38)
-		_add_capsule(root, 0.023, 0.27, Vector3(0, 0.032, -0.03), mats["gunmetal_steel"], Vector3(PI * 0.5, 0, 0), 20, 6)
-		# Sculpted walnut buttstock with rounded buttpad
-		_add_rbox(root, 0.044, 0.082, 0.24, Vector3(0, -0.02, 0.235), mats["wood_walnut"], Vector3(0.14, 0, 0), 0.44)
-		_add_capsule(root, 0.022, 0.082, Vector3(0, -0.036, 0.345), mats["polymer_black"], Vector3(0.14, 0, 0), 16, 5)
-		# Rounded walnut handguard (lower + upper heatshield)
-		_add_capsule(root, 0.027, 0.235, Vector3(0, -0.008, -0.31), mats["wood_walnut"], Vector3(PI * 0.5, 0, 0), 22, 6)
-		_add_capsule(root, 0.021, 0.185, Vector3(0, 0.024, -0.30), mats["wood_walnut"], Vector3(PI * 0.5, 0, 0), 18, 6)
-		# Ergonomic rounded pistol grip
-		_add_capsule(root, 0.020, 0.115, Vector3(0, -0.078, 0.048), mats["wood_walnut"], Vector3(-0.35, 0, 0), 18, 5)
-		# Smooth fluted barrel, gas tube, slant brake & hooded front sight
-		_add_cyl(root, 0.011, 0.0125, 0.39, Vector3(0, 0.012, -0.52), mats["gunmetal_steel"], PI * 0.5, 22)
-		_add_cyl(root, 0.0095, 0.0095, 0.22, Vector3(0, 0.033, -0.36), mats["gunmetal_dark"], PI * 0.5, 18)
-		_add_cyl(root, 0.015, 0.013, 0.045, Vector3(0, 0.012, -0.71), mats["gunmetal_dark"], PI * 0.5, 20)
-		_add_torus(root, 0.008, 0.014, Vector3(0, 0.034, -0.65), mats["gunmetal_dark"], Vector3(PI * 0.5, 0, 0), 18, 8)
-		# Smooth curved multi-segment banana magazine
-		_add_rbox(root, 0.030, 0.125, 0.062, Vector3(0, -0.088, -0.108), mats["gunmetal_steel"], Vector3(0.20, 0, 0), 0.42)
-		_add_rbox(root, 0.029, 0.115, 0.058, Vector3(0, -0.185, -0.148), mats["gunmetal_dark"], Vector3(0.46, 0, 0), 0.42)
+	var wg: Dictionary = water_gun_mats("fp")
+	if weapon_id in ["ak47", "m4a1s", "awp", "p90", "nova", "deagle", "usps"]:
+		var built: Dictionary = _build_water_gun(root, weapon_id, wg)
+		slide_or_bolt = built["slide"]
+		muzzle.position = built["muzzle"]
+	if weapon_id == "ak47" or weapon_id == "m4a1s":
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.15, -0.20, 0.32), Vector3(0.024, -0.076, 0.075), Vector3(0.18, 0.12, -1.25), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.22, 0.06), Vector3(-0.026, -0.044, -0.25), Vector3(0.12, -0.36, 0.42), -1.0, "cradle", mats)
-		muzzle.position = Vector3(0.0, 0.012, -0.73)
-	elif weapon_id == "m4a1s":
-		_add_rbox(root, 0.050, 0.066, 0.32, Vector3(0, 0, -0.04), mats["gunmetal_dark"], Vector3.ZERO, 0.38)
-		_add_rbox(root, 0.038, 0.018, 0.36, Vector3(0, 0.041, -0.14), mats["polymer_black"], Vector3.ZERO, 0.40)
-		_add_cyl(root, 0.017, 0.017, 0.22, Vector3(0, 0.012, 0.20), mats["gunmetal_steel"], PI * 0.5, 20)
-		_add_rbox(root, 0.048, 0.072, 0.20, Vector3(0, -0.012, 0.23), mats["polymer_black"], Vector3.ZERO, 0.44)
-		_add_capsule(root, 0.028, 0.245, Vector3(0, 0.004, -0.30), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 22, 6)
-		_add_cyl(root, 0.031, 0.031, 0.022, Vector3(0, 0.004, -0.20), mats["gunmetal_steel"], PI * 0.5, 20)
-		_add_cyl(root, 0.030, 0.030, 0.020, Vector3(0, 0.004, -0.40), mats["gunmetal_steel"], PI * 0.5, 20)
-		_add_capsule(root, 0.019, 0.112, Vector3(0, -0.078, 0.048), mats["polymer_black"], Vector3(-0.32, 0, 0), 18, 5)
-		_add_rbox(root, 0.029, 0.155, 0.056, Vector3(0, -0.108, -0.102), mats["gunmetal_steel"], Vector3(0.08, 0, 0), 0.38)
-		_add_rbox(root, 0.024, 0.022, 0.044, Vector3(0, 0.056, -0.06), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
-		_add_cyl(root, 0.020, 0.020, 0.084, Vector3(0, 0.076, -0.06), mats["gunmetal_dark"], PI * 0.5, 22)
-		_add_cyl(root, 0.016, 0.016, 0.010, Vector3(0, 0.076, -0.10), mats["scope_glass"], PI * 0.5, 18)
-		_add_cyl(root, 0.019, 0.019, 0.27, Vector3(0, 0.008, -0.56), mats["gunmetal_steel"], PI * 0.5, 24)
-		_add_cyl(root, 0.021, 0.021, 0.026, Vector3(0, 0.008, -0.44), mats["gunmetal_dark"], PI * 0.5, 22)
-		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.15, -0.20, 0.32), Vector3(0.024, -0.076, 0.075), Vector3(0.18, 0.12, -1.25), 1.0, "grip", mats)
-		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.22, 0.06), Vector3(-0.026, -0.040, -0.25), Vector3(0.12, -0.36, 0.42), -1.0, "cradle", mats)
-		muzzle.position = Vector3(0.0, 0.008, -0.71)
 	elif weapon_id == "awp":
-		_add_rbox(root, 0.056, 0.076, 0.46, Vector3(0, -0.008, -0.06), mats["awp_olive"], Vector3.ZERO, 0.42)
-		_add_rbox(root, 0.050, 0.090, 0.26, Vector3(0, -0.022, 0.24), mats["awp_olive"], Vector3.ZERO, 0.44)
-		_add_capsule(root, 0.024, 0.14, Vector3(0, 0.032, 0.23), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 18, 5)
-		_add_cyl(root, 0.024, 0.024, 0.24, Vector3(0, 0.036, -0.04), mats["gunmetal_dark"], PI * 0.5, 22)
-		_add_cyl(root, 0.013, 0.016, 0.56, Vector3(0, 0.030, -0.52), mats["gunmetal_steel"], PI * 0.5, 24)
-		_add_rbox(root, 0.028, 0.026, 0.058, Vector3(0, 0.030, -0.80), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
-		_add_torus(root, 0.017, 0.025, Vector3(0, 0.088, -0.12), mats["gunmetal_dark"], Vector3(PI * 0.5, 0, 0), 20, 8)
-		_add_torus(root, 0.017, 0.025, Vector3(0, 0.088, 0.01), mats["gunmetal_dark"], Vector3(PI * 0.5, 0, 0), 20, 8)
-		_add_cyl(root, 0.018, 0.018, 0.30, Vector3(0, 0.090, -0.06), mats["gunmetal_dark"], PI * 0.5, 22)
-		_add_cyl(root, 0.026, 0.018, 0.10, Vector3(0, 0.090, -0.22), mats["gunmetal_dark"], PI * 0.5, 24)
-		_add_cyl(root, 0.023, 0.018, 0.07, Vector3(0, 0.090, 0.09), mats["gunmetal_dark"], PI * 0.5, 22)
-		_add_cyl(root, 0.020, 0.020, 0.010, Vector3(0, 0.090, 0.125), mats["scope_glass"], PI * 0.5, 20)
-		_add_cyl(root, 0.008, 0.008, 0.022, Vector3(0, 0.112, -0.06), mats["gunmetal_steel"], 0.0, 16)
-		var bolt_pivot := Node3D.new()
-		bolt_pivot.position = Vector3(0.030, 0.040, 0.04)
-		_add_cyl(bolt_pivot, 0.0055, 0.0055, 0.042, Vector3(0.012, 0.0, 0.0), mats["chrome_slide"], 0.0, 14).rotation.z = PI * 0.5
-		_add_sphere(bolt_pivot, 0.012, Vector3(0.032, -0.006, 0.0), mats["chrome_slide"], Vector3.ONE, 16, 10)
-		root.add_child(bolt_pivot)
-		slide_or_bolt = bolt_pivot
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.34), Vector3(0.028, -0.064, 0.095), Vector3(0.15, 0.12, -1.25), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.35, -0.23, 0.05), Vector3(-0.028, -0.052, -0.23), Vector3(0.10, -0.35, 0.42), -1.0, "cradle", mats)
-		muzzle.position = Vector3(0.0, 0.030, -0.83)
 	elif weapon_id == "p90":
-		_add_rbox(root, 0.056, 0.090, 0.42, Vector3(0, -0.012, -0.06), mats["polymer_black"], Vector3.ZERO, 0.45)
-		_add_capsule(root, 0.025, 0.30, Vector3(0, 0.042, -0.04), mats["gunmetal_steel"], Vector3(PI * 0.5, 0, 0), 22, 6)
-		_add_rbox(root, 0.040, 0.038, 0.084, Vector3(0, 0.078, -0.12), mats["gunmetal_dark"], Vector3.ZERO, 0.42)
-		_add_cyl(root, 0.013, 0.013, 0.010, Vector3(0, 0.080, -0.16), mats["scope_glass"], PI * 0.5, 18)
-		_add_cyl(root, 0.013, 0.013, 0.15, Vector3(0, 0.008, -0.32), mats["gunmetal_steel"], PI * 0.5, 20)
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.15, -0.19, 0.30), Vector3(0.024, -0.068, 0.05), Vector3(0.16, 0.10, -1.25), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.32, -0.21, 0.06), Vector3(-0.032, -0.052, -0.19), Vector3(0.12, -0.38, 0.46), -1.0, "cradle", mats)
-		muzzle.position = Vector3(0.0, 0.008, -0.41)
 	elif weapon_id == "nova":
-		_add_rbox(root, 0.052, 0.068, 0.28, Vector3(0, 0, -0.02), mats["gunmetal_dark"], Vector3.ZERO, 0.42)
-		_add_rbox(root, 0.044, 0.082, 0.26, Vector3(0, -0.026, 0.23), mats["polymer_black"], Vector3(0.18, 0, 0), 0.45)
-		_add_cyl(root, 0.0155, 0.0155, 0.49, Vector3(0, 0.022, -0.38), mats["gunmetal_steel"], PI * 0.5, 22)
-		_add_cyl(root, 0.0135, 0.0135, 0.42, Vector3(0, -0.008, -0.35), mats["gunmetal_dark"], PI * 0.5, 20)
-		_add_sphere(root, 0.005, Vector3(0, 0.040, -0.61), mats["karambit_accent"], Vector3.ONE, 12, 8)
-		var pump := _add_capsule(root, 0.027, 0.185, Vector3(0, -0.014, -0.32), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 22, 6)
-		slide_or_bolt = pump
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.33), Vector3(0.024, -0.068, 0.09), Vector3(0.16, 0.12, -1.25), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.35, -0.22, 0.05), Vector3(-0.030, -0.052, -0.29), Vector3(0.10, -0.34, 0.44), -1.0, "cradle", mats)
-		muzzle.position = Vector3(0.0, 0.022, -0.64)
 	elif weapon_id == "deagle":
-		_add_rbox(root, 0.044, 0.042, 0.24, Vector3(0, 0.008, -0.10), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
-		slide_or_bolt = _add_rbox(root, 0.046, 0.044, 0.275, Vector3(0, 0.036, -0.112), mats["chrome_slide"], Vector3.ZERO, 0.34)
-		_add_cyl(root, 0.012, 0.012, 0.03, Vector3(0, 0.036, -0.25), mats["gunmetal_dark"], PI * 0.5, 18)
-		_add_capsule(root, 0.022, 0.115, Vector3(0, -0.056, -0.012), mats["polymer_black"], Vector3(-0.28, 0, 0), 18, 5)
-		_add_torus(root, 0.014, 0.020, Vector3(0, -0.020, -0.075), mats["gunmetal_dark"], Vector3(0, 0, PI * 0.5), 16, 8)
-		_add_rbox(root, 0.014, 0.014, 0.018, Vector3(0, 0.062, -0.22), mats["gunmetal_dark"], Vector3.ZERO, 0.35)
-		# Authentic two-hand tactical pistol grip (left support hand wrapping over right)
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.27), Vector3(0.022, -0.058, 0.026), Vector3(0.14, 0.10, -1.28), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.26, -0.22, 0.24), Vector3(-0.026, -0.064, 0.018), Vector3(0.16, -0.22, 1.18), -1.0, "grip", mats)
-		muzzle.position = Vector3(0.0, 0.036, -0.27)
 	elif weapon_id == "usps":
-		_add_rbox(root, 0.038, 0.034, 0.19, Vector3(0, 0.008, -0.08), mats["polymer_black"], Vector3.ZERO, 0.38)
-		slide_or_bolt = _add_rbox(root, 0.040, 0.034, 0.21, Vector3(0, 0.032, -0.09), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
-		_add_cyl(root, 0.0155, 0.0155, 0.185, Vector3(0, 0.026, -0.28), mats["gunmetal_steel"], PI * 0.5, 22)
-		_add_capsule(root, 0.019, 0.102, Vector3(0, -0.050, -0.012), mats["polymer_black"], Vector3(-0.25, 0, 0), 18, 5)
-		_add_torus(root, 0.012, 0.017, Vector3(0, -0.016, -0.068), mats["polymer_black"], Vector3(0, 0, PI * 0.5), 16, 8)
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.27), Vector3(0.020, -0.054, 0.024), Vector3(0.14, 0.10, -1.28), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.26, -0.22, 0.24), Vector3(-0.024, -0.060, 0.016), Vector3(0.16, -0.22, 1.18), -1.0, "grip", mats)
-		muzzle.position = Vector3(0.0, 0.026, -0.39)
 	elif weapon_id == "karambit":
-		_add_capsule(root, 0.016, 0.108, Vector3(0, -0.008, -0.048), mats["polymer_black"], Vector3(0.45, 0, 0), 18, 5)
-		_add_torus(root, 0.012, 0.021, Vector3(0, -0.052, -0.018), mats["karambit_accent"], Vector3(0, 0, PI * 0.5), 22, 10)
-		_add_rbox(root, 0.008, 0.065, 0.030, Vector3(0.0, 0.028, -0.092), mats["blade_titanium"], Vector3(-0.55, 0, 0), 0.42)
-		_add_rbox(root, 0.007, 0.060, 0.026, Vector3(0.0, 0.054, -0.138), mats["blade_titanium"], Vector3(-0.92, 0, 0), 0.42)
-		_add_rbox(root, 0.006, 0.054, 0.021, Vector3(0.0, 0.066, -0.182), mats["blade_titanium"], Vector3(-1.35, 0, 0), 0.42)
-		_add_rbox(root, 0.005, 0.044, 0.014, Vector3(0.0, 0.056, -0.218), mats["blade_titanium"], Vector3(-1.82, 0, 0), 0.42)
+		_build_melee_pair(root)
+		set_melee_team(root, team)
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.25), Vector3(0.018, -0.032, 0.010), Vector3(0.25, 0.15, -1.35), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.42, -0.22, 0.14), Vector3(-0.26, -0.055, -0.12), Vector3(0.18, -0.45, 0.65), -1.0, "open", mats)
 		muzzle.position = Vector3(0.0, 0.02, -0.25)
-	elif weapon_id == "he_grenade":
-		_add_sphere(root, 0.046, Vector3(0, 0.005, -0.10), mats["he_body"], Vector3(0.95, 1.24, 0.95), 22, 14)
-		_add_torus(root, 0.040, 0.046, Vector3(0, 0.012, -0.10), mats["grenade_band"], Vector3.ZERO, 20, 8)
-		_add_cyl(root, 0.015, 0.018, 0.032, Vector3(0, 0.068, -0.10), mats["gunmetal_steel"], 0.0, 18)
-		_add_capsule(root, 0.007, 0.075, Vector3(0.036, 0.030, -0.10), mats["gunmetal_steel"], Vector3(0, 0, -0.35), 12, 4)
-		_add_torus(root, 0.012, 0.016, Vector3(-0.024, 0.072, -0.10), mats["chrome_slide"], Vector3(PI * 0.5, 0, 0), 18, 8)
-		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.22), Vector3(0.036, -0.024, -0.045), Vector3(0.18, 0.18, -1.25), 1.0, "grip", mats)
-		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.19, 0.14), Vector3(-0.095, 0.038, -0.065), Vector3(0.10, -0.58, 0.92), -1.0, "open", mats)
-		muzzle.position = Vector3(0.0, 0.02, -0.22)
 	else:
-		_add_capsule(root, 0.040, 0.126, Vector3(0, 0.008, -0.10), mats["flash_body"], Vector3.ZERO, 22, 6)
-		_add_cyl(root, 0.042, 0.042, 0.022, Vector3(0, 0.016, -0.10), mats["grenade_band"], 0.0, 22)
-		_add_cyl(root, 0.016, 0.018, 0.030, Vector3(0, 0.076, -0.10), mats["gunmetal_dark"], 0.0, 18)
-		_add_capsule(root, 0.007, 0.078, Vector3(0.038, 0.036, -0.10), mats["gunmetal_steel"], Vector3(0, 0, -0.18), 12, 4)
-		_add_torus(root, 0.012, 0.016, Vector3(-0.024, 0.078, -0.10), mats["chrome_slide"], Vector3(PI * 0.5, 0, 0), 18, 8)
+		_build_bubble_item(root, weapon_id, Vector3(0, 0.012, -0.10), 0.048)
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.22), Vector3(0.036, -0.024, -0.045), Vector3(0.18, 0.18, -1.25), 1.0, "grip", mats)
-		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.19, 0.14), Vector3(-0.095, 0.042, -0.065), Vector3(0.10, -0.58, 0.92), -1.0, "open", mats)
+		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.19, 0.14), Vector3(-0.095, 0.040, -0.065), Vector3(0.10, -0.58, 0.92), -1.0, "open", mats)
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
@@ -1270,20 +1203,30 @@ static func build_player_shadow_body(team: GameTypes.Team = GameTypes.Team.CT) -
 		"team": team,
 	}
 
+## Bình tưới khổng lồ (thay cho C4). Giữ các key "led", "led_mat", "ring" để logic nhấp nháy cũ vẫn chạy.
 static func build_c4_bomb() -> Dictionary:
 	var mats := _get_mats()
 	var root := Node3D.new()
-	root.name = "PlantedC4"
+	root.name = "GiantWateringCan"
 
-	_add_rbox(root, 0.30, 0.10, 0.20, Vector3(0.0, 0.05, 0.0), mats["awp_olive"], Vector3.ZERO, 0.25)
-	_add_rbox(root, 0.16, 0.04, 0.12, Vector3(0.0, 0.11, 0.0), mats["polymer_black"], Vector3.ZERO, 0.20)
+	_add_cyl(root, 0.20, 0.22, 0.34, Vector3(0.0, 0.17, 0.0), mats["can_body"], 0.0, 24)
+	_add_cyl(root, 0.205, 0.205, 0.035, Vector3(0.0, 0.33, 0.0), mats["can_accent"], 0.0, 24)
+	_add_cyl(root, 0.225, 0.225, 0.030, Vector3(0.0, 0.03, 0.0), mats["can_accent"], 0.0, 24)
+	_add_cyl(root, 0.11, 0.11, 0.025, Vector3(0.0, 0.345, 0.0), mats["wg_water"], 0.0, 18)
+	var spout := _add_cyl(root, 0.030, 0.045, 0.46, Vector3(0.0, 0.0, 0.0), mats["can_body"], 0.0, 14)
+	spout.position = Vector3(0.0, 0.30, 0.32)
+	spout.rotation = Vector3(0.95, 0.0, 0.0)
+	var rose := _add_cyl(root, 0.075, 0.035, 0.06, Vector3.ZERO, mats["can_accent"], 0.0, 16)
+	rose.position = Vector3(0.0, 0.47, 0.50)
+	rose.rotation = Vector3(0.95, 0.0, 0.0)
+	_add_torus(root, 0.12, 0.155, Vector3(0.0, 0.40, -0.06), mats["can_accent"], Vector3(0.0, PI * 0.5, PI * 0.5), 22, 8)
 	var led_mat := StandardMaterial3D.new()
 	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	led_mat.albedo_color = Color("#ff3b30")
-	var led := _add_sphere(root, 0.028, Vector3(0.05, 0.135, 0.02), led_mat, Vector3.ONE, 10, 6)
+	led_mat.albedo_color = Color("#38bdf8")
+	var led := _add_sphere(root, 0.035, Vector3(0.0, 0.22, 0.215), led_mat, Vector3.ONE, 10, 6)
 	led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	var ring := _add_torus(root, 0.36, 0.42, Vector3(0.0, 0.025, 0.0), led_mat, Vector3.ZERO, 20, 6)
+	var ring := _add_torus(root, 0.46, 0.52, Vector3(0.0, 0.025, 0.0), led_mat, Vector3.ZERO, 24, 6)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	return {
@@ -1294,20 +1237,9 @@ static func build_c4_bomb() -> Dictionary:
 	}
 
 static func build_grenade_projectile(kind: String) -> Node3D:
-	var mats := _get_mats()
 	var mesh := Node3D.new()
-	var body := MeshInstance3D.new()
-	body.mesh = _get_cyl_mesh(0.06, 0.06, 0.14, 10)
-	body.material_override = mats["he_body"] if kind == "he_grenade" else mats["flash_body"]
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.add_child(body)
-
-	var band := MeshInstance3D.new()
-	band.mesh = _get_cyl_mesh(0.064, 0.064, 0.03, 10)
-	band.material_override = mats["he_band_glow"] if kind == "he_grenade" else mats["flash_band_glow"]
-	band.position.y = 0.02
-	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.add_child(band)
+	_build_bubble_item(mesh, kind, Vector3.ZERO, 0.075)
+	_set_shadow_mode(mesh, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	return mesh
 
 static func build_world_weapon_pickup(weapon_id: String) -> Node3D:
@@ -1324,43 +1256,12 @@ static func build_world_weapon_pickup(weapon_id: String) -> Node3D:
 	gun.rotation = Vector3(0.0, 0.0, PI * 0.42)
 	root.add_child(gun)
 
-	if weapon_id == "awp":
-		_add_rbox(gun, 0.062, 0.088, 0.62, Vector3(0, 0, -0.04), mats["awp_olive"], Vector3.ZERO, 0.40)
-		_add_rbox(gun, 0.056, 0.098, 0.28, Vector3(0, -0.018, 0.30), mats["awp_olive"], Vector3.ZERO, 0.42)
-		_add_cyl(gun, 0.015, 0.018, 0.64, Vector3(0, 0.024, -0.58), mats["gunmetal_steel"], PI * 0.5, 14)
-		_add_cyl(gun, 0.024, 0.020, 0.32, Vector3(0, 0.095, -0.05), mats["gunmetal_dark"], PI * 0.5, 14)
-		_add_cyl(gun, 0.021, 0.021, 0.012, Vector3(0, 0.095, -0.21), mats["scope_glass"], PI * 0.5, 12)
-	elif weapon_id == "ak47":
-		_add_rbox(gun, 0.058, 0.078, 0.42, Vector3(0, 0, -0.04), mats["gunmetal_dark"], Vector3.ZERO, 0.38)
-		_add_rbox(gun, 0.050, 0.088, 0.26, Vector3(0, -0.02, 0.26), mats["wood_walnut"], Vector3(0.12, 0, 0), 0.42)
-		_add_capsule(gun, 0.030, 0.25, Vector3(0, 0.0, -0.32), mats["wood_walnut"], Vector3(PI * 0.5, 0, 0), 14, 5)
-		_add_cyl(gun, 0.013, 0.014, 0.42, Vector3(0, 0.016, -0.56), mats["gunmetal_steel"], PI * 0.5, 12)
-		_add_rbox(gun, 0.034, 0.19, 0.068, Vector3(0, -0.12, -0.12), mats["gunmetal_steel"], Vector3(0.30, 0, 0), 0.40)
-	elif weapon_id == "m4a1s":
-		_add_rbox(gun, 0.056, 0.076, 0.40, Vector3(0, 0, -0.04), mats["gunmetal_dark"], Vector3.ZERO, 0.38)
-		_add_rbox(gun, 0.052, 0.078, 0.22, Vector3(0, -0.01, 0.25), mats["polymer_black"], Vector3.ZERO, 0.42)
-		_add_capsule(gun, 0.030, 0.26, Vector3(0, 0.005, -0.32), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 14, 5)
-		_add_cyl(gun, 0.021, 0.021, 0.30, Vector3(0, 0.010, -0.58), mats["gunmetal_steel"], PI * 0.5, 14)
-		_add_rbox(gun, 0.032, 0.16, 0.060, Vector3(0, -0.11, -0.11), mats["gunmetal_steel"], Vector3(0.08, 0, 0), 0.38)
-		_add_cyl(gun, 0.020, 0.020, 0.085, Vector3(0, 0.076, -0.05), mats["gunmetal_dark"], PI * 0.5, 12)
-	elif weapon_id == "p90":
-		_add_rbox(gun, 0.062, 0.098, 0.48, Vector3(0, 0, -0.04), mats["polymer_black"], Vector3.ZERO, 0.44)
-		_add_capsule(gun, 0.026, 0.32, Vector3(0, 0.05, -0.04), mats["gunmetal_steel"], Vector3(PI * 0.5, 0, 0), 14, 5)
-		_add_cyl(gun, 0.015, 0.015, 0.16, Vector3(0, 0.01, -0.34), mats["gunmetal_steel"], PI * 0.5, 12)
-	elif weapon_id == "nova":
-		_add_rbox(gun, 0.058, 0.076, 0.34, Vector3(0, 0, -0.02), mats["gunmetal_dark"], Vector3.ZERO, 0.40)
-		_add_rbox(gun, 0.050, 0.088, 0.26, Vector3(0, -0.024, 0.24), mats["polymer_black"], Vector3(0.16, 0, 0), 0.44)
-		_add_cyl(gun, 0.017, 0.017, 0.54, Vector3(0, 0.022, -0.40), mats["gunmetal_steel"], PI * 0.5, 14)
-		_add_capsule(gun, 0.029, 0.20, Vector3(0, -0.014, -0.34), mats["polymer_black"], Vector3(PI * 0.5, 0, 0), 14, 5)
-	elif weapon_id == "deagle":
-		_add_rbox(gun, 0.048, 0.050, 0.28, Vector3(0, 0.01, -0.06), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
-		_add_rbox(gun, 0.052, 0.048, 0.32, Vector3(0, 0.04, -0.08), mats["chrome_slide"], Vector3.ZERO, 0.34)
-		_add_capsule(gun, 0.024, 0.13, Vector3(0, -0.06, 0.03), mats["polymer_black"], Vector3(-0.28, 0, 0), 12, 4)
+	if weapon_id == "karambit":
+		_build_melee_pair(gun)
+	elif GameTypes.WEAPONS.has(weapon_id) and GameTypes.WEAPONS[weapon_id]["category"] == GameTypes.WeaponCategory.GRENADE:
+		_build_bubble_item(gun, weapon_id, Vector3.ZERO, 0.07)
 	else:
-		_add_rbox(gun, 0.042, 0.040, 0.22, Vector3(0, 0.01, -0.04), mats["polymer_black"], Vector3.ZERO, 0.38)
-		_add_rbox(gun, 0.044, 0.038, 0.24, Vector3(0, 0.036, -0.05), mats["gunmetal_dark"], Vector3.ZERO, 0.36)
-		_add_cyl(gun, 0.017, 0.017, 0.20, Vector3(0, 0.030, -0.25), mats["gunmetal_steel"], PI * 0.5, 12)
-		_add_capsule(gun, 0.020, 0.11, Vector3(0, -0.052, 0.03), mats["polymer_black"], Vector3(-0.25, 0, 0), 12, 4)
+		_build_water_gun(gun, weapon_id, water_gun_mats("neutral"))
 
 	return root
 
@@ -1645,32 +1546,17 @@ static func build_bot_rig_procedural(bot_id: String, archetype: GameTypes.BotArc
 	arm_r.add_child(gun_root)
 
 	var is_sniper: bool = (archetype == GameTypes.BotArchetype.SNIPER)
-	var body_mat: Material = mats["awp_olive"] if is_sniper else (mats["gunmetal_dark"] if is_ct else mats["wood_walnut"])
-	# Contoured buttstock nestled squarely against right shoulder pocket (reaches back to z=-0.34 in gun space -> z=+0.01 at shoulder!)
-	_add_rbox(gun_root, 0.046, 0.092, 0.25, Vector3(0.0, -0.016, -0.23), body_mat, Vector3(-0.07, 0.0, 0.0), 0.42)
-	_add_capsule(gun_root, 0.022, 0.088, Vector3(0.0, -0.024, -0.345), mats["polymer_black"], Vector3(-0.07, 0.0, 0.0), 14, 5)
-	# Sleek receiver & top tactical rail
-	_add_rbox(gun_root, 0.056, 0.076, 0.38, Vector3(0.0, 0.002, 0.04), mats["awp_olive"] if is_sniper else mats["gunmetal_dark"], Vector3.ZERO, 0.40)
-	_add_rbox(gun_root, 0.036, 0.016, 0.36, Vector3(0.0, 0.044, 0.09), mats["polymer_black"], Vector3.ZERO, 0.38)
-	# Ergonomic pistol grip
-	_add_capsule(gun_root, 0.021, 0.112, Vector3(0.0, -0.078, -0.068), mats["polymer_black"], Vector3(0.32, 0.0, 0.0), 16, 5)
-	# Curved tactical magazine
-	_add_rbox(gun_root, 0.032, 0.148, 0.060, Vector3(0.0, -0.102, 0.115), mats["gunmetal_steel"], Vector3(-0.22, 0.0, 0.0), 0.40)
-	# Sculpted handguard + fluted barrel + muzzle brake/suppressor
-	_add_capsule(gun_root, 0.027, 0.25, Vector3(0.0, 0.002, 0.31), body_mat, Vector3(PI * 0.5, 0.0, 0.0), 18, 5)
-	_add_cyl(gun_root, 0.014, 0.016, 0.56 if is_sniper else 0.36, Vector3(0.0, 0.012, 0.62 if is_sniper else 0.54), mats["gunmetal_steel"], PI * 0.5, 18)
-	_add_cyl(gun_root, 0.018, 0.017, 0.05, Vector3(0.0, 0.012, 0.90 if is_sniper else 0.72), mats["gunmetal_dark"], PI * 0.5, 16)
-	if is_sniper:
-		_add_cyl(gun_root, 0.024, 0.020, 0.28, Vector3(0.0, 0.074, 0.08), mats["gunmetal_dark"], PI * 0.5, 18)
-		_add_cyl(gun_root, 0.020, 0.020, 0.012, Vector3(0.0, 0.074, 0.22), mats["scope_glass"], PI * 0.5, 16)
-	else:
-		# Compact red-dot optic / reflex sight
-		_add_cyl(gun_root, 0.018, 0.018, 0.075, Vector3(0.0, 0.068, 0.06), mats["gunmetal_dark"], PI * 0.5, 16)
-		_add_cyl(gun_root, 0.014, 0.014, 0.010, Vector3(0.0, 0.068, 0.098), mats["scope_glass"], PI * 0.5, 14)
+	# Súng nước của bot: dựng dọc -Z rồi xoay 180 độ để nòng hướng +Z như rig cũ.
+	var water_gun := Node3D.new()
+	water_gun.name = "BotWaterGun"
+	water_gun.rotation = Vector3(0.0, PI, 0.0)
+	gun_root.add_child(water_gun)
+	var bot_wg: Dictionary = _build_water_gun(water_gun, "awp" if is_sniper else ("m4a1s" if is_ct else "ak47"), water_gun_mats(_palette_key_for_team(team)))
+	var bot_muzzle: Vector3 = bot_wg["muzzle"]
 
 	var muzzle_point := Node3D.new()
 	muzzle_point.name = "MuzzlePoint"
-	muzzle_point.position = Vector3(0.0, 0.012, 0.93 if is_sniper else 0.75)
+	muzzle_point.position = Vector3(-bot_muzzle.x, bot_muzzle.y, -bot_muzzle.z)
 	gun_root.add_child(muzzle_point)
 
 	# Compute EXACT 3D grip & handguard anchor coordinates directly in `arm_r` space!
@@ -1766,3 +1652,231 @@ static func build_bot_rig_procedural(bot_id: String, archetype: GameTypes.BotArc
 		"contact_shadow": contact_shadow,
 		"species": "dog" if is_ct else "cat",
 	}
+
+# ---------------------------------------------------------------------------
+# Water Cat Dog: súng nước, vũ khí cận chiến, bong bóng và bình tưới
+# ---------------------------------------------------------------------------
+
+const WATER_GUN_PALETTES: Dictionary = {
+	"dog": {"body": Color("#ff7043"), "accent": Color("#ffca28"), "tip": Color("#e53935")},
+	"cat": {"body": Color("#ec407a"), "accent": Color("#26c6da"), "tip": Color("#7e57c2")},
+	"neutral": {"body": Color("#42a5f5"), "accent": Color("#ffee58"), "tip": Color("#ef5350")},
+}
+
+static func _make_plastic(col: Color) -> StandardMaterial3D:
+	var m := _make_mat(col, 0.32, 0.0)
+	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	return m
+
+static func _make_clear(col: Color, alpha: float, emission: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(col.r, col.g, col.b, alpha)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.06
+	m.metallic = 0.0
+	if emission_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission
+		m.emission_energy_multiplier = emission_energy
+	return m
+
+static func _palette_key_for_team(team: GameTypes.Team) -> String:
+	return "dog" if team == GameTypes.Team.CT else "cat"
+
+## Bộ vật liệu súng nước: "fp" là bộ đổi màu theo phe cho góc nhìn thứ nhất, còn lại là bộ màu cố định.
+static func water_gun_mats(palette: String) -> Dictionary:
+	var mats := _get_mats()
+	var key := "wg_set_" + palette
+	if mats.has(key):
+		return mats[key]
+	var pal: Dictionary = WATER_GUN_PALETTES["dog" if palette == "fp" else palette]
+	var wset := {
+		"body": _make_plastic(pal["body"]),
+		"accent": _make_plastic(pal["accent"]),
+		"tip": _make_plastic(pal["tip"]),
+		"tank": mats["wg_tank"],
+		"water": mats["wg_water"],
+		"dark": mats["wg_dark"],
+		"glass": mats["scope_glass"],
+	}
+	mats[key] = wset
+	return wset
+
+## Dựng thân súng nước dọc trục -Z (giống hệ tọa độ view model cũ). Trả về điểm đầu nòng và phần chuyển động.
+static func _build_water_gun(parent: Node3D, weapon_id: String, m: Dictionary) -> Dictionary:
+	var slide: Node3D = null
+	var muzzle := Vector3(0.0, 0.010, -0.65)
+	var X := Vector3(PI * 0.5, 0, 0)
+	match weapon_id:
+		"ak47":
+			_add_capsule(parent, 0.040, 0.36, Vector3(0, 0, -0.06), m["body"], X, 22, 6)
+			_add_rbox(parent, 0.046, 0.072, 0.16, Vector3(0, -0.014, 0.20), m["body"], Vector3(0.10, 0, 0), 0.42)
+			_add_rbox(parent, 0.050, 0.090, 0.030, Vector3(0, -0.022, 0.29), m["accent"], Vector3(0.10, 0, 0), 0.40)
+			_add_capsule(parent, 0.050, 0.21, Vector3(0, 0.078, -0.07), m["tank"], X, 22, 8)
+			_add_capsule(parent, 0.041, 0.19, Vector3(0, 0.071, -0.07), m["water"], X, 18, 6)
+			_add_cyl(parent, 0.020, 0.020, 0.020, Vector3(0, 0.132, -0.03), m["tip"], 0.0, 16)
+			_add_cyl(parent, 0.012, 0.012, 0.040, Vector3(0, 0.040, -0.07), m["accent"], 0.0, 12)
+			_add_cyl(parent, 0.014, 0.014, 0.36, Vector3(0, 0.010, -0.42), m["accent"], PI * 0.5, 18)
+			_add_cyl(parent, 0.018, 0.024, 0.050, Vector3(0, 0.010, -0.61), m["tip"], PI * 0.5, 18)
+			_add_cyl(parent, 0.006, 0.006, 0.020, Vector3(0, 0.010, -0.64), m["dark"], PI * 0.5, 10)
+			_add_capsule(parent, 0.025, 0.17, Vector3(0, -0.032, -0.30), m["accent"], X, 18, 5)
+			for i in range(3):
+				_add_torus(parent, 0.022, 0.029, Vector3(0, -0.032, -0.35 + 0.05 * i), m["tip"], X, 18, 6)
+			_add_rbox(parent, 0.032, 0.105, 0.042, Vector3(0, -0.078, 0.045), m["accent"], Vector3(-0.35, 0, 0), 0.40)
+			_add_torus(parent, 0.012, 0.017, Vector3(0, -0.046, -0.005), m["tip"], Vector3(0, 0, PI * 0.5), 14, 6)
+			muzzle = Vector3(0.0, 0.010, -0.65)
+		"m4a1s":
+			_add_capsule(parent, 0.037, 0.34, Vector3(0, 0, -0.05), m["body"], X, 22, 6)
+			_add_rbox(parent, 0.042, 0.068, 0.18, Vector3(0, -0.010, 0.20), m["body"], Vector3.ZERO, 0.44)
+			_add_rbox(parent, 0.046, 0.082, 0.028, Vector3(0, -0.012, 0.30), m["accent"], Vector3.ZERO, 0.40)
+			_add_capsule(parent, 0.040, 0.17, Vector3(0, 0.068, 0.03), m["tank"], X, 20, 8)
+			_add_capsule(parent, 0.032, 0.15, Vector3(0, 0.062, 0.03), m["water"], X, 16, 6)
+			_add_cyl(parent, 0.016, 0.016, 0.018, Vector3(0, 0.112, 0.06), m["tip"], 0.0, 14)
+			_add_cyl(parent, 0.016, 0.016, 0.050, Vector3(0, 0.062, -0.12), m["dark"], PI * 0.5, 14)
+			_add_cyl(parent, 0.013, 0.013, 0.010, Vector3(0, 0.062, -0.148), m["glass"], PI * 0.5, 14)
+			_add_cyl(parent, 0.016, 0.016, 0.26, Vector3(0, 0.008, -0.36), m["accent"], PI * 0.5, 18)
+			_add_cyl(parent, 0.028, 0.028, 0.17, Vector3(0, 0.008, -0.58), m["tip"], PI * 0.5, 22)
+			_add_torus(parent, 0.026, 0.031, Vector3(0, 0.008, -0.52), m["accent"], X, 20, 6)
+			_add_torus(parent, 0.026, 0.031, Vector3(0, 0.008, -0.64), m["accent"], X, 20, 6)
+			_add_capsule(parent, 0.026, 0.19, Vector3(0, -0.030, -0.28), m["accent"], X, 18, 5)
+			_add_rbox(parent, 0.030, 0.100, 0.040, Vector3(0, -0.076, 0.045), m["accent"], Vector3(-0.32, 0, 0), 0.40)
+			_add_torus(parent, 0.012, 0.017, Vector3(0, -0.044, -0.005), m["tip"], Vector3(0, 0, PI * 0.5), 14, 6)
+			muzzle = Vector3(0.0, 0.008, -0.69)
+		"awp":
+			_add_capsule(parent, 0.042, 0.50, Vector3(0, -0.004, -0.06), m["body"], X, 22, 6)
+			_add_rbox(parent, 0.048, 0.092, 0.24, Vector3(0, -0.022, 0.25), m["body"], Vector3.ZERO, 0.44)
+			_add_rbox(parent, 0.052, 0.10, 0.030, Vector3(0, -0.026, 0.38), m["accent"], Vector3.ZERO, 0.40)
+			_add_capsule(parent, 0.038, 0.15, Vector3(0, 0.070, 0.20), m["tank"], X, 20, 8)
+			_add_capsule(parent, 0.030, 0.13, Vector3(0, 0.064, 0.20), m["water"], X, 16, 6)
+			_add_cyl(parent, 0.013, 0.015, 0.54, Vector3(0, 0.022, -0.55), m["accent"], PI * 0.5, 20)
+			_add_cyl(parent, 0.020, 0.026, 0.050, Vector3(0, 0.022, -0.82), m["tip"], PI * 0.5, 18)
+			_add_cyl(parent, 0.019, 0.019, 0.30, Vector3(0, 0.090, -0.06), m["dark"], PI * 0.5, 20)
+			_add_cyl(parent, 0.027, 0.019, 0.090, Vector3(0, 0.090, -0.22), m["tip"], PI * 0.5, 20)
+			_add_cyl(parent, 0.023, 0.019, 0.060, Vector3(0, 0.090, 0.09), m["tip"], PI * 0.5, 20)
+			_add_cyl(parent, 0.021, 0.021, 0.010, Vector3(0, 0.090, 0.12), m["glass"], PI * 0.5, 18)
+			_add_rbox(parent, 0.014, 0.040, 0.020, Vector3(0, 0.060, -0.10), m["dark"], Vector3.ZERO, 0.35)
+			_add_rbox(parent, 0.014, 0.040, 0.020, Vector3(0, 0.060, 0.02), m["dark"], Vector3.ZERO, 0.35)
+			_add_capsule(parent, 0.020, 0.11, Vector3(0, -0.078, 0.085), m["accent"], Vector3(-0.35, 0, 0), 16, 5)
+			var bolt := Node3D.new()
+			bolt.position = Vector3(0.034, 0.030, 0.05)
+			_add_cyl(bolt, 0.0065, 0.0065, 0.040, Vector3(0.014, 0.0, 0.0), m["accent"], 0.0, 12).rotation.z = PI * 0.5
+			_add_sphere(bolt, 0.014, Vector3(0.034, -0.004, 0.0), m["tip"], Vector3.ONE, 14, 8)
+			parent.add_child(bolt)
+			slide = bolt
+			muzzle = Vector3(0.0, 0.022, -0.85)
+		"p90":
+			_add_rbox(parent, 0.062, 0.088, 0.40, Vector3(0, -0.012, -0.06), m["body"], Vector3.ZERO, 0.46)
+			_add_sphere(parent, 0.064, Vector3(0, 0.082, 0.02), m["tank"], Vector3(0.9, 0.85, 1.25), 22, 12)
+			_add_sphere(parent, 0.054, Vector3(0, 0.074, 0.02), m["water"], Vector3(0.9, 0.8, 1.25), 18, 10)
+			_add_cyl(parent, 0.018, 0.018, 0.020, Vector3(0, 0.140, 0.04), m["tip"], 0.0, 14)
+			_add_rbox(parent, 0.050, 0.020, 0.30, Vector3(0, 0.032, -0.10), m["accent"], Vector3.ZERO, 0.40)
+			_add_cyl(parent, 0.015, 0.015, 0.14, Vector3(0, 0.008, -0.32), m["accent"], PI * 0.5, 16)
+			_add_cyl(parent, 0.020, 0.024, 0.040, Vector3(0, 0.008, -0.40), m["tip"], PI * 0.5, 16)
+			_add_capsule(parent, 0.020, 0.10, Vector3(0, -0.070, 0.04), m["accent"], Vector3(-0.30, 0, 0), 16, 5)
+			_add_torus(parent, 0.013, 0.018, Vector3(0, -0.060, -0.03), m["tip"], Vector3(0, 0, PI * 0.5), 14, 6)
+			muzzle = Vector3(0.0, 0.008, -0.42)
+		"nova":
+			_add_rbox(parent, 0.056, 0.070, 0.28, Vector3(0, 0, -0.02), m["body"], Vector3.ZERO, 0.44)
+			_add_rbox(parent, 0.046, 0.080, 0.24, Vector3(0, -0.024, 0.22), m["body"], Vector3(0.16, 0, 0), 0.45)
+			_add_rbox(parent, 0.050, 0.090, 0.030, Vector3(0, -0.040, 0.33), m["accent"], Vector3(0.16, 0, 0), 0.40)
+			_add_capsule(parent, 0.034, 0.16, Vector3(0, 0.064, -0.02), m["tank"], X, 18, 8)
+			_add_capsule(parent, 0.027, 0.14, Vector3(0, 0.059, -0.02), m["water"], X, 14, 6)
+			_add_cyl(parent, 0.019, 0.019, 0.42, Vector3(0, 0.020, -0.38), m["accent"], PI * 0.5, 20)
+			_add_rbox(parent, 0.090, 0.026, 0.060, Vector3(0, 0.020, -0.61), m["tip"], Vector3.ZERO, 0.45)
+			for i in range(5):
+				_add_cyl(parent, 0.005, 0.005, 0.012, Vector3(-0.032 + 0.016 * i, 0.020, -0.643), m["dark"], PI * 0.5, 8)
+			slide = _add_capsule(parent, 0.029, 0.19, Vector3(0, -0.016, -0.32), m["accent"], X, 20, 6)
+			_add_capsule(parent, 0.020, 0.11, Vector3(0, -0.070, 0.07), m["accent"], Vector3(-0.30, 0, 0), 16, 5)
+			muzzle = Vector3(0.0, 0.020, -0.65)
+		"deagle":
+			_add_rbox(parent, 0.050, 0.050, 0.22, Vector3(0, 0.006, -0.10), m["body"], Vector3.ZERO, 0.42)
+			slide = _add_rbox(parent, 0.044, 0.028, 0.20, Vector3(0, 0.040, -0.11), m["accent"], Vector3.ZERO, 0.42)
+			_add_sphere(parent, 0.040, Vector3(0, 0.090, -0.07), m["tank"], Vector3(1.0, 0.9, 1.2), 18, 10)
+			_add_sphere(parent, 0.032, Vector3(0, 0.084, -0.07), m["water"], Vector3(1.0, 0.85, 1.2), 14, 8)
+			_add_cyl(parent, 0.013, 0.013, 0.016, Vector3(0, 0.130, -0.06), m["tip"], 0.0, 12)
+			_add_cyl(parent, 0.017, 0.022, 0.050, Vector3(0, 0.010, -0.235), m["tip"], PI * 0.5, 16)
+			_add_capsule(parent, 0.023, 0.115, Vector3(0, -0.056, -0.012), m["accent"], Vector3(-0.28, 0, 0), 16, 5)
+			_add_torus(parent, 0.014, 0.020, Vector3(0, -0.022, -0.075), m["tip"], Vector3(0, 0, PI * 0.5), 14, 6)
+			muzzle = Vector3(0.0, 0.010, -0.27)
+		"usps":
+			_add_rbox(parent, 0.040, 0.036, 0.18, Vector3(0, 0.008, -0.08), m["body"], Vector3.ZERO, 0.42)
+			slide = _add_rbox(parent, 0.036, 0.024, 0.17, Vector3(0, 0.032, -0.09), m["accent"], Vector3.ZERO, 0.42)
+			_add_capsule(parent, 0.020, 0.10, Vector3(0, 0.060, -0.05), m["tank"], X, 14, 6)
+			_add_capsule(parent, 0.015, 0.085, Vector3(0, 0.057, -0.05), m["water"], X, 12, 5)
+			_add_cyl(parent, 0.011, 0.011, 0.19, Vector3(0, 0.024, -0.28), m["tip"], PI * 0.5, 14)
+			_add_torus(parent, 0.010, 0.014, Vector3(0, 0.024, -0.22), m["accent"], X, 14, 6)
+			_add_torus(parent, 0.010, 0.014, Vector3(0, 0.024, -0.34), m["accent"], X, 14, 6)
+			_add_capsule(parent, 0.019, 0.102, Vector3(0, -0.050, -0.012), m["accent"], Vector3(-0.25, 0, 0), 16, 5)
+			_add_torus(parent, 0.012, 0.017, Vector3(0, -0.016, -0.068), m["tip"], Vector3(0, 0, PI * 0.5), 14, 6)
+			muzzle = Vector3(0.0, 0.024, -0.39)
+	return {"muzzle": muzzle, "slide": slide}
+
+## Xương (phe chó) và khô cá dài (phe mèo) dựng sẵn trong cùng 1 view model, đổi hiện/ẩn theo phe.
+static func _build_melee_pair(parent: Node3D) -> void:
+	var mats := _get_mats()
+	var bone := Node3D.new()
+	bone.name = "MeleeBone"
+	bone.position = Vector3(0.0, 0.0, -0.04)
+	bone.rotation = Vector3(0.45, 0.0, 0.0)
+	parent.add_child(bone)
+	_add_capsule(bone, 0.016, 0.22, Vector3(0, 0, -0.10), mats["bone_white"], Vector3(PI * 0.5, 0, 0), 16, 5)
+	for z in [0.0, -0.20]:
+		_add_sphere(bone, 0.022, Vector3(0.015, 0, z), mats["bone_white"], Vector3.ONE, 14, 8)
+		_add_sphere(bone, 0.022, Vector3(-0.015, 0, z), mats["bone_white"], Vector3.ONE, 14, 8)
+
+	var fish := Node3D.new()
+	fish.name = "MeleeFish"
+	fish.position = Vector3(0.0, 0.0, -0.03)
+	fish.rotation = Vector3(0.45, 0.0, 1.15)
+	parent.add_child(fish)
+	_add_sphere(fish, 0.05, Vector3(0, 0, -0.13), mats["fish_dried"], Vector3(0.32, 0.72, 2.4), 18, 10)
+	_add_rbox(fish, 0.006, 0.060, 0.045, Vector3(0, 0, 0.0), mats["fish_dried_dark"], Vector3(0, 0, 0), 0.30)
+	_add_rbox(fish, 0.005, 0.022, 0.06, Vector3(0, 0.030, -0.13), mats["fish_dried_dark"], Vector3.ZERO, 0.30)
+	for i in range(4):
+		_add_rbox(fish, 0.0175, 0.050, 0.004, Vector3(0, 0, -0.07 - 0.035 * i), mats["fish_dried_dark"], Vector3.ZERO, 0.30)
+	_add_sphere(fish, 0.006, Vector3(0.012, 0.008, -0.235), mats["wg_dark"], Vector3.ONE, 8, 6)
+	_add_sphere(fish, 0.006, Vector3(-0.012, 0.008, -0.235), mats["wg_dark"], Vector3.ONE, 8, 6)
+
+static func set_melee_team(vm_root: Node3D, team: GameTypes.Team) -> void:
+	var bone: Node3D = vm_root.get_node_or_null("MeleeBone")
+	var fish: Node3D = vm_root.get_node_or_null("MeleeFish")
+	if bone != null:
+		bone.visible = (team == GameTypes.Team.CT)
+	if fish != null:
+		fish.visible = (team != GameTypes.Team.CT)
+
+static func _build_bubble_item(parent: Node3D, kind: String, center: Vector3, size: float) -> void:
+	var mats := _get_mats()
+	match kind:
+		"he_grenade":
+			_add_sphere(parent, size, center, mats["balloon_water"], Vector3(1.0, 1.12, 1.0), 22, 14)
+			_add_cyl(parent, size * 0.10, size * 0.26, size * 0.28, center + Vector3(0, size * 1.20, 0), mats["balloon_knot"], 0.0, 12)
+			_add_sphere(parent, size * 0.14, center + Vector3(0, size * 1.38, 0), mats["balloon_knot"], Vector3.ONE, 10, 6)
+			_add_sphere(parent, size * 0.18, center + Vector3(-size * 0.42, size * 0.48, size * 0.55), mats["bubble_shine"], Vector3.ONE, 10, 6)
+		"flashbang":
+			_add_sphere(parent, size, center, mats["bubble_stun"], Vector3.ONE, 22, 14)
+			_add_sphere(parent, size * 0.36, center, mats["bubble_stun_core"], Vector3.ONE, 14, 8)
+			_add_torus(parent, size * 0.92, size * 1.0, center, mats["bubble_shine"], Vector3(PI * 0.5, 0, 0), 22, 6)
+			_add_sphere(parent, size * 0.16, center + Vector3(-size * 0.45, size * 0.45, size * 0.5), mats["bubble_shine"], Vector3.ONE, 10, 6)
+		_:
+			_add_sphere(parent, size * 0.78, center, mats["foam"], Vector3.ONE, 18, 10)
+			_add_sphere(parent, size * 0.58, center + Vector3(size * 0.62, size * 0.30, 0.0), mats["foam"], Vector3.ONE, 14, 8)
+			_add_sphere(parent, size * 0.52, center + Vector3(-size * 0.55, size * 0.36, size * 0.18), mats["foam"], Vector3.ONE, 14, 8)
+			_add_sphere(parent, size * 0.48, center + Vector3(0.0, size * 0.72, -size * 0.10), mats["foam"], Vector3.ONE, 14, 8)
+
+## Đám bọt của Bong Bóng Khói (khối cầu bọt dày, che tầm nhìn).
+static func build_smoke_cloud(radius: float) -> Node3D:
+	var mats := _get_mats()
+	var root := Node3D.new()
+	root.name = "SmokeBubbleCloud"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7331
+	_add_sphere(root, radius * 0.62, Vector3.ZERO, mats["foam"], Vector3(1.0, 0.82, 1.0), 20, 12)
+	for i in range(16):
+		var ang: float = float(i) / 16.0 * TAU + rng.randf() * 0.3
+		var ring: float = radius * rng.randf_range(0.30, 0.62)
+		var y: float = radius * rng.randf_range(-0.30, 0.42)
+		var r: float = radius * rng.randf_range(0.28, 0.46)
+		_add_sphere(root, r, Vector3(cos(ang) * ring, y, sin(ang) * ring), mats["foam" if i % 3 != 0 else "foam_shade"], Vector3.ONE, 14, 8)
+	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	return root
