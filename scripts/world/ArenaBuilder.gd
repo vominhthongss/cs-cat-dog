@@ -463,19 +463,6 @@ static func _cardboard_box(g: Node3D, w: float, h: float, d: float) -> void:
 	_add_box(g, Vector3(w + 0.02, h * 0.08, d * 0.22), Vector3(0, h, 0), _smat("#e8d3a8", 0.7))
 	_add_box(g, Vector3(w * 0.22, h * 0.6, d + 0.02), Vector3(-w * 0.22, h * 0.5, 0), _smat("#a87c50", 0.9))
 
-static func _plank_wall(g: Node3D, w: float, h: float, d: float, wood: String, dark: String) -> void:
-	_add_box(g, Vector3(w, h, d * 0.55), Vector3(0, h * 0.5, 0), _smat(dark, 0.9))
-	var along_x := _long_x(w, d)
-	var span: float = w if along_x else d
-	var n: int = maxi(2, int(span / 0.32))
-	var pw: float = span / float(n)
-	for i in range(n):
-		var off: float = -span * 0.5 + pw * (float(i) + 0.5)
-		var ph: float = h * (1.0 if i % 2 == 0 else 0.96)
-		var size := Vector3(pw * 0.86, ph, d) if along_x else Vector3(w, ph, pw * 0.86)
-		var pos := Vector3(off, ph * 0.5, 0) if along_x else Vector3(0, ph * 0.5, off)
-		_add_box(g, size, pos, _smat(wood, 0.85))
-
 static func _tiled_block(g: Node3D, w: float, h: float, d: float, tex: Texture2D, tint: Color, trim: String) -> void:
 	_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _tmat(tex, tint, Vector3(maxf(1.0, maxf(w, d) / 1.2), maxf(1.0, h / 1.2), 1.0), 0.4))
 	_add_box(g, Vector3(w + 0.10, 0.12, d + 0.10), Vector3(0, h - 0.04, 0), _smat(trim, 0.4))
@@ -517,8 +504,8 @@ static func _gable_roof(g: Node3D, w: float, h0: float, rh: float, d: float, mat
 static func _prop_backyard(g: Node3D, kind: String, w: float, h: float, d: float, tint: Color, textures: Dictionary) -> bool:
 	match kind:
 		"wall":
-			_plank_wall(g, w, h, d, "#d7a46b", "#8a5a32")
-			_add_box(g, Vector3(w + 0.06, 0.10, d + 0.06), Vector3(0, h * 0.62, 0), _smat("#a8743f", 0.85))
+			# Khối gỗ liền một màu: tránh z-fighting gây chớp nháy của ván xếp chồng
+			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _smat("#b98352", 0.95))
 		"arch":
 			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _smat("#a8743f", 0.85))
 			for i in range(int(w / 0.8)):

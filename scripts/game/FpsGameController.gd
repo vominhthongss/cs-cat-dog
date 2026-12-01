@@ -2489,7 +2489,8 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 				var mp: Node3D = rig["muzzle_point"]
 				_orient_beam(laser, mp.global_position, target_eye)
 
-			if float(bot["reaction_timer"]) >= float(tuning["reaction_delay"]) and float(bot["fire_cooldown"]) <= 0.0:
+			var facing_err: float = absf(angle_difference(float(bot["yaw"]), target_yaw))
+			if float(bot["reaction_timer"]) >= float(tuning["reaction_delay"]) and float(bot["fire_cooldown"]) <= 0.0 and facing_err <= BOT_FIRE_FACING_TOLERANCE:
 				_fire_bot_weapon(bot, target_id, target_pos, float(tuning["aim_error_rad"]), float(tuning["headshot_chance"]))
 		elif next_state == GameTypes.BotAIState.TAKE_COVER or next_state == GameTypes.BotAIState.RELOAD:
 			var c_timer: float = float(bot["cover_timer"]) - dt
@@ -2611,13 +2612,14 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 			var move_yaw: float = atan2(b_vel.x, b_vel.z)
 			if absf(angle_difference(aim_yaw, move_yaw)) > PI * 0.62:
 				move_yaw = wrapf(move_yaw + PI, -PI, PI)
-			desired_lower_yaw = move_yaw
+			# Giữ thân dưới trong biên độ thân trên xoay bù được, để nòng súng luôn trùng hướng ngắm
+			desired_lower_yaw = aim_yaw + clampf(angle_difference(aim_yaw, move_yaw), -BOT_MAX_HIP_OFFSET, BOT_MAX_HIP_OFFSET)
 		lower_yaw = lerp_angle(lower_yaw, desired_lower_yaw, 1.0 - exp(-7.5 * dt))
 		bot["lower_yaw"] = lower_yaw
 
 		# Torso twist toward aim direction + authentic right-handed bladed tactical FPS stance (left shoulder forward)
 		var bladed_offset: float = -0.24 if is_engaging_now else -0.16
-		var raw_twist: float = clampf(angle_difference(lower_yaw, aim_yaw), -0.82, 0.82)
+		var raw_twist: float = clampf(angle_difference(lower_yaw, aim_yaw), -1.1, 1.1)
 		var smooth_twist: float = lerpf(float(bot.get("torso_twist", bladed_offset)), raw_twist + bladed_offset, 1.0 - exp(-12.0 * dt))
 		bot["torso_twist"] = smooth_twist
 
@@ -2698,6 +2700,9 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 			_finish_round(GameTypes.Team.CT, "banner_bomb_defused")
 	else:
 		_bot_defuse_progress = maxf(0.0, _bot_defuse_progress - dt * 0.5)
+
+const BOT_MAX_HIP_OFFSET: float = 0.55
+const BOT_FIRE_FACING_TOLERANCE: float = 0.14
 
 func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, aim_error_rad: float, headshot_chance: float) -> void:
 	var wid: String = String(bot["weapon_id"])

@@ -29,6 +29,7 @@ func _process(_delta: float) -> bool:
 	_test_segment_aabb()
 	_test_bot_utility_ai()
 	_test_localization_vi_en()
+	_test_multilang_and_crosshair()
 	_test_weapon_icons()
 	_test_admob_and_release_config()
 	_test_touch_joycon_math_and_controls()
@@ -139,6 +140,41 @@ func _test_localization_vi_en() -> void:
 
 	# Restore default Vietnamese
 	Localization.set_language("vi")
+
+func _test_multilang_and_crosshair() -> void:
+	var en_keys: Array = Localization.STRINGS["en"].keys()
+	for lang in Localization.SUPPORTED_LANGS:
+		_assert(Localization.STRINGS.has(lang), "Localization has %s table" % lang)
+		var table: Dictionary = Localization.STRINGS.get(lang, {})
+		var missing: int = 0
+		for k in en_keys:
+			if not table.has(k):
+				missing += 1
+		_assert(missing == 0 and table.size() == en_keys.size(), "%s table has exactly the same keys as en" % lang)
+		_assert(not Localization.native_name(lang).is_empty(), "%s has native language name" % lang)
+	_assert(Localization.SUPPORTED_LANGS.has(Localization.detect_system_language()), "System language detection returns a supported language")
+	Localization.set_language("ja")
+	_assert(Localization.tr_key("deploy_match") == "試合開始", "Japanese deploy button translated")
+	Localization.set_language("vi")
+	for f in UiFonts.FALLBACK_PATHS.values():
+		_assert(ResourceLoader.exists(f), "Fallback font exists: %s" % f)
+
+	var prev_c: String = Localization.get_crosshair_color()
+	var prev_s: String = Localization.get_crosshair_style()
+	Localization.set_crosshair_color("red")
+	Localization.set_crosshair_style("circle")
+	_assert(Localization.get_crosshair_color() == "red" and Localization.crosshair_color_value() == Localization.CROSSHAIR_COLORS["red"], "Crosshair color setting persists")
+	_assert(Localization.get_crosshair_style() == "circle", "Crosshair style setting persists")
+	Localization.set_crosshair_color("purple")
+	Localization.set_crosshair_style("triangle")
+	_assert(Localization.get_crosshair_color() == "red" and Localization.get_crosshair_style() == "circle", "Invalid crosshair values are ignored")
+	Localization.set_crosshair_color(prev_c)
+	Localization.set_crosshair_style(prev_s)
+
+	var g := Node3D.new()
+	ArenaBuilder._prop_backyard(g, "wall", 3.0, 1.2, 0.3, Color.WHITE, {})
+	_assert(g.get_child_count() == 1, "Backyard wall obstacle is a single solid box (no z-fighting planks)")
+	g.free()
 
 func _test_weapon_icons() -> void:
 	var ids: Array[String] = []

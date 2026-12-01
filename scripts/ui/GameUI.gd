@@ -56,6 +56,13 @@ var _diff_buttons: Dictionary = {}
 var _count_buttons: Dictionary = {}
 var _lang_buttons_title: Dictionary = {}
 var _lang_buttons_pause: Dictionary = {}
+var _lang_popup_root: Control
+var _lang_popup_title_lbl: Label
+var _lang_popup_buttons: Dictionary = {}
+var _xhair_color_buttons: Array[Dictionary] = []
+var _xhair_style_buttons: Array[Dictionary] = []
+var _xhair_color_lbls: Array[Label] = []
+var _xhair_style_lbls: Array[Label] = []
 var _touch_buttons_title: Dictionary = {}
 var _touch_buttons_pause: Dictionary = {}
 
@@ -238,6 +245,7 @@ func _ready() -> void:
 	_build_buy_menu()
 	_build_pause_modal()
 	_build_gameover_modal()
+	_build_lang_popup()
 	_build_toast()
 	_wire_touch_controls()
 	_update_touch_controls_state()
@@ -276,8 +284,8 @@ func _build_toast() -> void:
 	_toast_panel.offset_top = 68
 	_toast_panel.offset_bottom = 104
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.065, 0.05, 0.95), Color("#f59e0b"), 0, 1, 16, 8))
-	_toast_label = _make_label("", 13, Color("#fde68a"), true)
+	_toast_panel.add_theme_stylebox_override("panel", _style_box(Color(0.036, 0.116, 0.182, 0.95), UiPalette.PRIMARY_HI, 0, 1, 16, 8))
+	_toast_label = _make_label("", 13, UiPalette.LABEL, true)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_panel.add_child(_toast_label)
 	_toast_panel.visible = false
@@ -335,6 +343,7 @@ func _load_fonts() -> void:
 		_font_regular = load("res://assets/fonts/ui_font.ttf")
 	if ResourceLoader.exists("res://assets/fonts/ui_font_bold.ttf"):
 		_font_bold = load("res://assets/fonts/ui_font_bold.ttf")
+	UiFonts.set_language(Localization.get_language())
 
 func _apply_font(ctrl: Control, bold: bool = false) -> void:
 	var f: Font = _font_bold if (bold and _font_bold != null) else _font_regular
@@ -406,7 +415,7 @@ func _style_button(btn: Button, bg: Color, hover_bg: Color, border: Color, text_
 			"normal": _style_box(bg, border, 0, 1, 12, 7),
 			"hover": _style_box(hover_bg, border.lightened(0.22), 0, 1, 12, 7),
 			"pressed": _style_box(hover_bg.darkened(0.1), border, 0, 1, 12, 7),
-			"disabled": _style_box(Color(0.08, 0.07, 0.06, 0.65), Color(0.2, 0.19, 0.18, 0.5), 0, 1, 12, 7),
+			"disabled": _style_box(Color(0.036, 0.116, 0.182, 0.65), Color(0.082, 0.262, 0.410, 0.5), 0, 1, 12, 7),
 		}
 		_btn_style_cache[style_key] = pair
 	btn.add_theme_stylebox_override("normal", pair["normal"])
@@ -417,10 +426,10 @@ func _style_button(btn: Button, bg: Color, hover_bg: Color, border: Color, text_
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
-	btn.add_theme_color_override("font_disabled_color", Color("#6b7280"))
+	btn.add_theme_color_override("font_disabled_color", UiPalette.TEXT_DIM)
 	btn.focus_mode = Control.FOCUS_NONE
 
-func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color(0.06, 0.05, 0.04, 0.92), border_col: Color = Color(0.45, 0.36, 0.24, 0.7)) -> void:
+func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color(0.029, 0.092, 0.144, 0.92), border_col: Color = Color(0.084, 0.269, 0.420, 0.75)) -> void:
 	var bg_sb := _style_box(bg_col, border_col, 0, 1, 0, 0)
 	var fill_sb := _style_box(fill_col, fill_col, 0, 0, 0, 0)
 	bar.add_theme_stylebox_override("background", bg_sb)
@@ -439,11 +448,11 @@ func _make_rect_grabber_texture(w: int, h: int, fill_col: Color, border_col: Col
 
 func _style_slider(slider: HSlider) -> void:
 	if _slider_track_style == null:
-		_slider_track_style = _style_box(Color(0.14, 0.12, 0.10, 0.95), Color(0.45, 0.38, 0.30, 0.75), 0, 1, 0, 4)
-		_slider_fill_style = _style_box(Color("#d97706"), Color("#f59e0b"), 0, 1, 0, 4)
-		_slider_fill_hi_style = _style_box(Color("#f59e0b"), Color("#fbbf24"), 0, 1, 0, 4)
-		_slider_grabber_tex = _make_rect_grabber_texture(10, 18, Color("#fbbf24"), Color("#0c0a09"))
-		_slider_grabber_hi_tex = _make_rect_grabber_texture(10, 18, Color("#fef3c7"), Color("#f59e0b"))
+		_slider_track_style = _style_box(Color(0.059, 0.189, 0.296, 0.95), Color(0.084, 0.269, 0.420, 0.75), 0, 1, 0, 4)
+		_slider_fill_style = _style_box(UiPalette.PRIMARY, UiPalette.PRIMARY_HI, 0, 1, 0, 4)
+		_slider_fill_hi_style = _style_box(UiPalette.PRIMARY_HI, UiPalette.ACCENT, 0, 1, 0, 4)
+		_slider_grabber_tex = _make_rect_grabber_texture(10, 18, UiPalette.ACCENT, UiPalette.INK)
+		_slider_grabber_hi_tex = _make_rect_grabber_texture(10, 18, UiPalette.ACCENT_PALE, UiPalette.PRIMARY_HI)
 	slider.add_theme_stylebox_override("slider", _slider_track_style)
 	slider.add_theme_stylebox_override("grabber_area", _slider_fill_style)
 	slider.add_theme_stylebox_override("grabber_area_highlight", _slider_fill_hi_style)
@@ -461,6 +470,7 @@ func _make_label(text: String, size_px: int, col: Color, bold: bool = false) -> 
 
 func set_language(lang: String) -> void:
 	Localization.set_language(lang)
+	UiFonts.set_language(Localization.get_language())
 	_apply_localization()
 	if not _last_hud.is_empty():
 		_on_hud_updated(_last_hud)
@@ -605,8 +615,6 @@ func _apply_hud_layout() -> void:
 		_title_margin.add_theme_constant_override("margin_right", int(round(maxf(52.0, safe_r + 32.0))))
 		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0, safe_t + 20.0))))
 		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(28.0, safe_b + 20.0))))
-	if _title_scrim != null:
-		_title_scrim.offset_right = 660.0 + maxf(0.0, safe_l - 20.0)
 
 	# Safe Area for modal overlays (Settings, Buy Menu, Pause, Game Over)
 	var modal_l: int = int(round(maxf(24.0, safe_l + 20.0)))
@@ -828,16 +836,16 @@ func _sync_settings_controls() -> void:
 		if btn_y != null:
 			btn_y.text = on_str if inv_y else off_str
 			if inv_y:
-				_style_button(btn_y, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+				_style_button(btn_y, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 			else:
-				_style_button(btn_y, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+				_style_button(btn_y, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for btn_x in [_settings_inv_x_btn, _pause_inv_x_btn]:
 		if btn_x != null:
 			btn_x.text = on_str if inv_x else off_str
 			if inv_x:
-				_style_button(btn_x, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+				_style_button(btn_x, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 			else:
-				_style_button(btn_x, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+				_style_button(btn_x, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 
 func _select_map_mode(mode: GameTypes.MapMode) -> void:
 	selected_map_mode = mode
@@ -890,9 +898,8 @@ func _build_title_screen() -> void:
 	add_child(_title_root)
 
 	_title_scrim = ColorRect.new()
-	_title_scrim.color = Color(0.06, 0.055, 0.047, 0.78)
-	_title_scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	_title_scrim.offset_right = 660
+	_title_scrim.color = Color(UiPalette.BRAND_DEEP.darkened(0.55), 0.78)
+	_title_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_root.add_child(_title_scrim)
 
 	_title_margin = MarginContainer.new()
@@ -904,7 +911,7 @@ func _build_title_screen() -> void:
 	_title_root.add_child(_title_margin)
 
 	var outer := VBoxContainer.new()
-	outer.alignment = BoxContainer.ALIGNMENT_BEGIN
+	outer.alignment = BoxContainer.ALIGNMENT_CENTER
 	outer.add_theme_constant_override("separation", 8)
 	_title_margin.add_child(outer)
 
@@ -912,22 +919,24 @@ func _build_title_screen() -> void:
 	header_box.add_theme_constant_override("separation", 4)
 	outer.add_child(header_box)
 
-	var title_lbl := _make_label(AppInfo.game_name(), 40, Color("#faf5eb"), true)
+	var title_lbl := _make_label(AppInfo.game_name(), 40, UiPalette.WHITE, true)
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_box.add_child(title_lbl)
 
 	var accent_bar := ColorRect.new()
-	accent_bar.color = Color("#d97706")
+	accent_bar.color = UiPalette.PRIMARY
 	accent_bar.custom_minimum_size = Vector2(210, 4)
-	accent_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	accent_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	header_box.add_child(accent_bar)
 
-	_title_sub_lbl = _make_label("", 12, Color("#d6c7b2"))
+	_title_sub_lbl = _make_label("", 12, UiPalette.TEXT_SOFT)
+	_title_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_box.add_child(_title_sub_lbl)
 
 	var setup_panel := PanelContainer.new()
-	setup_panel.custom_minimum_size.x = 560
-	setup_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	setup_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.07, 0.06, 0.92), Color(0.85, 0.47, 0.02, 0.35), 0, 1, 16, 12))
+	setup_panel.custom_minimum_size.x = 640
+	setup_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	setup_panel.add_theme_stylebox_override("panel", _style_box(Color(0.036, 0.116, 0.182, 0.92), Color(0.949, 0.420, 0.165, 0.35), 0, 1, 16, 12))
 	outer.add_child(setup_panel)
 
 	var setup_v := VBoxContainer.new()
@@ -938,7 +947,7 @@ func _build_title_screen() -> void:
 	var mode_row := HBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 8)
 	setup_v.add_child(mode_row)
-	_title_mode_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_mode_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_row.add_child(_title_mode_lbl)
 	for m_val in [GameTypes.MapMode.BOMB, GameTypes.MapMode.TEAM_BATTLE]:
@@ -953,7 +962,7 @@ func _build_title_screen() -> void:
 	var map_box := VBoxContainer.new()
 	map_box.add_theme_constant_override("separation", 4)
 	setup_v.add_child(map_box)
-	_title_map_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_map_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	map_box.add_child(_title_map_lbl)
 	_map_row = HBoxContainer.new()
 	_map_row.add_theme_constant_override("separation", 6)
@@ -964,7 +973,7 @@ func _build_title_screen() -> void:
 	var team_row := HBoxContainer.new()
 	team_row.add_theme_constant_override("separation", 8)
 	setup_v.add_child(team_row)
-	_title_team_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_team_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_team_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	team_row.add_child(_title_team_lbl)
 	for t_val in [GameTypes.Team.CT, GameTypes.Team.T]:
@@ -979,7 +988,7 @@ func _build_title_screen() -> void:
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 6)
 	setup_v.add_child(diff_row)
-	_title_diff_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_diff_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_diff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	diff_row.add_child(_title_diff_lbl)
 	for d_val in [GameTypes.BotDifficulty.RECRUIT, GameTypes.BotDifficulty.TACTICAL, GameTypes.BotDifficulty.ELITE]:
@@ -997,14 +1006,14 @@ func _build_title_screen() -> void:
 	var cnt_row := HBoxContainer.new()
 	cnt_row.add_theme_constant_override("separation", 6)
 	setup_v.add_child(cnt_row)
-	_title_cnt_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_cnt_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_cnt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cnt_row.add_child(_title_cnt_lbl)
 
 	var minus_btn := Button.new()
 	minus_btn.text = "-"
 	minus_btn.custom_minimum_size = Vector2(30, 0)
-	_style_button(minus_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#f5f5f4"))
+	_style_button(minus_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT)
 	minus_btn.pressed.connect(func():
 		selected_bot_count = clampi(selected_bot_count - 1, 1, FpsGameController.MAX_TEAM_SIZE)
 		_refresh_title_buttons()
@@ -1019,7 +1028,7 @@ func _build_title_screen() -> void:
 	var plus_btn := Button.new()
 	plus_btn.text = "+"
 	plus_btn.custom_minimum_size = Vector2(30, 0)
-	_style_button(plus_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#f5f5f4"))
+	_style_button(plus_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT)
 	plus_btn.pressed.connect(func():
 		selected_bot_count = clampi(selected_bot_count + 1, 1, FpsGameController.MAX_TEAM_SIZE)
 		_refresh_title_buttons()
@@ -1039,6 +1048,7 @@ func _build_title_screen() -> void:
 
 	# Primary action buttons row: DEPLOY MATCH + SETTINGS
 	var action_row := HBoxContainer.new()
+	action_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	action_row.add_theme_constant_override("separation", 10)
 	outer.add_child(action_row)
 
@@ -1046,14 +1056,14 @@ func _build_title_screen() -> void:
 	_title_deploy_btn.custom_minimum_size = Vector2(260, 46)
 	_title_deploy_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_title_deploy_btn.add_theme_font_size_override("font_size", 16)
-	_style_button(_title_deploy_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_title_deploy_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_title_deploy_btn.pressed.connect(_start_match)
 	action_row.add_child(_title_deploy_btn)
 
 	_title_settings_btn = Button.new()
 	_title_settings_btn.custom_minimum_size = Vector2(140, 46)
 	_title_settings_btn.add_theme_font_size_override("font_size", 14)
-	_style_button(_title_settings_btn, Color("#1c1917"), Color("#292524"), Color("#57534e"), Color("#fde68a"))
+	_style_button(_title_settings_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER_HI, UiPalette.LABEL)
 	_title_settings_btn.pressed.connect(func(): _set_settings_open(true))
 	action_row.add_child(_title_settings_btn)
 
@@ -1065,39 +1075,39 @@ func _build_title_screen() -> void:
 	_title_edit_joycon_btn.visible = false
 	action_row.add_child(_title_edit_joycon_btn)
 
-	_title_info_lbl = _make_label("", 12, Color("#d6d3d1"))
+	_title_info_lbl = _make_label("", 12, UiPalette.TEXT_BODY)
+	_title_info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outer.add_child(_title_info_lbl)
 
 	var legal_row := HBoxContainer.new()
+	legal_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	legal_row.add_theme_constant_override("separation", 8)
 	outer.add_child(legal_row)
 
 	_title_privacy_btn = Button.new()
 	_title_privacy_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_title_privacy_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"), false)
+	_style_button(_title_privacy_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY, false)
 	_title_privacy_btn.pressed.connect(_open_privacy_policy)
 	legal_row.add_child(_title_privacy_btn)
 
 	_title_ad_privacy_btn = Button.new()
 	_title_ad_privacy_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_title_ad_privacy_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#fde68a"), false)
+	_style_button(_title_ad_privacy_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.LABEL, false)
 	_title_ad_privacy_btn.pressed.connect(_open_ad_privacy_options)
 	_title_ad_privacy_btn.visible = false
 	legal_row.add_child(_title_ad_privacy_btn)
 
-	_title_meta_lbl = _make_label("v%s · %s" % [AppInfo.version(), AppInfo.developer()], 11, Color("#a8a29e"))
+	_title_meta_lbl = _make_label("v%s · %s" % [AppInfo.version(), AppInfo.developer()], 11, UiPalette.TEXT_MUTED)
 	legal_row.add_child(_title_meta_lbl)
 
-	var flex := Control.new()
-	flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer.add_child(flex)
-
-	_title_hint_lbl = _make_label("", 12, Color("#e7e5e4"))
+	_title_hint_lbl = _make_label("", 12, UiPalette.TEXT_LIGHT)
+	_title_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outer.add_child(_title_hint_lbl)
 
 func _build_settings_modal() -> void:
 	_settings_root = ColorRect.new()
-	_settings_root.color = Color(0.04, 0.035, 0.03, 0.82)
+	_settings_root.color = Color(0.021, 0.068, 0.106, 0.82)
 	_settings_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_settings_root.visible = false
 	add_child(_settings_root)
@@ -1117,36 +1127,36 @@ func _build_settings_modal() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(490, 0)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 22, 18))
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.036, 0.116, 0.182, 0.97), Color(0.949, 0.420, 0.165, 0.5), 0, 1, 22, 18))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	card.add_child(v)
 
-	_settings_title_lbl = _make_label("", 20, Color("#f5f5f4"), true)
+	_settings_title_lbl = _make_label("", 20, UiPalette.TEXT, true)
 	v.add_child(_settings_title_lbl)
 
 	# Language row
 	var lang_row := HBoxContainer.new()
 	lang_row.add_theme_constant_override("separation", 8)
 	v.add_child(lang_row)
-	_title_lang_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_lang_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_row.add_child(_title_lang_lbl)
-	for pair in [["vi", "Tiếng Việt"], ["en", "English"]]:
-		var lbtn := Button.new()
-		lbtn.text = pair[1]
-		var code: String = pair[0]
-		lbtn.pressed.connect(func(): set_language(code))
-		lang_row.add_child(lbtn)
-		_lang_buttons_title[code] = lbtn
+	var lang_pick_btn := Button.new()
+	lang_pick_btn.custom_minimum_size = Vector2(150, 0)
+	lang_pick_btn.pressed.connect(_open_lang_popup)
+	lang_row.add_child(lang_pick_btn)
+	_lang_buttons_title["picker"] = lang_pick_btn
+
+	_build_crosshair_rows(v)
 
 	# Touch Joycon row
 	var touch_row := HBoxContainer.new()
 	touch_row.add_theme_constant_override("separation", 6)
 	v.add_child(touch_row)
-	_title_touch_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_title_touch_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_touch_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	touch_row.add_child(_title_touch_lbl)
 	for m in ["auto", "on", "off"]:
@@ -1160,7 +1170,7 @@ func _build_settings_modal() -> void:
 	var sens_row := HBoxContainer.new()
 	sens_row.add_theme_constant_override("separation", 10)
 	v.add_child(sens_row)
-	_settings_sens_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_settings_sens_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_settings_sens_lbl.custom_minimum_size = Vector2(155, 0)
 	sens_row.add_child(_settings_sens_lbl)
 	_settings_sens_slider = HSlider.new()
@@ -1183,7 +1193,7 @@ func _build_settings_modal() -> void:
 	var inv_y_row := HBoxContainer.new()
 	inv_y_row.add_theme_constant_override("separation", 8)
 	v.add_child(inv_y_row)
-	_settings_inv_y_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_settings_inv_y_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_settings_inv_y_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inv_y_row.add_child(_settings_inv_y_lbl)
 	_settings_inv_y_btn = Button.new()
@@ -1195,7 +1205,7 @@ func _build_settings_modal() -> void:
 	var inv_x_row := HBoxContainer.new()
 	inv_x_row.add_theme_constant_override("separation", 8)
 	v.add_child(inv_x_row)
-	_settings_inv_x_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_settings_inv_x_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_settings_inv_x_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inv_x_row.add_child(_settings_inv_x_lbl)
 	_settings_inv_x_btn = Button.new()
@@ -1212,39 +1222,148 @@ func _build_settings_modal() -> void:
 
 	_settings_close_btn = Button.new()
 	_settings_close_btn.custom_minimum_size.y = 40
-	_style_button(_settings_close_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_settings_close_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_settings_close_btn.pressed.connect(func(): _set_settings_open(false))
 	v.add_child(_settings_close_btn)
 
+func _build_crosshair_rows(parent: VBoxContainer) -> void:
+	var color_row := HBoxContainer.new()
+	color_row.add_theme_constant_override("separation", 6)
+	parent.add_child(color_row)
+	var color_lbl := _make_label("", 12, UiPalette.LABEL, true)
+	color_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	color_row.add_child(color_lbl)
+	_xhair_color_lbls.append(color_lbl)
+	var color_group: Dictionary = {}
+	for c in ["green", "red", "yellow"]:
+		var cbtn := Button.new()
+		cbtn.custom_minimum_size = Vector2(72, 0)
+		var c_val: String = c
+		cbtn.pressed.connect(func():
+			Localization.set_crosshair_color(c_val)
+			_refresh_title_buttons()
+		)
+		color_row.add_child(cbtn)
+		color_group[c_val] = cbtn
+	_xhair_color_buttons.append(color_group)
+
+	var style_row := HBoxContainer.new()
+	style_row.add_theme_constant_override("separation", 6)
+	parent.add_child(style_row)
+	var style_lbl := _make_label("", 12, UiPalette.LABEL, true)
+	style_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	style_row.add_child(style_lbl)
+	_xhair_style_lbls.append(style_lbl)
+	var style_group: Dictionary = {}
+	for st in Localization.CROSSHAIR_STYLES:
+		var sbtn := Button.new()
+		sbtn.custom_minimum_size = Vector2(90, 0)
+		var s_val: String = st
+		sbtn.pressed.connect(func():
+			Localization.set_crosshair_style(s_val)
+			_refresh_title_buttons()
+		)
+		style_row.add_child(sbtn)
+		style_group[s_val] = sbtn
+	_xhair_style_buttons.append(style_group)
+
+func _build_lang_popup() -> void:
+	_lang_popup_root = ColorRect.new()
+	(_lang_popup_root as ColorRect).color = Color(UiPalette.INK, 0.82)
+	_lang_popup_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lang_popup_root.visible = false
+	_lang_popup_root.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			_lang_popup_root.visible = false
+	)
+	add_child(_lang_popup_root)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lang_popup_root.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(300, 0)
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.036, 0.116, 0.182, 0.97), UiPalette.ACCENT, 0, 1, 18, 14))
+	center.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+	_lang_popup_title_lbl = _make_label("", 16, UiPalette.TEXT, true)
+	_lang_popup_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_lang_popup_title_lbl)
+	for code in Localization.SUPPORTED_LANGS:
+		var btn := Button.new()
+		btn.custom_minimum_size.y = 38
+		btn.text = Localization.native_name(code)
+		var c_val: String = code
+		btn.pressed.connect(func():
+			_lang_popup_root.visible = false
+			set_language(c_val)
+		)
+		v.add_child(btn)
+		_lang_popup_buttons[c_val] = btn
+
+func _open_lang_popup() -> void:
+	if _lang_popup_root == null:
+		return
+	_refresh_title_buttons()
+	_lang_popup_root.visible = true
+	_lang_popup_root.move_to_front()
+
 func _refresh_title_buttons() -> void:
 	var lang: String = Localization.get_language()
-	for code in _lang_buttons_title.keys():
-		var btn: Button = _lang_buttons_title[code]
+	for btn in _lang_buttons_title.values() + _lang_buttons_pause.values():
+		btn.text = Localization.native_name(lang) + "  ▼"
+		_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.ACCENT, UiPalette.LABEL)
+	for code in _lang_popup_buttons.keys():
+		var btn: Button = _lang_popup_buttons[code]
 		if code == lang:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
-	for code in _lang_buttons_pause.keys():
-		var btn: Button = _lang_buttons_pause[code]
-		if code == lang:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
-		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
+	if _lang_popup_title_lbl != null:
+		_lang_popup_title_lbl.text = Localization.tr_key("choose_language_title")
+	var xc: String = Localization.get_crosshair_color()
+	var xs: String = Localization.get_crosshair_style()
+	for l in _xhair_color_lbls:
+		l.text = Localization.tr_key("crosshair_color_label")
+	for l in _xhair_style_lbls:
+		l.text = Localization.tr_key("crosshair_style_label")
+	for group in _xhair_color_buttons:
+		for code in group.keys():
+			var btn: Button = group[code]
+			btn.text = Localization.tr_key("xhair_" + code)
+			var swatch: Color = Localization.CROSSHAIR_COLORS[code]
+			if code == xc:
+				_style_button(btn, swatch.darkened(0.35), swatch.darkened(0.2), swatch, UiPalette.WHITE)
+			else:
+				_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, swatch.darkened(0.3), swatch)
+	for group in _xhair_style_buttons:
+		for code in group.keys():
+			var btn: Button = group[code]
+			btn.text = Localization.tr_key("xhair_" + code)
+			if code == xs:
+				_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
+			else:
+				_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for mv in _mode_buttons.keys():
 		var btn: Button = _mode_buttons[mv]
 		btn.text = Localization.map_mode_label(mv)
 		if mv == selected_map_mode:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for mid in _map_buttons.keys():
 		var btn: Button = _map_buttons[mid]
 		var m_spec: Dictionary = MapData.get_map(mid)
 		btn.text = Localization.tr_key(String(m_spec["name_key"]))
 		if mid == selected_map_id:
-			_style_button(btn, Color("#047857"), Color("#059669"), Color("#34d399"), Color("#ecfdf5"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for tv in _team_buttons.keys():
 		var btn: Button = _team_buttons[tv]
 		btn.text = Localization.team_label(tv)
@@ -1254,23 +1373,23 @@ func _refresh_title_buttons() -> void:
 			else:
 				_style_button(btn, Color("#b91c1c"), Color("#dc2626"), Color("#f87171"), Color("#fef2f2"))
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for d in _diff_buttons.keys():
 		var btn: Button = _diff_buttons[d]
 		btn.text = Localization.difficulty_label(d)
 		if d == selected_difficulty:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	if _title_cnt_val_lbl != null:
 		_title_cnt_val_lbl.text = Localization.tr_key("squad_size_fmt") % [selected_bot_count, selected_bot_count]
 	for c in _count_buttons.keys():
 		var btn: Button = _count_buttons[c]
 		btn.text = "%dv%d" % [c, c]
 		if c == selected_bot_count:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	var touch_label_keys: Dictionary = {
 		"auto": "touch_mode_auto",
 		"on": "touch_mode_on",
@@ -1280,16 +1399,16 @@ func _refresh_title_buttons() -> void:
 		var btn: Button = _touch_buttons_title[m]
 		btn.text = Localization.tr_key(String(touch_label_keys[m]))
 		if m == _touch_mode:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	for m in _touch_buttons_pause.keys():
 		var btn: Button = _touch_buttons_pause[m]
 		btn.text = Localization.tr_key(String(touch_label_keys[m]))
 		if m == _touch_mode:
-			_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+			_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 		else:
-			_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	_sync_settings_controls()
 
 func _build_hud() -> void:
@@ -1308,7 +1427,7 @@ func _build_hud() -> void:
 	_radar_panel = PanelContainer.new()
 	_radar_panel.position = Vector2(16, 16)
 	_radar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_radar_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.85), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 6, 6))
+	_radar_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.85), Color(0.949, 0.420, 0.165, 0.4), 0, 1, 6, 6))
 	_hud_root.add_child(_radar_panel)
 
 	var radar_v := VBoxContainer.new()
@@ -1318,10 +1437,10 @@ func _build_hud() -> void:
 	radar_v.add_child(_radar)
 	var radar_foot := HBoxContainer.new()
 	radar_v.add_child(radar_foot)
-	_radar_title_lbl = _make_label("", 10, Color("#fde68a"), true)
+	_radar_title_lbl = _make_label("", 10, UiPalette.LABEL, true)
 	_radar_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	radar_foot.add_child(_radar_title_lbl)
-	_bots_label = _make_label("", 10, Color("#fde68a"), true)
+	_bots_label = _make_label("", 10, UiPalette.LABEL, true)
 	radar_foot.add_child(_bots_label)
 
 	# TOP-CENTER: Score Strip + Round Banner
@@ -1338,7 +1457,7 @@ func _build_hud() -> void:
 
 	_score_panel = PanelContainer.new()
 	_score_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_score_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 16, 6))
+	_score_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.88), Color(0.949, 0.420, 0.165, 0.4), 0, 1, 16, 6))
 	_top_center_box.add_child(_score_panel)
 
 	var score_h := HBoxContainer.new()
@@ -1346,24 +1465,24 @@ func _build_hud() -> void:
 	_score_panel.add_child(score_h)
 	_score_you_tag = _make_label("", 12, Color("#34d399"), true)
 	score_h.add_child(_score_you_tag)
-	_score_you_label = _make_label("0", 22, Color("#f5f5f4"), true)
+	_score_you_label = _make_label("0", 22, UiPalette.TEXT, true)
 	score_h.add_child(_score_you_label)
-	_round_label = _make_label("", 13, Color("#fbbf24"), true)
+	_round_label = _make_label("", 13, UiPalette.ACCENT, true)
 	score_h.add_child(_round_label)
-	_score_bot_label = _make_label("0", 22, Color("#f5f5f4"), true)
+	_score_bot_label = _make_label("0", 22, UiPalette.TEXT, true)
 	score_h.add_child(_score_bot_label)
 	_score_bot_tag = _make_label("", 12, Color("#fb7185"), true)
 	score_h.add_child(_score_bot_tag)
 	_cash_btn = Button.new()
 	_cash_btn.text = "$3500 [B]"
-	_style_button(_cash_btn, Color("#1c1917"), Color("#292524"), Color("#34d399"), Color("#34d399"))
+	_style_button(_cash_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, Color("#34d399"), Color("#34d399"))
 	_cash_btn.pressed.connect(func(): _set_buy_open(true))
 	score_h.add_child(_cash_btn)
 
 	_banner_panel = PanelContainer.new()
 	_banner_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_banner_panel.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.06, 0.04, 0.92), Color(0.98, 0.75, 0.14, 0.65), 0, 1, 18, 6))
-	_banner_label = _make_label("", 13, Color("#fde68a"), true)
+	_banner_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.92), Color(1.000, 0.831, 0.231, 0.65), 0, 1, 18, 6))
+	_banner_label = _make_label("", 13, UiPalette.LABEL, true)
 	_banner_panel.add_child(_banner_label)
 	_banner_panel.visible = false
 	_top_center_box.add_child(_banner_panel)
@@ -1393,17 +1512,17 @@ func _build_hud() -> void:
 	_top_right_box.add_child(_util_row)
 
 	_hud_buy_btn = Button.new()
-	_style_button(_hud_buy_btn, Color(0.07, 0.06, 0.05, 0.88), Color("#292524"), Color(0.96, 0.62, 0.04, 0.4), Color("#fde68a"))
+	_style_button(_hud_buy_btn, Color(0.033, 0.104, 0.163, 0.88), UiPalette.BTN_HOVER, Color(0.949, 0.420, 0.165, 0.4), UiPalette.LABEL)
 	_hud_buy_btn.pressed.connect(func(): _set_buy_open(true))
 	_util_row.add_child(_hud_buy_btn)
 
 	_mute_btn = Button.new()
-	_style_button(_mute_btn, Color(0.07, 0.06, 0.05, 0.88), Color("#292524"), Color(0.96, 0.62, 0.04, 0.4), Color("#fde68a"))
+	_style_button(_mute_btn, Color(0.033, 0.104, 0.163, 0.88), UiPalette.BTN_HOVER, Color(0.949, 0.420, 0.165, 0.4), UiPalette.LABEL)
 	_mute_btn.pressed.connect(_toggle_mute)
 	_util_row.add_child(_mute_btn)
 
 	_hud_pause_btn = Button.new()
-	_style_button(_hud_pause_btn, Color(0.07, 0.06, 0.05, 0.88), Color("#292524"), Color(0.96, 0.62, 0.04, 0.4), Color("#fde68a"))
+	_style_button(_hud_pause_btn, Color(0.033, 0.104, 0.163, 0.88), UiPalette.BTN_HOVER, Color(0.949, 0.420, 0.165, 0.4), UiPalette.LABEL)
 	_hud_pause_btn.pressed.connect(func(): game.set_phase(GameTypes.GamePhase.PAUSED))
 	_util_row.add_child(_hud_pause_btn)
 
@@ -1425,7 +1544,7 @@ func _build_hud() -> void:
 	_active_weapon_panel.offset_top = -134
 	_active_weapon_panel.offset_bottom = -78
 	_active_weapon_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_active_weapon_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.86), Color(0.96, 0.62, 0.04, 0.42), 0, 1, 10, 5))
+	_active_weapon_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.86), Color(0.949, 0.420, 0.165, 0.42), 0, 1, 10, 5))
 	_hud_root.add_child(_active_weapon_panel)
 
 	var aw_h := HBoxContainer.new()
@@ -1440,7 +1559,7 @@ func _build_hud() -> void:
 	_active_weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	aw_h.add_child(_active_weapon_icon)
 
-	_active_weapon_icon_lbl = _make_label("M4A1-S", 11, Color("#fcd34d"), true)
+	_active_weapon_icon_lbl = _make_label("M4A1-S", 11, UiPalette.ACCENT_SOFT, true)
 	_active_weapon_icon_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_active_weapon_icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_active_weapon_icon_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1455,21 +1574,21 @@ func _build_hud() -> void:
 	_vit_panel.offset_top = -72
 	_vit_panel.offset_bottom = -16
 	_vit_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vit_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 16, 8))
+	_vit_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.88), Color(0.949, 0.420, 0.165, 0.4), 0, 1, 16, 8))
 	_hud_root.add_child(_vit_panel)
 
 	var vit_h := HBoxContainer.new()
 	vit_h.add_theme_constant_override("separation", 12)
 	_vit_panel.add_child(vit_h)
-	_hp_label = _make_label("100", 28, Color("#f5f5f4"), true)
+	_hp_label = _make_label("100", 28, UiPalette.TEXT, true)
 	vit_h.add_child(_hp_label)
-	_hp_tag_label = _make_label("", 12, Color("#a8a29e"), true)
+	_hp_tag_label = _make_label("", 12, UiPalette.TEXT_MUTED, true)
 	vit_h.add_child(_hp_tag_label)
 	var sep := VSeparator.new()
 	vit_h.add_child(sep)
 	_armor_label = _make_label("100", 24, Color("#7dd3fc"), true)
 	vit_h.add_child(_armor_label)
-	_armor_tag_label = _make_label("", 12, Color("#a8a29e"), true)
+	_armor_tag_label = _make_label("", 12, UiPalette.TEXT_MUTED, true)
 	vit_h.add_child(_armor_tag_label)
 
 	# BOTTOM-RIGHT: Slots & Ammo
@@ -1497,7 +1616,7 @@ func _build_hud() -> void:
 		var sb := Button.new()
 		sb.text = "[%d]" % s
 		sb.add_theme_font_size_override("font_size", 11)
-		_style_button(sb, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+		_style_button(sb, Color(0.033, 0.104, 0.163, 0.85), UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 		var slot_idx: int = s
 		sb.pressed.connect(func(): game.select_slot(slot_idx))
 		_slots_row.add_child(sb)
@@ -1506,7 +1625,7 @@ func _build_hud() -> void:
 	_ammo_panel = PanelContainer.new()
 	_ammo_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_ammo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ammo_panel.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.88), Color(0.96, 0.62, 0.04, 0.4), 0, 1, 16, 8))
+	_ammo_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.88), Color(0.949, 0.420, 0.165, 0.4), 0, 1, 16, 8))
 	_br_box.add_child(_ammo_panel)
 
 	var ammo_h := HBoxContainer.new()
@@ -1516,18 +1635,18 @@ func _build_hud() -> void:
 	var w_info := VBoxContainer.new()
 	w_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	ammo_h.add_child(w_info)
-	_weapon_name_label = _make_label("M4A1-S", 13, Color("#fcd34d"), true)
+	_weapon_name_label = _make_label("M4A1-S", 13, UiPalette.ACCENT_SOFT, true)
 	w_info.add_child(_weapon_name_label)
 	_reload_bar = ProgressBar.new()
 	_reload_bar.min_value = 0.0
 	_reload_bar.max_value = 100.0
 	_reload_bar.show_percentage = false
 	_reload_bar.custom_minimum_size = Vector2(110, 6)
-	_style_progress_bar(_reload_bar, Color("#fbbf24"), Color(0.06, 0.05, 0.04, 0.92), Color(0.96, 0.62, 0.04, 0.55))
+	_style_progress_bar(_reload_bar, UiPalette.ACCENT, Color(0.029, 0.092, 0.144, 0.92), Color(0.949, 0.420, 0.165, 0.55))
 	_reload_bar.visible = false
 	w_info.add_child(_reload_bar)
 
-	_ammo_label = _make_label("20 / 80", 26, Color("#f5f5f4"), true)
+	_ammo_label = _make_label("20 / 80", 26, UiPalette.TEXT, true)
 	ammo_h.add_child(_ammo_label)
 
 	# BOTTOM-CENTER: Pointer lock hint
@@ -1541,8 +1660,8 @@ func _build_hud() -> void:
 	_pointer_hint.offset_top = -44
 	_pointer_hint.offset_bottom = -16
 	_pointer_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pointer_hint.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.82), Color(0.3, 0.28, 0.25, 0.7), 0, 1, 12, 4))
-	_pointer_hint_lbl = _make_label("", 11, Color("#d6d3d1"))
+	_pointer_hint.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.82), UiPalette.BORDER, 0, 1, 12, 4))
+	_pointer_hint_lbl = _make_label("", 11, UiPalette.TEXT_BODY)
 	_pointer_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pointer_hint.add_child(_pointer_hint_lbl)
 	_hud_root.add_child(_pointer_hint)
@@ -1613,7 +1732,7 @@ func _build_hud() -> void:
 	spec_h.add_child(_spectator_lbl)
 	_spectator_skip_btn = Button.new()
 	_spectator_skip_btn.add_theme_font_size_override("font_size", 12)
-	_style_button(_spectator_skip_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_spectator_skip_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_spectator_skip_btn.pressed.connect(func():
 		if game != null:
 			game.skip_spectator_round()
@@ -1635,7 +1754,7 @@ func _build_hud() -> void:
 	_freeze_panel.offset_right = 130
 	_freeze_panel.offset_top = -42
 	_freeze_panel.offset_bottom = 42
-	_freeze_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.05, 0.06, 0.86), Color(0.98, 0.75, 0.14, 0.85), 0, 2, 18, 8))
+	_freeze_panel.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.88), Color(1.000, 0.831, 0.231, 0.85), 0, 2, 18, 8))
 	var fz_v := VBoxContainer.new()
 	fz_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fz_v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1644,7 +1763,7 @@ func _build_hud() -> void:
 	_freeze_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_freeze_num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fz_v.add_child(_freeze_num_lbl)
-	_freeze_sub_lbl = _make_label("", 12, Color("#e7e5e4"), true)
+	_freeze_sub_lbl = _make_label("", 12, UiPalette.TEXT_LIGHT, true)
 	_freeze_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_freeze_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_freeze_sub_lbl.visible = false
@@ -1667,7 +1786,7 @@ func _build_hud() -> void:
 	_kill_badge.set_badge_font(_font_bold if _font_bold != null else _font_regular)
 	_hud_root.add_child(_kill_badge)
 
-	_killfeed_panel_style = _style_box(Color(0.07, 0.06, 0.05, 0.86), Color("#44403c"), 0, 1, 8, 3)
+	_killfeed_panel_style = _style_box(Color(0.033, 0.104, 0.163, 0.86), UiPalette.BORDER, 0, 1, 8, 3)
 
 func _build_joycon_editor() -> void:
 	_joycon_editor_root = Control.new()
@@ -1686,7 +1805,7 @@ func _build_joycon_editor() -> void:
 	_joycon_editor_bar.offset_right = 310
 	_joycon_editor_bar.offset_top = 12
 	_joycon_editor_bar.offset_bottom = 112
-	_joycon_editor_bar.add_theme_stylebox_override("panel", _style_box(Color(0.07, 0.06, 0.05, 0.94), Color("#38bdf8"), 0, 1, 12, 8))
+	_joycon_editor_bar.add_theme_stylebox_override("panel", _style_box(Color(0.033, 0.104, 0.163, 0.94), Color("#38bdf8"), 0, 1, 12, 8))
 	_joycon_editor_root.add_child(_joycon_editor_bar)
 
 	var v := VBoxContainer.new()
@@ -1698,10 +1817,10 @@ func _build_joycon_editor() -> void:
 	top_row.add_theme_constant_override("separation", 6)
 	v.add_child(top_row)
 
-	_joycon_editor_title_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_joycon_editor_title_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	top_row.add_child(_joycon_editor_title_lbl)
 
-	var sep_dot := _make_label("·", 12, Color("#78716c"), true)
+	var sep_dot := _make_label("·", 12, UiPalette.TEXT_DIM, true)
 	top_row.add_child(sep_dot)
 
 	_joycon_editor_item_lbl = _make_label("FIRE", 12, Color("#38bdf8"), true)
@@ -1710,7 +1829,7 @@ func _build_joycon_editor() -> void:
 
 	_joycon_editor_reset_btn = Button.new()
 	_joycon_editor_reset_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_joycon_editor_reset_btn, Color("#1c1917"), Color("#292524"), Color("#57534e"), Color("#fde68a"))
+	_style_button(_joycon_editor_reset_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER_HI, UiPalette.LABEL)
 	_joycon_editor_reset_btn.pressed.connect(func():
 		if _touch_controls != null:
 			_touch_controls.reset_custom_layout()
@@ -1720,13 +1839,13 @@ func _build_joycon_editor() -> void:
 
 	_joycon_editor_cancel_btn = Button.new()
 	_joycon_editor_cancel_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_joycon_editor_cancel_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	_style_button(_joycon_editor_cancel_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	_joycon_editor_cancel_btn.pressed.connect(func(): close_joycon_editor(false))
 	top_row.add_child(_joycon_editor_cancel_btn)
 
 	_joycon_editor_save_btn = Button.new()
 	_joycon_editor_save_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_joycon_editor_save_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_joycon_editor_save_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_joycon_editor_save_btn.pressed.connect(func(): close_joycon_editor(true))
 	top_row.add_child(_joycon_editor_save_btn)
 
@@ -1735,7 +1854,7 @@ func _build_joycon_editor() -> void:
 	sliders_row.add_theme_constant_override("separation", 8)
 	v.add_child(sliders_row)
 
-	_joycon_editor_size_lbl = _make_label("", 11, Color("#e7e5e4"), true)
+	_joycon_editor_size_lbl = _make_label("", 11, UiPalette.TEXT_LIGHT, true)
 	sliders_row.add_child(_joycon_editor_size_lbl)
 
 	_joycon_editor_size_slider = HSlider.new()
@@ -1756,7 +1875,7 @@ func _build_joycon_editor() -> void:
 	_joycon_editor_size_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sliders_row.add_child(_joycon_editor_size_val)
 
-	_joycon_editor_alpha_lbl = _make_label("", 11, Color("#e7e5e4"), true)
+	_joycon_editor_alpha_lbl = _make_label("", 11, UiPalette.TEXT_LIGHT, true)
 	sliders_row.add_child(_joycon_editor_alpha_lbl)
 
 	_joycon_editor_alpha_slider = HSlider.new()
@@ -1778,14 +1897,14 @@ func _build_joycon_editor() -> void:
 	sliders_row.add_child(_joycon_editor_alpha_val)
 
 	# Row 3: Hint
-	_joycon_editor_hint_lbl = _make_label("", 10, Color("#a8a29e"))
+	_joycon_editor_hint_lbl = _make_label("", 10, UiPalette.TEXT_MUTED)
 	_joycon_editor_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_joycon_editor_hint_lbl)
 
 func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(256, 114)
-	_style_button(btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#f5f5f4"))
+	_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT)
 	btn.pressed.connect(on_click)
 	btn.focus_mode = Control.FOCUS_NONE
 
@@ -1808,7 +1927,7 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(head)
 
-	var name_lbl := _make_label(item_id.to_upper(), 12, Color("#f5f5f4"), true)
+	var name_lbl := _make_label(item_id.to_upper(), 12, UiPalette.TEXT, true)
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(name_lbl)
@@ -1820,7 +1939,7 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	# Weapon Thumbnail showcase strip
 	var icon_bg := PanelContainer.new()
 	icon_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_bg.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.045, 0.04, 0.72), Color(0.28, 0.25, 0.22, 0.55), 0, 1, 5, 3))
+	icon_bg.add_theme_stylebox_override("panel", _style_box(Color(0.025, 0.080, 0.125, 0.72), Color(0.084, 0.269, 0.420, 0.55), 0, 1, 5, 3))
 	vbox.add_child(icon_bg)
 
 	var tex_rect := TextureRect.new()
@@ -1832,12 +1951,12 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	icon_bg.add_child(tex_rect)
 
 	# Hint & Stats
-	var hint_lbl := _make_label("", 10, Color("#d6d3d1"))
+	var hint_lbl := _make_label("", 10, UiPalette.TEXT_BODY)
 	hint_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(hint_lbl)
 
-	var stat_lbl := _make_label("", 10, Color("#fbbf24"), true)
+	var stat_lbl := _make_label("", 10, UiPalette.ACCENT, true)
 	stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(stat_lbl)
 
@@ -1852,7 +1971,7 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 
 func _build_buy_menu() -> void:
 	_buy_root = ColorRect.new()
-	_buy_root.color = Color(0.04, 0.035, 0.03, 0.82)
+	_buy_root.color = Color(0.021, 0.068, 0.106, 0.82)
 	_buy_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_buy_root.visible = false
 	add_child(_buy_root)
@@ -1872,7 +1991,7 @@ func _build_buy_menu() -> void:
 
 	_buy_card = PanelContainer.new()
 	_buy_card.custom_minimum_size = Vector2(820, 0)
-	_buy_card.add_theme_stylebox_override("panel", _style_box(Color(0.09, 0.075, 0.06, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 16, 12))
+	_buy_card.add_theme_stylebox_override("panel", _style_box(Color(0.040, 0.129, 0.201, 0.97), Color(0.949, 0.420, 0.165, 0.5), 0, 1, 16, 12))
 	center.add_child(_buy_card)
 
 	var v := VBoxContainer.new()
@@ -1883,9 +2002,9 @@ func _build_buy_menu() -> void:
 	v.add_child(top)
 	var title_v := VBoxContainer.new()
 	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_buy_title_lbl = _make_label("", 20, Color("#f5f5f4"), true)
+	_buy_title_lbl = _make_label("", 20, UiPalette.TEXT, true)
 	title_v.add_child(_buy_title_lbl)
-	_buy_sub_lbl = _make_label("", 11, Color("#a8a29e"))
+	_buy_sub_lbl = _make_label("", 11, UiPalette.TEXT_MUTED)
 	title_v.add_child(_buy_sub_lbl)
 	top.add_child(title_v)
 	_buy_cash_label = _make_label("$3500", 22, Color("#34d399"), true)
@@ -1909,7 +2028,7 @@ func _build_buy_menu() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	v.add_child(foot)
-	_buy_footer_lbl = _make_label("", 12, Color("#a8a29e"))
+	_buy_footer_lbl = _make_label("", 12, UiPalette.TEXT_MUTED)
 	_buy_footer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_buy_footer_lbl)
 
@@ -1919,13 +2038,13 @@ func _build_buy_menu() -> void:
 	foot.add_child(_buy_ad_bonus_btn)
 
 	_buy_done_btn = Button.new()
-	_style_button(_buy_done_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_buy_done_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_buy_done_btn.pressed.connect(func(): _set_buy_open(false))
 	foot.add_child(_buy_done_btn)
 
 func _build_pause_modal() -> void:
 	_pause_root = ColorRect.new()
-	_pause_root.color = Color(0.04, 0.035, 0.03, 0.80)
+	_pause_root.color = Color(0.021, 0.068, 0.106, 0.8)
 	_pause_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause_root.visible = false
 	add_child(_pause_root)
@@ -1945,35 +2064,35 @@ func _build_pause_modal() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(460, 0)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 20, 14))
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.036, 0.116, 0.182, 0.97), Color(0.949, 0.420, 0.165, 0.5), 0, 1, 20, 14))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
-	_pause_sub_lbl = _make_label("", 11, Color("#fbbf24"), true)
+	_pause_sub_lbl = _make_label("", 11, UiPalette.ACCENT, true)
 	v.add_child(_pause_sub_lbl)
-	_pause_title_lbl = _make_label("", 22, Color("#f5f5f4"), true)
+	_pause_title_lbl = _make_label("", 22, UiPalette.TEXT, true)
 	v.add_child(_pause_title_lbl)
 
 	var lang_row := HBoxContainer.new()
 	lang_row.add_theme_constant_override("separation", 8)
 	v.add_child(lang_row)
-	_pause_lang_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_pause_lang_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_pause_lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lang_row.add_child(_pause_lang_lbl)
-	for pair in [["vi", "Tiếng Việt"], ["en", "English"]]:
-		var lbtn := Button.new()
-		lbtn.text = pair[1]
-		var code: String = pair[0]
-		lbtn.pressed.connect(func(): set_language(code))
-		lang_row.add_child(lbtn)
-		_lang_buttons_pause[code] = lbtn
+	var pause_lang_pick_btn := Button.new()
+	pause_lang_pick_btn.custom_minimum_size = Vector2(150, 0)
+	pause_lang_pick_btn.pressed.connect(_open_lang_popup)
+	lang_row.add_child(pause_lang_pick_btn)
+	_lang_buttons_pause["picker"] = pause_lang_pick_btn
+
+	_build_crosshair_rows(v)
 
 	var pause_touch_row := HBoxContainer.new()
 	pause_touch_row.add_theme_constant_override("separation", 6)
 	v.add_child(pause_touch_row)
-	_pause_touch_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_pause_touch_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_pause_touch_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pause_touch_row.add_child(_pause_touch_lbl)
 	for m in ["auto", "on", "off"]:
@@ -1987,7 +2106,7 @@ func _build_pause_modal() -> void:
 	var psens_row := HBoxContainer.new()
 	psens_row.add_theme_constant_override("separation", 8)
 	v.add_child(psens_row)
-	_pause_sens_lbl = _make_label("", 12, Color("#fde68a"), true)
+	_pause_sens_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_pause_sens_lbl.custom_minimum_size = Vector2(140, 0)
 	psens_row.add_child(_pause_sens_lbl)
 	_pause_sens_slider = HSlider.new()
@@ -2010,7 +2129,7 @@ func _build_pause_modal() -> void:
 	var pinv_row := HBoxContainer.new()
 	pinv_row.add_theme_constant_override("separation", 6)
 	v.add_child(pinv_row)
-	_pause_inv_y_lbl = _make_label("", 11, Color("#fde68a"), true)
+	_pause_inv_y_lbl = _make_label("", 11, UiPalette.LABEL, true)
 	pinv_row.add_child(_pause_inv_y_lbl)
 	_pause_inv_y_btn = Button.new()
 	_pause_inv_y_btn.add_theme_font_size_override("font_size", 11)
@@ -2019,7 +2138,7 @@ func _build_pause_modal() -> void:
 	var pspacer := Control.new()
 	pspacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pinv_row.add_child(pspacer)
-	_pause_inv_x_lbl = _make_label("", 11, Color("#fde68a"), true)
+	_pause_inv_x_lbl = _make_label("", 11, UiPalette.LABEL, true)
 	pinv_row.add_child(_pause_inv_x_lbl)
 	_pause_inv_x_btn = Button.new()
 	_pause_inv_x_btn.add_theme_font_size_override("font_size", 11)
@@ -2029,31 +2148,31 @@ func _build_pause_modal() -> void:
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 8)
 	v.add_child(stats)
-	var sb_score := _add_stat_box(stats, "", "0 - 0", Color("#f5f5f4"))
+	var sb_score := _add_stat_box(stats, "", "0 - 0", UiPalette.TEXT)
 	_pause_score_title = sb_score["title"]
 	_pause_score_val = sb_score["val"]
 	var sb_kills := _add_stat_box(stats, "", "0", Color("#34d399"))
 	_pause_kills_title = sb_kills["title"]
 	_pause_kills_val = sb_kills["val"]
-	var sb_acc := _add_stat_box(stats, "", "0%", Color("#fcd34d"))
+	var sb_acc := _add_stat_box(stats, "", "0%", UiPalette.ACCENT_SOFT)
 	_pause_acc_title = sb_acc["title"]
 	_pause_acc_val = sb_acc["val"]
 
 	_pause_resume_btn = Button.new()
 	_pause_resume_btn.custom_minimum_size.y = 42
-	_style_button(_pause_resume_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_pause_resume_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_pause_resume_btn.pressed.connect(func(): game.set_phase(GameTypes.GamePhase.PLAYING))
 	v.add_child(_pause_resume_btn)
 
 	_pause_restart_btn = Button.new()
 	_pause_restart_btn.custom_minimum_size.y = 38
-	_style_button(_pause_restart_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#e7e5e4"))
+	_style_button(_pause_restart_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_LIGHT)
 	_pause_restart_btn.pressed.connect(_start_match)
 	v.add_child(_pause_restart_btn)
 
 	_pause_menu_btn = Button.new()
 	_pause_menu_btn.custom_minimum_size.y = 38
-	_style_button(_pause_menu_btn, Color("#0c0a09"), Color("#1c1917"), Color("#292524"), Color("#a8a29e"))
+	_style_button(_pause_menu_btn, UiPalette.INK, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.TEXT_MUTED)
 	_pause_menu_btn.pressed.connect(func(): game.set_phase(GameTypes.GamePhase.TITLE))
 	v.add_child(_pause_menu_btn)
 
@@ -2064,21 +2183,21 @@ func _build_pause_modal() -> void:
 	_pause_privacy_btn = Button.new()
 	_pause_privacy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_privacy_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_pause_privacy_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"), false)
+	_style_button(_pause_privacy_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY, false)
 	_pause_privacy_btn.pressed.connect(_open_privacy_policy)
 	pause_legal.add_child(_pause_privacy_btn)
 
 	_pause_ad_privacy_btn = Button.new()
 	_pause_ad_privacy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_ad_privacy_btn.add_theme_font_size_override("font_size", 11)
-	_style_button(_pause_ad_privacy_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#fde68a"), false)
+	_style_button(_pause_ad_privacy_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.LABEL, false)
 	_pause_ad_privacy_btn.pressed.connect(_open_ad_privacy_options)
 	_pause_ad_privacy_btn.visible = false
 	pause_legal.add_child(_pause_ad_privacy_btn)
 
 func _build_gameover_modal() -> void:
 	_gameover_root = ColorRect.new()
-	_gameover_root.color = Color(0.04, 0.035, 0.03, 0.82)
+	_gameover_root.color = Color(0.021, 0.068, 0.106, 0.82)
 	_gameover_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_gameover_root.visible = false
 	add_child(_gameover_root)
@@ -2098,7 +2217,7 @@ func _build_gameover_modal() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(450, 390)
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.08, 0.067, 0.055, 0.97), Color(0.96, 0.62, 0.04, 0.5), 0, 1, 24, 22))
+	card.add_theme_stylebox_override("panel", _style_box(Color(0.036, 0.116, 0.182, 0.97), Color(0.949, 0.420, 0.165, 0.5), 0, 1, 24, 22))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -2107,9 +2226,9 @@ func _build_gameover_modal() -> void:
 
 	_go_subtitle = _make_label("", 12, Color("#34d399"), true)
 	v.add_child(_go_subtitle)
-	_go_title = _make_label("", 28, Color("#f5f5f4"), true)
+	_go_title = _make_label("", 28, UiPalette.TEXT, true)
 	v.add_child(_go_title)
-	_go_summary = _make_label("", 12, Color("#a8a29e"))
+	_go_summary = _make_label("", 12, UiPalette.TEXT_MUTED)
 	v.add_child(_go_summary)
 
 	var grid := GridContainer.new()
@@ -2117,10 +2236,10 @@ func _build_gameover_modal() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	v.add_child(grid)
-	var b1 := _add_stat_box(grid, "", "0", Color("#f5f5f4"))
+	var b1 := _add_stat_box(grid, "", "0", UiPalette.TEXT)
 	_go_kills_title = b1["title"]
 	_go_kills_val = b1["val"]
-	var b2 := _add_stat_box(grid, "", "0%", Color("#fbbf24"))
+	var b2 := _add_stat_box(grid, "", "0%", UiPalette.ACCENT)
 	_go_hs_title = b2["title"]
 	_go_hs_val = b2["val"]
 	var b3 := _add_stat_box(grid, "", "0%", Color("#7dd3fc"))
@@ -2138,7 +2257,7 @@ func _build_gameover_modal() -> void:
 
 	_go_replay_btn = Button.new()
 	_go_replay_btn.custom_minimum_size.y = 42
-	_style_button(_go_replay_btn, Color("#d97706"), Color("#f59e0b"), Color("#fbbf24"), Color("#0c0a09"))
+	_style_button(_go_replay_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
 	_go_replay_btn.pressed.connect(func():
 		var ad := _ad_manager()
 		if ad != null:
@@ -2149,7 +2268,7 @@ func _build_gameover_modal() -> void:
 
 	_go_menu_btn = Button.new()
 	_go_menu_btn.custom_minimum_size.y = 38
-	_style_button(_go_menu_btn, Color("#1c1917"), Color("#292524"), Color("#44403c"), Color("#d6d3d1"))
+	_style_button(_go_menu_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	_go_menu_btn.pressed.connect(func():
 		var ad := _ad_manager()
 		if ad != null:
@@ -2161,9 +2280,9 @@ func _build_gameover_modal() -> void:
 func _add_stat_box(parent: Control, title: String, val: String, val_col: Color) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _style_box(Color("#1c1917"), Color("#292524"), 0, 1, 10, 8))
+	panel.add_theme_stylebox_override("panel", _style_box(UiPalette.BTN_BG, UiPalette.BTN_HOVER, 0, 1, 10, 8))
 	var v := VBoxContainer.new()
-	var tl := _make_label(title, 10, Color("#a8a29e"), true)
+	var tl := _make_label(title, 10, UiPalette.TEXT_MUTED, true)
 	v.add_child(tl)
 	var vl := _make_label(val, 20, val_col, true)
 	v.add_child(vl)
@@ -2476,7 +2595,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 			var killer_str: String = _localize_token(String(k["killer"]))
 			var victim_str: String = _localize_token(String(k["victim"]))
 			var weap_str: String = _localize_token(String(k["weapon"]))
-			var kl := _make_label("%s  [%s]%s  %s" % [killer_str, weap_str, hs_tag, victim_str], 11, Color("#e7e5e4"))
+			var kl := _make_label("%s  [%s]%s  %s" % [killer_str, weap_str, hs_tag, victim_str], 11, UiPalette.TEXT_LIGHT)
 			kp.add_child(kl)
 			_killfeed_box.add_child(kp)
 
@@ -2485,7 +2604,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	var hp_low: bool = (hp_val <= 25)
 	if hp_low != _last_hp_low:
 		_last_hp_low = hp_low
-		_hp_label.add_theme_color_override("font_color", Color("#fb7185") if hp_low else Color("#f5f5f4"))
+		_hp_label.add_theme_color_override("font_color", Color("#fb7185") if hp_low else UiPalette.TEXT)
 	_armor_label.text = str(int(hud["armor"]))
 	_armor_tag_label.text = Localization.tr_key("kevlar_plus") if bool(hud["has_helmet"]) else Localization.tr_key("armor")
 
@@ -2503,9 +2622,9 @@ func _on_hud_updated(hud: Dictionary) -> void:
 			var s_name: String = _localize_token(item_name_tok) if item != null else "—"
 			btn.text = s_name if _touch_active else ("[%d] %s" % [s, s_name])
 			if is_active_slot:
-				_style_button(btn, Color("#d97706"), Color("#f59e0b"), Color("#fcd34d"), Color("#0c0a09"))
+				_style_button(btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT_SOFT, UiPalette.INK)
 			else:
-				_style_button(btn, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#e7e5e4"))
+				_style_button(btn, Color(0.033, 0.104, 0.163, 0.85), UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_LIGHT)
 
 	var active_wid: String = String(hud["active_weapon_id"])
 	var active_wname: String = Localization.weapon_display_name(active_wid, int(hud.get("player_team", selected_team))).to_upper()
@@ -2628,14 +2747,14 @@ func _refresh_buy_menu(hud: Dictionary) -> void:
 			price_lbl.add_theme_color_override("font_color", Color("#34d399"))
 			icon_rect.modulate = Color(1, 1, 1, 1.0)
 		elif can_afford:
-			_style_button(btn, Color("#1a1715"), Color("#292421"), Color("#57534e"), Color("#f5f5f4"))
-			name_lbl.add_theme_color_override("font_color", Color("#f5f5f4"))
+			_style_button(btn, UiPalette.SURFACE_DEEP, UiPalette.BTN_HOVER, UiPalette.BORDER_HI, UiPalette.TEXT)
+			name_lbl.add_theme_color_override("font_color", UiPalette.TEXT)
 			price_lbl.add_theme_color_override("font_color", Color("#34d399"))
 			icon_rect.modulate = Color(1, 1, 1, 1.0)
 		else:
-			_style_button(btn, Color("#0d0b0a"), Color("#0d0b0a"), Color("#292524"), Color("#78716c"))
-			name_lbl.add_theme_color_override("font_color", Color("#78716c"))
-			price_lbl.add_theme_color_override("font_color", Color("#78716c"))
+			_style_button(btn, UiPalette.INK, UiPalette.INK, UiPalette.BTN_HOVER, UiPalette.TEXT_DIM)
+			name_lbl.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+			price_lbl.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 			icon_rect.modulate = Color(0.55, 0.55, 0.55, 0.65)
 
 	# Kevlar + Helmet card
@@ -2661,12 +2780,12 @@ func _refresh_buy_menu(hud: Dictionary) -> void:
 		aprice.add_theme_color_override("font_color", Color("#7dd3fc"))
 		aicon.modulate = Color(1, 1, 1, 1.0)
 	elif cash >= armor_cost:
-		_style_button(abtn, Color("#1a1715"), Color("#292421"), Color("#38bdf8"), Color("#f5f5f4"))
-		aname.add_theme_color_override("font_color", Color("#f5f5f4"))
+		_style_button(abtn, UiPalette.SURFACE_DEEP, UiPalette.BTN_HOVER, Color("#38bdf8"), UiPalette.TEXT)
+		aname.add_theme_color_override("font_color", UiPalette.TEXT)
 		aprice.add_theme_color_override("font_color", Color("#7dd3fc"))
 		aicon.modulate = Color(1, 1, 1, 1.0)
 	else:
-		_style_button(abtn, Color("#0d0b0a"), Color("#0d0b0a"), Color("#292524"), Color("#78716c"))
-		aname.add_theme_color_override("font_color", Color("#78716c"))
-		aprice.add_theme_color_override("font_color", Color("#78716c"))
+		_style_button(abtn, UiPalette.INK, UiPalette.INK, UiPalette.BTN_HOVER, UiPalette.TEXT_DIM)
+		aname.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+		aprice.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 		aicon.modulate = Color(0.55, 0.55, 0.55, 0.65)
