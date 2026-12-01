@@ -19,7 +19,7 @@ Trạng thái: ĐÃ LÀM XONG (code, model, map, icon, bản web).
 | Nova | Súng Vòi Sen |
 | Desert Eagle | Súng Nước Nhỏ |
 | USP-S | Súng Nước Lục Êm (có giảm thanh) |
-| Karambit | Tay Quào (2 tay cào luân phiên, cả hai phe) |
+| Karambit | (đã bỏ — không còn cận chiến) |
 | HE Grenade | Bong Bóng Nước |
 | Flashbang | Bong Bóng Choáng |
 | (mới) | Bong Bóng Khói |
@@ -60,7 +60,7 @@ Cảm giác chung: chó mèo "tí hon" chạy giữa đồ vật lớn.
 - Tên tiếng Anh là bản tui đề xuất (Water Rifle, Bone, Long Dried Fish, Smoke Bubble...), Thông đổi được trong `Localization.gd`.
 - Bong Bóng Khói: phím Q (ném) / phím 6 (chọn), nút KHÓI trên cảm ứng, mua tối đa 1 quả, giá $300.
 - Icon: `tools/render_store_icons.gd` chụp model Súng Nước Trường thật trong game (cần màn hình hoặc xvfb).
-- GLB: `tools/export_water_models.gd` xuất súng, xương, khô cá, bong bóng, bình tưới, đồ vật map ra `assets/models/weapons|props` (có `.gdignore`, không vào bản build).
+- GLB: `tools/export_water_models.gd` xuất súng, bong bóng, bình tưới, đồ vật map ra `assets/models/weapons|props` (có `.gdignore`, không vào bản build).
 
 ## File liên quan
 - `scripts/core/GameTypes.gd`, `scripts/core/Localization.gd`, `scripts/core/MapData.gd`

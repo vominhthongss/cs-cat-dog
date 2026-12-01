@@ -108,16 +108,6 @@ static func _svg_for_item(item_id: String) -> String:
 				+ '<rect x="140" y="33" width="5" height="12" fill="%s"/><rect x="170" y="33" width="5" height="12" fill="%s"/>' % [_A, _A]
 				+ '<path d="M48,48 L64,48 L56,74 Q48,76 42,72 Z" fill="%s" %s/>' % [_A, st]
 			)
-		"karambit":
-			# Tay quào: bàn chân với 4 móng cong + 3 vết cào
-			body = (
-				'<path d="M150,14 L182,46 M140,22 L172,54 M130,30 L162,62" stroke="#ef4444" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>'
-				+ '<ellipse cx="78" cy="54" rx="26" ry="20" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.8"/>'
-				+ '<ellipse cx="78" cy="58" rx="12" ry="9" fill="#f8bbd0"/>'
-				+ '<circle cx="54" cy="30" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/><circle cx="70" cy="22" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/>'
-				+ '<circle cx="88" cy="22" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/><circle cx="104" cy="30" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/>'
-				+ '<path d="M50,24 Q46,12 52,6 Q54,16 58,22 Z M67,15 Q65,4 71,0 Q72,9 74,15 Z M86,15 Q88,4 94,2 Q91,10 92,16 Z M104,24 Q110,12 116,10 Q111,18 108,26 Z" fill="#f3ecdf" stroke="#8d7b5a" stroke-width="1.2"/>'
-			)
 		"he_grenade":
 			body = (
 				'<ellipse cx="100" cy="44" rx="24" ry="28" fill="#29b6f6" stroke="#01579b" stroke-width="1.8"/>'

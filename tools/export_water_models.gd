@@ -46,16 +46,6 @@ func _initialize() -> void:
 		mp.position = built["muzzle"]
 		gun.add_child(mp)
 		count += _save(gun, ProceduralModels.GUN_GLB_DIR + "%s.glb" % wid)
-	for team in [GameTypes.Team.CT, GameTypes.Team.T]:
-		ProceduralModels.merge_enabled = false
-		var claw: Dictionary = ProceduralModels.build_view_model("karambit", team)
-		ProceduralModels.merge_enabled = true
-		var claw_root: Node3D = claw["root"]
-		var arm: Node3D = claw_root.get_node("ClawR")
-		claw_root.remove_child(arm)
-		arm.transform = Transform3D.IDENTITY
-		claw_root.free()
-		count += _save(arm, WEAPON_DIR + ("claw_dog.glb" if team == GameTypes.Team.CT else "claw_cat.glb"))
 	for kind in ["he_grenade", "flashbang", "smoke_grenade"]:
 		var b := Node3D.new()
 		b.name = kind

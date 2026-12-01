@@ -1688,7 +1688,7 @@ func _build_hud() -> void:
 	_slots_row.alignment = BoxContainer.ALIGNMENT_END
 	_slots_row.add_theme_constant_override("separation", 6)
 	_br_box.add_child(_slots_row)
-	for s in [1, 2, 3, 4, 5, 6]:
+	for s in [1, 2, 4, 5, 6]:
 		var sb := Button.new()
 		sb.text = "[%d]" % s
 		sb.add_theme_font_size_override("font_size", 11)
@@ -2486,8 +2486,6 @@ func _localize_token(tok: String) -> String:
 			return Localization.tr_key("weapon_rifle")
 		"__HE_FRAG__":
 			return Localization.tr_key("weapon_he_frag")
-		"__KNIFE__":
-			return Localization.tr_key("slot_knife")
 		"__HE__":
 			return Localization.tr_key("slot_he")
 		"__FLASH__":
@@ -2741,7 +2739,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 
 	var active_s: int = int(hud["active_slot"])
 	var hud_slots: Dictionary = hud["slots"]
-	for s in [1, 2, 3, 4, 5, 6]:
+	for s in [1, 2, 4, 5, 6]:
 		var btn: Button = _slot_buttons[s]
 		var item = hud_slots.get(s, null)
 		var is_active_slot: bool = (s == active_s)
@@ -2772,8 +2770,6 @@ func _on_hud_updated(hud: Dictionary) -> void:
 
 	if active_s <= 2:
 		_ammo_label.text = "%d / %d" % [int(hud["ammo_in_mag"]), int(hud["reserve_ammo"])]
-	elif active_s == 3:
-		_ammo_label.text = Localization.tr_key("melee")
 	elif active_s == 4:
 		_ammo_label.text = "x%d" % int(hud["he_count"])
 	elif active_s == 6:
