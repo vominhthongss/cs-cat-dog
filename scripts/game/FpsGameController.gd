@@ -82,10 +82,10 @@ var _view_kick_z: float = 0.0
 var _view_kick_rot: float = 0.0
 var _knife_swing_timer: float = 0.0
 const KNIFE_SWING_TIME := 0.36
-const KNIFE_WIND_POS := Vector3(0.02, 0.0, 0.02)
-const KNIFE_WIND_ROT := Vector3(0.35, -0.15, -0.5)
-const KNIFE_STRIKE_POS := Vector3(-0.03, 0.0, -0.04)
-const KNIFE_STRIKE_ROT := Vector3(-0.55, 0.55, 1.0)
+const KNIFE_WIND_POS := Vector3(-0.03, 0.04, 0.02)
+const KNIFE_WIND_ROT := Vector3(0.35, 0.15, 0.5)
+const KNIFE_STRIKE_POS := Vector3(0.01, -0.02, -0.04)
+const KNIFE_STRIKE_ROT := Vector3(-0.5, -0.3, -0.8)
 const KNIFE_PIVOT := Vector3(0.0, -0.05, 0.15)
 var _grenade_charging: bool = false
 var _grenade_charge_kind: String = ""
@@ -2315,7 +2315,7 @@ func _update_player(dt: float) -> void:
 		knife_la.transform = view_model_mount.transform.affine_inverse() * m_rest * (view_models["karambit"]["left_arm_rest"] as Transform3D)
 	_sync_player_shadow(h_speed, crouching)
 
-## Chém chéo từ trên-phải xuống dưới-trái: vung lên nhanh, chém dứt khoát, thu về chậm. p: 0..1.
+## Chém chéo từ trên-trái xuống dưới-phải (tránh tay trái): vung lên nhanh, chém dứt khoát, thu về chậm. p: 0..1.
 static func knife_slash_offsets(p: float) -> Array:
 	var s: float
 	if p < 0.18:

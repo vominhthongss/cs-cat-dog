@@ -137,7 +137,6 @@ var _armor_label: Label
 var _armor_tag_label: Label
 var _active_weapon_panel: PanelContainer
 var _active_weapon_icon: TextureRect
-var _active_weapon_icon_lbl: Label
 var _last_active_weapon_icon_id: String = ""
 var _br_box: VBoxContainer
 var _slots_row: HBoxContainer
@@ -673,6 +672,7 @@ func _apply_hud_layout() -> void:
 	_top_right_box.offset_right = -edge_x - safe_r
 	_top_right_box.offset_top = edge_t + safe_t
 
+	var beside_radar_x: float = edge_x + safe_l + _radar_panel.get_combined_minimum_size().x + 10.0
 	if _touch_active:
 		# Move HP/Armor under Radar (top-left) so bottom-left stays completely clear for the Joycon.
 		_vit_panel.anchor_left = 0.0
@@ -684,15 +684,16 @@ func _apply_hud_layout() -> void:
 		_vit_panel.offset_top = edge_t + 172.0 + safe_t
 		_vit_panel.offset_bottom = edge_t + 224.0 + safe_t
 
+		# Icon súng + gợi ý nhặt súng nằm bên phải radar để cột trái hông đụng nút bong bóng.
 		if _active_weapon_panel != null:
 			_active_weapon_panel.anchor_left = 0.0
 			_active_weapon_panel.anchor_right = 0.0
 			_active_weapon_panel.anchor_top = 0.0
 			_active_weapon_panel.anchor_bottom = 0.0
-			_active_weapon_panel.offset_left = edge_x + safe_l
-			_active_weapon_panel.offset_right = edge_x + 200.0 + safe_l
-			_active_weapon_panel.offset_top = edge_t + 230.0 + safe_t
-			_active_weapon_panel.offset_bottom = edge_t + 280.0 + safe_t
+			_active_weapon_panel.offset_left = beside_radar_x
+			_active_weapon_panel.offset_right = beside_radar_x + 130.0
+			_active_weapon_panel.offset_top = edge_t + safe_t
+			_active_weapon_panel.offset_bottom = edge_t + 52.0 + safe_t
 
 		# Move weapon slots & ammo to bottom-center so bottom-right stays clear for Fire/Jump/Crouch/Reload.
 		_br_box.anchor_left = 0.5
@@ -725,7 +726,7 @@ func _apply_hud_layout() -> void:
 			_active_weapon_panel.anchor_top = 1.0
 			_active_weapon_panel.anchor_bottom = 1.0
 			_active_weapon_panel.offset_left = edge_x + safe_l
-			_active_weapon_panel.offset_right = edge_x + 200.0 + safe_l
+			_active_weapon_panel.offset_right = edge_x + 130.0 + safe_l
 			_active_weapon_panel.offset_top = -(edge_b + 118.0) - safe_b
 			_active_weapon_panel.offset_bottom = -(edge_b + 62.0) - safe_b
 
@@ -754,10 +755,10 @@ func _apply_hud_layout() -> void:
 		if _touch_active:
 			_pickup_prompt_panel.anchor_top = 0.0
 			_pickup_prompt_panel.anchor_bottom = 0.0
-			_pickup_prompt_panel.offset_left = edge_x + safe_l
-			_pickup_prompt_panel.offset_right = edge_x + 200.0 + safe_l
-			_pickup_prompt_panel.offset_top = edge_t + 284.0 + safe_t
-			_pickup_prompt_panel.offset_bottom = edge_t + 308.0 + safe_t
+			_pickup_prompt_panel.offset_left = beside_radar_x
+			_pickup_prompt_panel.offset_right = beside_radar_x + 190.0
+			_pickup_prompt_panel.offset_top = edge_t + 58.0 + safe_t
+			_pickup_prompt_panel.offset_bottom = edge_t + 82.0 + safe_t
 		else:
 			_pickup_prompt_panel.anchor_top = 1.0
 			_pickup_prompt_panel.anchor_bottom = 1.0
@@ -1597,7 +1598,7 @@ func _build_hud() -> void:
 	_active_weapon_panel.anchor_top = 1.0
 	_active_weapon_panel.anchor_bottom = 1.0
 	_active_weapon_panel.offset_left = 16
-	_active_weapon_panel.offset_right = 216
+	_active_weapon_panel.offset_right = 146
 	_active_weapon_panel.offset_top = -134
 	_active_weapon_panel.offset_bottom = -78
 	_active_weapon_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1615,13 +1616,6 @@ func _build_hud() -> void:
 	_active_weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_active_weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	aw_h.add_child(_active_weapon_icon)
-
-	_active_weapon_icon_lbl = _make_label("M4A1-S", 11, UiPalette.ACCENT_SOFT, true)
-	_active_weapon_icon_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_active_weapon_icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_active_weapon_icon_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_active_weapon_icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	aw_h.add_child(_active_weapon_icon_lbl)
 
 	# BOTTOM-LEFT: HP & Armor
 	_vit_panel = PanelContainer.new()
@@ -2727,8 +2721,6 @@ func _on_hud_updated(hud: Dictionary) -> void:
 			_last_active_weapon_icon_id = icon_sig
 			if _active_weapon_icon != null:
 				_active_weapon_icon.texture = WeaponIcons.get_icon(active_wid)
-			if _active_weapon_icon_lbl != null:
-				_active_weapon_icon_lbl.text = active_wname
 	_reload_bar.visible = bool(hud["is_reloading"])
 	_reload_bar.value = float(hud["reload_progress"]) * 100.0
 
