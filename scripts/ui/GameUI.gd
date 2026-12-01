@@ -598,7 +598,31 @@ func _update_touch_controls_state() -> void:
 	)
 	if _touch_controls != null:
 		_touch_controls.set_controls_active(show_overlay)
+	_apply_touch_button_sizing()
 	_apply_hud_layout()
+
+const TOUCH_BTN_FONT_SCALE: float = 1.2
+const TOUCH_BTN_MIN_HEIGHT: float = 52.0
+
+## Mobile: phóng to chữ và chiều cao mọi nút UI cho dễ bấm; PC trả lại kích thước gốc.
+func _apply_touch_button_sizing(root: Node = self) -> void:
+	for child in root.get_children():
+		if child == _touch_controls:
+			continue
+		if child is Button:
+			var btn: Button = child
+			if not btn.has_meta("base_fs"):
+				btn.set_meta("base_fs", btn.get_theme_font_size("font_size"))
+				btn.set_meta("base_min_h", btn.custom_minimum_size.y)
+			var base_fs: int = int(btn.get_meta("base_fs"))
+			var base_h: float = float(btn.get_meta("base_min_h"))
+			if _touch_active:
+				btn.add_theme_font_size_override("font_size", int(round(base_fs * TOUCH_BTN_FONT_SCALE)))
+				btn.custom_minimum_size.y = maxf(base_h, TOUCH_BTN_MIN_HEIGHT)
+			else:
+				btn.add_theme_font_size_override("font_size", base_fs)
+				btn.custom_minimum_size.y = base_h
+		_apply_touch_button_sizing(child)
 
 func _apply_hud_layout() -> void:
 	if _vit_panel == null or _br_box == null or _radar_panel == null or _top_right_box == null:
@@ -897,6 +921,7 @@ func _rebuild_map_picker_buttons() -> void:
 		btn.pressed.connect(func(): _select_map(mid))
 		_map_row.add_child(btn)
 		_map_buttons[mid] = btn
+	_apply_touch_button_sizing(_map_row)
 
 func _build_title_screen() -> void:
 	_title_root = Control.new()
@@ -1418,6 +1443,10 @@ func _refresh_title_buttons() -> void:
 	_sync_settings_controls()
 
 func _build_hud() -> void:
+	# Lớp tâm ngắm/ống ngắm nằm dưới nút cảm ứng để lúc ngắm vẫn thấy và bấm được nút.
+	_crosshair = CrosshairControl.new()
+	add_child(_crosshair)
+
 	_touch_controls = TouchControls.new()
 	add_child(_touch_controls)
 
@@ -1425,9 +1454,6 @@ func _build_hud() -> void:
 	_hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hud_root)
-
-	_crosshair = CrosshairControl.new()
-	_hud_root.add_child(_crosshair)
 
 	# TOP-LEFT: Radar
 	_radar_panel = PanelContainer.new()
@@ -1480,7 +1506,7 @@ func _build_hud() -> void:
 	_score_bot_tag = _make_label("", 12, Color("#fb7185"), true)
 	score_h.add_child(_score_bot_tag)
 	_cash_btn = Button.new()
-	_cash_btn.text = "%s [B]" % Localization.money(3500)
+	_cash_btn.text = "%s [B]" % Localization.money(2000)
 	_style_button(_cash_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, Color("#34d399"), Color("#34d399"))
 	_cash_btn.pressed.connect(func(): _set_buy_open(true))
 	score_h.add_child(_cash_btn)
@@ -2013,7 +2039,7 @@ func _build_buy_menu() -> void:
 	_buy_sub_lbl = _make_label("", 11, UiPalette.TEXT_MUTED)
 	title_v.add_child(_buy_sub_lbl)
 	top.add_child(title_v)
-	_buy_cash_label = _make_label(Localization.money(3500), 22, Localization.currency_color(), true)
+	_buy_cash_label = _make_label(Localization.money(2000), 22, Localization.currency_color(), true)
 	top.add_child(_buy_cash_label)
 
 	var grid := GridContainer.new()
@@ -2458,6 +2484,7 @@ func _on_phase_changed(p: GameTypes.GamePhase) -> void:
 		if _settings_root != null:
 			_settings_root.visible = false
 	_hud_root.visible = (p == GameTypes.GamePhase.PLAYING)
+	_crosshair.visible = _hud_root.visible
 	_pause_root.visible = (p == GameTypes.GamePhase.PAUSED)
 	_gameover_root.visible = (p == GameTypes.GamePhase.GAMEOVER)
 	if p != GameTypes.GamePhase.PLAYING:

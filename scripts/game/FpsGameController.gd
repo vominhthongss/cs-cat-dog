@@ -9,7 +9,7 @@ signal phase_changed(next_phase: GameTypes.GamePhase)
 const MAX_ROUNDS: int = 5
 const MAX_TEAM_SIZE: int = 10
 const TRACER_POOL_SIZE: int = 24
-const PARTICLE_POOL_SIZE: int = 96
+const PARTICLE_POOL_SIZE: int = 192
 const GRENADE_CHARGE_TIME: float = 0.90
 const GRENADE_MIN_SPEED: float = 14.5
 const GRENADE_MAX_SPEED: float = 31.5
@@ -52,7 +52,7 @@ var player_grounded: bool = true
 var player_hp: float = 100.0
 var player_armor: float = 100.0
 var player_has_helmet: bool = true
-var player_cash: int = 3500
+var player_cash: int = 2000
 var _walk_bob_phase: float = 0.0
 var _step_dist_accum: float = 0.0
 
@@ -571,7 +571,7 @@ func start_new_match(
 	shots_fired = 0
 	shots_hit = 0
 	damage_dealt = 0
-	player_cash = mini(16000, 3500 + _pending_next_match_bonus_cash)
+	player_cash = mini(10000, 2000 + _pending_next_match_bonus_cash)
 	_pending_next_match_bonus_cash = 0
 	killfeed.clear()
 	_killfeed_version += 1
@@ -658,6 +658,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 		child.queue_free()
 	_grenades.clear()
 	_smoke_clouds.clear()
+	_clear_fx_items()
 
 	_clear_dropped_weapons()
 
@@ -1008,7 +1009,7 @@ func buy_item(item: String) -> Dictionary:
 func grant_ad_bonus_cash(amount: int = 1500) -> void:
 	if amount <= 0:
 		return
-	player_cash = mini(16000, player_cash + amount)
+	player_cash = mini(10000, player_cash + amount)
 	_play_click(1420.0)
 	push_hud_snapshot()
 
@@ -1469,7 +1470,10 @@ func _detonate_grenade(g: Dictionary) -> void:
 		return
 	if _audio() != null:
 		_audio().play_explosion(is_flash)
-	_spawn_particle_burst(g_pos, Color("#fce4ec") if is_flash else Color("#29b6f6"), 36)
+	if is_flash:
+		_spawn_flash_fx(g_pos)
+	else:
+		_spawn_explosion_fx(g_pos)
 	_camera_trauma = minf(1.0, _camera_trauma + (0.25 if is_flash else 0.65))
 
 	for b in bots:
@@ -1483,8 +1487,9 @@ func _detonate_grenade(g: Dictionary) -> void:
 		if dist_p < 18.0 and _has_line_of_sight(g_pos, player_eye):
 			var to_flash: Vector3 = (g_pos - player_eye).normalized()
 			var look_dir: Vector3 = (-camera.global_transform.basis.z).normalized()
-			if to_flash.dot(look_dir) > 0.15:
-				_flash_alpha = minf(1.0, 0.85 * (1.0 - dist_p / 20.0))
+			# Nhìn thẳng thì chói nặng, quay lưng vẫn bị chói nhẹ
+			var facing: float = 1.0 if to_flash.dot(look_dir) > 0.15 else 0.35
+			_flash_alpha = maxf(_flash_alpha, minf(1.0, facing * (1.0 - dist_p / 20.0) * 1.15))
 
 		for b in bots:
 			if b["state"] == GameTypes.BotAIState.KO:
@@ -1513,7 +1518,7 @@ func _detonate_grenade(g: Dictionary) -> void:
 			if push_dir.length_squared() > 0.001:
 				b["vel"] = b["vel"] + push_dir.normalized() * (8.0 * falloff)
 			if float(b["hp"]) <= 0.0:
-				_handle_bot_eliminated(b, "__HE_FRAG__", false, 300, "__YOU__", true)
+				_handle_bot_eliminated(b, "__HE_FRAG__", false, 150, "__YOU__", true)
 
 	var p_dist: float = player_pos.distance_to(g_pos)
 	if p_dist <= blast_radius:
@@ -1672,10 +1677,10 @@ func _finish_round(winner_team: GameTypes.Team, banner_key: String) -> void:
 	_round_end_delay = 1.6 if player_side_won else 1.25
 	if player_side_won:
 		player_score += 1
-		player_cash = mini(16000, player_cash + 3250)
+		player_cash = mini(10000, player_cash + 2000)
 	else:
 		bot_score += 1
-		player_cash = mini(16000, player_cash + 1900)
+		player_cash = mini(10000, player_cash + 1200)
 	_round_banner_key = banner_key
 	_round_banner_arg = 0
 	_round_banner = Localization.format_banner(_round_banner_key, 0)
@@ -1735,7 +1740,7 @@ func _handle_bot_eliminated(
 		kills += 1
 		if is_hs:
 			headshots += 1
-		player_cash = mini(16000, player_cash + reward)
+		player_cash = mini(10000, player_cash + reward)
 		if not bool(bot.get("is_ally", false)):
 			if _kill_streak_window_timer > 0.0:
 				_kill_streak_count += 1
@@ -1841,7 +1846,7 @@ func _spawn_tracer(start_pt: Vector3, end_pt: Vector3) -> void:
 	mat.albedo_color = Color(0.55, 0.85, 1.0, 0.85)
 	mi.visible = true
 
-func _spawn_particle_burst(origin: Vector3, col: Color, count: int) -> void:
+func _spawn_particle_burst(origin: Vector3, col: Color, count: int, speed: float = 1.0, life_mult: float = 1.0) -> void:
 	var mm: MultiMesh = _particle_mmi.multimesh
 	for _i in range(count):
 		var idx: int = _particle_cursor
@@ -1851,8 +1856,8 @@ func _spawn_particle_burst(origin: Vector3, col: Color, count: int) -> void:
 			_active_particle_count += 1
 		p["active"] = true
 		p["pos"] = origin
-		p["vel"] = Vector3(randf_range(-3.5, 3.5), randf_range(1.5, 6.0), randf_range(-3.5, 3.5))
-		var ml: float = randf_range(0.25, 0.50)
+		p["vel"] = Vector3(randf_range(-3.5, 3.5), randf_range(1.5, 6.0), randf_range(-3.5, 3.5)) * speed
+		var ml: float = randf_range(0.25, 0.50) * life_mult
 		p["max_life"] = ml
 		p["life"] = ml
 		p["scale"] = randf_range(0.7, 1.5)
@@ -2805,11 +2810,111 @@ func _spawn_smoke_cloud(origin: Vector3) -> void:
 	_smoke_clouds.append({"pos": center, "radius": radius, "life": SMOKE_CLOUD_DURATION, "mesh": mesh})
 	if _audio() != null:
 		_audio().play_explosion(true)
-	_spawn_particle_burst(origin, Color("#e0f2fe"), 18)
+	_spawn_particle_burst(origin, Color("#e0f2fe"), 28, 1.4, 1.6)
+	_spawn_fx_sphere(origin + Vector3(0, 0.6, 0), Color(0.88, 0.95, 1.0, 0.7), 0.4, radius * 0.9, 1.0)
 	for b in bots:
 		if b["state"] != GameTypes.BotAIState.KO and b["pos"].distance_to(origin) < 30.0:
 			b["last_heard_pos"] = origin
 			b["time_since_heard"] = 0.0
+
+## Hiệu ứng nổ (chỉ phần hình): quả cầu phình/mờ, vòng sóng, ánh sáng ngắn.
+var _fx_items: Array[Dictionary] = []
+
+func _fx_material(col: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.no_depth_test = false
+	mat.albedo_color = col
+	return mat
+
+func _spawn_fx_sphere(pos: Vector3, col: Color, r_from: float, r_to: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 18
+	sm.rings = 10
+	mi.mesh = sm
+	mi.material_override = _fx_material(col)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	mi.scale = Vector3.ONE * r_from
+	_fx_container.add_child(mi)
+	_fx_items.append({"node": mi, "kind": "sphere", "life": life, "max_life": life, "from": r_from, "to": r_to, "alpha": col.a})
+
+func _spawn_fx_ring(pos: Vector3, col: Color, r_to: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.82
+	tm.outer_radius = 1.0
+	tm.rings = 32
+	tm.ring_segments = 6
+	mi.mesh = tm
+	mi.material_override = _fx_material(col)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	mi.scale = Vector3(0.3, 0.3, 0.3)
+	_fx_container.add_child(mi)
+	_fx_items.append({"node": mi, "kind": "ring", "life": life, "max_life": life, "from": 0.3, "to": r_to, "alpha": col.a})
+
+func _spawn_fx_light(pos: Vector3, col: Color, energy: float, range_m: float, life: float) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = energy
+	light.omni_range = range_m
+	light.shadow_enabled = false
+	light.position = pos
+	_fx_container.add_child(light)
+	_fx_items.append({"node": light, "kind": "light", "life": life, "max_life": life, "energy": energy})
+
+func _spawn_explosion_fx(pos: Vector3) -> void:
+	var blast_r: float = float(GameTypes.WEAPONS["he_grenade"]["range"])
+	var c := pos + Vector3(0, 0.4, 0)
+	_spawn_fx_sphere(c, Color(0.16, 0.62, 0.96, 0.75), 0.3, blast_r * 0.55, 0.45)
+	_spawn_fx_sphere(c, Color(0.85, 0.96, 1.0, 0.9), 0.2, blast_r * 0.3, 0.25)
+	_spawn_fx_ring(Vector3(pos.x, pos.y + 0.08, pos.z), Color(0.6, 0.88, 1.0, 0.8), blast_r * 0.9, 0.55)
+	_spawn_fx_light(c, Color(0.55, 0.85, 1.0), 6.0, blast_r * 2.2, 0.3)
+	_spawn_particle_burst(c, Color("#29b6f6"), 48, 2.2, 1.8)
+	_spawn_particle_burst(c, Color("#e1f5fe"), 24, 1.5, 1.4)
+
+func _spawn_flash_fx(pos: Vector3) -> void:
+	var c := pos + Vector3(0, 0.3, 0)
+	_spawn_fx_sphere(c, Color(1.0, 1.0, 0.96, 0.95), 0.2, 2.6, 0.22)
+	_spawn_fx_light(c, Color(1.0, 0.98, 0.9), 12.0, 18.0, 0.35)
+	_spawn_particle_burst(c, Color("#fffde7"), 32, 1.8, 1.2)
+
+func _update_fx_items(dt: float) -> void:
+	if _fx_items.is_empty():
+		return
+	var kept: Array[Dictionary] = []
+	for fx in _fx_items:
+		var node: Node3D = fx["node"]
+		var life: float = float(fx["life"]) - dt
+		fx["life"] = life
+		if life <= 0.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			continue
+		var t: float = 1.0 - life / float(fx["max_life"])
+		var ease_t: float = 1.0 - pow(1.0 - t, 3.0)
+		match String(fx["kind"]):
+			"light":
+				(node as OmniLight3D).light_energy = float(fx["energy"]) * (1.0 - t)
+			_:
+				var r: float = lerpf(float(fx["from"]), float(fx["to"]), ease_t)
+				node.scale = Vector3(r, r, r) if fx["kind"] == "sphere" else Vector3(r, 1.0, r)
+				var mat: StandardMaterial3D = (node as MeshInstance3D).material_override
+				mat.albedo_color.a = float(fx["alpha"]) * (1.0 - t)
+		kept.append(fx)
+	_fx_items = kept
+
+func _clear_fx_items() -> void:
+	for fx in _fx_items:
+		if is_instance_valid(fx["node"]):
+			fx["node"].queue_free()
+	_fx_items.clear()
 
 ## Đám bọt của Bong Bóng Khói che tầm nhìn: đoạn thẳng cắt qua khối cầu bọt thì coi như bị che.
 func _smoke_blocks_sight(from_pt: Vector3, to_pt: Vector3) -> bool:
@@ -2837,15 +2942,25 @@ func _update_smoke_clouds(dt: float) -> void:
 			continue
 		if is_instance_valid(mesh):
 			var age: float = SMOKE_CLOUD_DURATION - life
-			var grow: float = clampf(age / 0.8, 0.2, 1.0)
-			var fade: float = clampf(life / 1.5, 0.0, 1.0)
-			mesh.scale = Vector3.ONE * grow * lerpf(0.6, 1.0, fade)
+			# Bung ra mượt trong ~1 giây, gần hết thì xẹp dần, các cục bọt nhấp nhô nhẹ
+			var g_t: float = clampf(age / 1.0, 0.0, 1.0)
+			var grow: float = lerpf(0.2, 1.0, 1.0 - pow(1.0 - g_t, 3.0))
+			var fade: float = clampf(life / 2.0, 0.0, 1.0)
+			mesh.scale = Vector3.ONE * grow * lerpf(0.05, 1.0, fade * fade * (3.0 - 2.0 * fade))
 			mesh.rotation.y += dt * 0.12
+			var k: int = 0
+			for puff in mesh.get_children():
+				if puff is Node3D:
+					if not puff.has_meta("base_y"):
+						puff.set_meta("base_y", puff.position.y)
+					puff.position.y = float(puff.get_meta("base_y")) + sin(age * 1.6 + float(k) * 1.3) * float(cloud["radius"]) * 0.04
+					k += 1
 		kept.append(cloud)
 	_smoke_clouds = kept
 
 func _update_grenades(dt: float) -> void:
 	_update_smoke_clouds(dt)
+	_update_fx_items(dt)
 	if _grenades.is_empty():
 		return
 	var kept: Array[Dictionary] = []

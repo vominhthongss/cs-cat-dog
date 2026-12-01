@@ -349,8 +349,11 @@ func _test_scene_lighting_models_and_match() -> void:
 	_assert(main_node.phase == GameTypes.GamePhase.PLAYING, "Match transitions to PLAYING")
 	_assert(main_node.bots.size() == 9, "Elite 5v5 match spawns 4 allies + 5 enemies (9 bots)")
 
+	_assert(main_node.player_cash == 2000, "Match starts with 2000 cash")
+	_assert(bool(main_node.buy_item("ak47")["ok"]) == false, "AK-47 (2700) unaffordable with starting 2000")
+	main_node.player_cash = 3500
 	var buy_res := main_node.buy_item("ak47")
-	_assert(bool(buy_res["ok"]) == true, "Buying AK-47 succeeds with starting $3500")
+	_assert(bool(buy_res["ok"]) == true, "Buying AK-47 succeeds with 3500")
 	_assert(main_node.player_cash == 800, "Cash deducted to $800 after AK-47 purchase")
 	_assert(main_node.get_active_weapon_id() == "ak47", "Active weapon switched to AK-47")
 
@@ -732,7 +735,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		ui._request_next_match_ad_bonus()
 		_assert(ui._go_ad_claimed == true, "GameOver rewarded ad bonus marks claimed")
 		main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3)
-		_assert(main_node.player_cash == 5000, "Queued GameOver rewarded ad bonus grants +$1500 on next match start")
+		_assert(main_node.player_cash == 3500, "Queued GameOver rewarded ad bonus grants +$1500 on next match start")
 		_assert(main_node._dropped_weapons.is_empty(), "New match clears all dropped weapons from previous round")
 
 		# --- Verify App Store iOS Safe Area (Dynamic Island + Home Indicator) & Auto-Pause ---
@@ -1111,7 +1114,26 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(absf(ui._pickup_prompt_panel.offset_bottom - ui._pickup_prompt_panel.offset_top) <= 30.0, "Pickup prompt panel is compact in height")
 		ui.set_touch_mode("on")
 		_assert(ui._active_weapon_panel.anchor_left == 0.0 and ui._pickup_prompt_panel.anchor_left == 0.0, "Active weapon icon and pickup prompt stay on left side in touch mode")
+		# Ống ngắm vẽ dưới nút cảm ứng; nút UI mobile to hơn
+		_assert(ui._crosshair.get_index() < ui._touch_controls.get_index(), "Scope overlay draws below touch controls")
+		var base_fs12: int = int(ui._hud_pause_btn.get_meta("base_fs"))
+		_assert(ui._hud_pause_btn.get_theme_font_size("font_size") > base_fs12 and ui._hud_pause_btn.custom_minimum_size.y >= ui.TOUCH_BTN_MIN_HEIGHT, "HUD buttons enlarged in touch mode")
+		_assert(ui._touch_controls._scale_factor >= 0.85 * ui._touch_controls.TOUCH_SIZE_BOOST - 0.001, "Touch controls default size boosted")
 		ui.set_touch_mode("off")
+		_assert(ui._hud_pause_btn.get_theme_font_size("font_size") == base_fs12, "HUD buttons restored on desktop")
+		# Hiệu ứng nổ: tạo ra rồi tự dọn; choáng quay lưng vẫn chói nhẹ
+		var fx_pos: Vector3 = main_node.player_pos + Vector3(0, 0.5, 0) - main_node.camera.global_transform.basis.z * -3.0
+		main_node._spawn_explosion_fx(fx_pos)
+		_assert(main_node._fx_items.size() >= 4, "HE explosion spawns sphere/ring/light FX")
+		for _fx12 in range(20):
+			main_node._update_fx_items(0.05)
+		_assert(main_node._fx_items.is_empty(), "Explosion FX cleaned up after playing")
+		main_node._flash_alpha = 0.0
+		main_node._detonate_grenade({"active": true, "mesh": null, "kind": "flashbang", "pos": fx_pos})
+		_assert(main_node._flash_alpha > 0.2, "Flashbang behind player still whites out screen a bit")
+		_assert(main_node._fx_items.size() >= 2, "Flashbang spawns flash FX")
+		main_node._clear_fx_items()
+		main_node._flash_alpha = 0.0
 
 		# 12c: 3s freeze countdown shows ONLY number (3/2/1) then LET'S GO! without preparation subtitle
 		main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 3, "killhouse", GameTypes.Team.CT)
