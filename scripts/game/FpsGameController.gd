@@ -159,6 +159,7 @@ const BOSS_LEVELS: Array[Dictionary] = [
 	{"hp": 39000.0, "speed": 8.8, "lunge_cd": 2.2, "dmg": 36, "attack_cd": 0.75, "stagger": 0.18, "poise": 1.0},
 ]
 const BOSS_RADIUS: float = 0.8
+const BOSS_HIT_CASH: int = 1
 const BOSS_HEIGHT: float = 3.0
 const BOSS_REACH: float = 2.7
 const BOSS_LUNGE_TIME: float = 0.7
@@ -339,8 +340,7 @@ func try_use_ammo_station() -> bool:
 	is_reloading = false
 	_refill_player_guns()
 	if _audio() != null:
-		_audio().play_reload()
-	_play_click(1320.0)
+		_audio().play_ammo_refill()
 	push_hud_snapshot()
 	return true
 
@@ -794,7 +794,6 @@ func _boss_hit_target(boss: Dictionary, target_id: String, dmg: int) -> void:
 	if tb.is_empty() or tb["state"] == GameTypes.BotAIState.KO:
 		return
 	tb["hp"] = maxf(0.0, float(tb["hp"]) - float(dmg))
-	_bot_hurt_cry(tb)
 	tb["hit_flash_timer"] = 0.08
 	var push: Vector3 = (tb["pos"] - boss["pos"])
 	push.y = 0.0
@@ -1334,8 +1333,11 @@ func select_slot(slot_idx: int, force_equip: bool = false) -> void:
 	_update_visible_view_model()
 	push_hud_snapshot()
 
-## "" nếu được mua; "buy_time_over" khi quá 20 giây; "buy_go_home" khi đứng ngoài khu xuất phát
+## "" nếu được mua; "buy_time_over" khi quá 20 giây; "buy_go_home" khi đứng ngoài khu xuất phát (map Bắn Chủ luôn mua được)
 func buy_block_reason() -> String:
+	# Bắn Chủ: mua lúc nào, ở đâu cũng được (tiền kiếm từ bắn Chủ)
+	if map_mode == GameTypes.MapMode.BOSS:
+		return ""
 	if _round_buy_timer <= 0.0:
 		return "buy_time_over"
 	var off := Vector2(player_pos.x - _buy_zone_center.x, player_pos.z - _buy_zone_center.z)
@@ -1740,7 +1742,6 @@ func _try_fire_weapon() -> void:
 					)
 					var hp_dmg: int = int(dmg_res["hp_damage"])
 					bot["hp"] = maxf(0.0, float(bot["hp"]) - float(hp_dmg))
-					_bot_hurt_cry(bot)
 					bot["dodge_request"] = true
 					bot["armor"] = maxf(0.0, float(bot["armor"]) - float(dmg_res["armor_damage"]))
 					bot["hit_flash_timer"] = 0.055
@@ -1748,6 +1749,9 @@ func _try_fire_weapon() -> void:
 					bot["time_since_heard"] = 0.0
 					damage_dealt += hp_dmg
 					hit_something = true
+					# Bắn Chủ: mỗi viên trúng +1 tiền để vừa bắn vừa mua súng
+					if bool(bot.get("is_boss", false)):
+						player_cash = mini(10000, player_cash + BOSS_HIT_CASH)
 
 					bot["vel"] = bot["vel"] + ray_dir * (3.5 if wid == "nova" else 1.4)
 					var is_hs: bool = bool(dmg_res["is_headshot"])
@@ -1904,7 +1908,6 @@ func _detonate_grenade(g: Dictionary) -> void:
 			var falloff: float = maxf(0.15, 1.0 - dist / blast_radius)
 			var dmg: int = int(round(he_dmg * falloff))
 			b["hp"] = maxf(0.0, float(b["hp"]) - float(dmg))
-			_bot_hurt_cry(b)
 			b["hit_flash_timer"] = 0.08
 			damage_dealt += dmg
 			var push_dir: Vector3 = (b_pos - g_pos)
@@ -2119,8 +2122,6 @@ func _handle_bot_eliminated(
 	bot["state"] = GameTypes.BotAIState.KO
 	bot["ko_timer"] = 0.25
 	bot["corpse_removed"] = false
-	if not bool(bot.get("is_boss", false)):
-		_pet_cry(int(bot["team"]), bot["pos"], true, bot)
 	var laser: Node3D = bot["laser"]
 	if is_instance_valid(laser):
 		laser.visible = false
@@ -2187,26 +2188,17 @@ func _handle_bot_eliminated(
 	if killer_is_player and _round_pending_state == "none":
 		push_hud_snapshot()
 
-## Mèo (phe T) kêu meo, chó (phe CT) kêu ẳng. Bị thương thì giãn cách để hông kêu liên tục.
+## Chỉ người chơi kêu (bot hông kêu): mèo (phe T) kêu meo, chó (phe CT) kêu ẳng.
+## Bị thương thì giãn cách để hông kêu liên tục; chết thì luôn kêu.
 var _player_cry_t: float = -9.0
-func _pet_cry(team: int, pos: Vector3, dying: bool, bot: Dictionary) -> void:
+func _player_pet_cry(dying: bool) -> void:
 	if _audio() == null:
 		return
-	var is_player: bool = bot.is_empty()
 	if not dying:
-		var last_t: float = _player_cry_t if is_player else float(bot.get("cry_t", -9.0))
-		if _elapsed - last_t < (0.45 if is_player else 0.7):
+		if _elapsed - _player_cry_t < 0.45:
 			return
-		if is_player:
-			_player_cry_t = _elapsed
-		else:
-			bot["cry_t"] = _elapsed
-	var vol: float = 1.0 if is_player else clampf(1.0 - pos.distance_to(player_pos) / 45.0, 0.12, 0.85)
-	_audio().play_pet_cry(team == GameTypes.Team.T, dying, vol)
-
-func _bot_hurt_cry(bot: Dictionary) -> void:
-	if float(bot["hp"]) > 0.0 and not bool(bot.get("is_boss", false)):
-		_pet_cry(int(bot["team"]), bot["pos"], false, bot)
+		_player_cry_t = _elapsed
+	_audio().play_pet_cry(player_team == GameTypes.Team.T, dying)
 
 func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", weapon_short: String = "__RIFLE__") -> void:
 	if phase != GameTypes.GamePhase.PLAYING or player_hp <= 0.0:
@@ -2221,7 +2213,7 @@ func _apply_player_damage(raw_dmg: int, killer_name: String = "__BOT_SQUAD__", w
 	_camera_trauma = minf(0.85, _camera_trauma + 0.32)
 	if _audio() != null:
 		_audio().play_player_hurt()
-	_pet_cry(int(player_team), player_pos, player_hp <= 0.0, {})
+	_player_pet_cry(player_hp <= 0.0)
 
 	if player_hp <= 0.0:
 		is_scoped = false
@@ -3272,7 +3264,6 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 				var target_bot: Dictionary = _bots_by_id.get(target_id, {})
 				if not target_bot.is_empty() and target_bot["state"] != GameTypes.BotAIState.KO and target_bot["team"] != bot["team"]:
 					target_bot["hp"] = maxf(0.0, float(target_bot["hp"]) - float(final_dmg))
-					_bot_hurt_cry(target_bot)
 					target_bot["dodge_request"] = true
 					target_bot["hit_flash_timer"] = 0.055
 					target_bot["last_heard_pos"] = bot["pos"]
