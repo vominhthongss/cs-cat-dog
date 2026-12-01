@@ -81,12 +81,13 @@ var _spray_reset_timer: float = 0.0
 var _view_kick_z: float = 0.0
 var _view_kick_rot: float = 0.0
 var _knife_swing_timer: float = 0.0
-const KNIFE_SWING_TIME := 0.36
-const KNIFE_WIND_POS := Vector3(-0.03, 0.04, 0.02)
-const KNIFE_WIND_ROT := Vector3(0.35, 0.15, 0.5)
-const KNIFE_STRIKE_POS := Vector3(0.01, -0.02, -0.04)
-const KNIFE_STRIKE_ROT := Vector3(-0.5, -0.3, -0.8)
-const KNIFE_PIVOT := Vector3(0.0, -0.05, 0.15)
+const KNIFE_SWING_TIME := 0.34
+## Tay đang cào: -1 = trái, 1 = phải. Cú đầu tiên là tay trái rồi luân phiên.
+var _claw_side: int = 1
+## Vị trí nghỉ của bàn tay và vai trong không gian camera (tay phải; tay trái lấy đối xứng X).
+const CLAW_REST_R := Vector3(0.25, -0.26, -0.44)
+const CLAW_SHOULDER_R := Vector3(0.46, -0.72, 0.16)
+const CLAW_DEPTH := 0.5
 var _grenade_charging: bool = false
 var _grenade_charge_kind: String = ""
 var _grenade_charge_ratio: float = 0.0
@@ -156,6 +157,21 @@ var bomb_prompt_site: String = ""
 var _bomb_beep_accum: float = 0.0
 var _bot_defuse_progress: float = 0.0
 var _c4_rig: Dictionary = {}
+
+# Chế độ Bắn Chủ: 3 Chủ lần lượt từ dễ tới khó
+const BOSS_TOTAL: int = 3
+const BOSS_LEVELS: Array[Dictionary] = [
+	{"hp": 1100.0, "speed": 3.4, "lunge_cd": 7.0, "dmg": 18, "attack_cd": 1.5, "stagger": 0.45},
+	{"hp": 1700.0, "speed": 4.1, "lunge_cd": 5.0, "dmg": 26, "attack_cd": 1.25, "stagger": 0.32},
+	{"hp": 2500.0, "speed": 4.8, "lunge_cd": 3.4, "dmg": 34, "attack_cd": 1.0, "stagger": 0.22},
+]
+const BOSS_RADIUS: float = 0.8
+const BOSS_HEIGHT: float = 3.0
+const BOSS_REACH: float = 2.7
+const BOSS_LUNGE_TIME: float = 0.75
+const BOSS_LUNGE_MULT: float = 3.0
+var _boss_level: int = 0
+var _boss_next_timer: float = 0.0
 
 # Scene nodes
 var camera: Camera3D
@@ -343,8 +359,6 @@ func _setup_view_models() -> void:
 		var sob: Node3D = vm.get("slide_or_bolt", null)
 		if sob != null:
 			vm["slide_base_pos"] = sob.position
-		if vm.get("left_arm", null) != null:
-			vm["left_arm_rest"] = (vm["left_arm"] as Node3D).transform
 		view_model_mount.add_child(vm_root)
 		view_models[wid] = vm
 
@@ -417,11 +431,10 @@ func _update_visible_view_model() -> void:
 	for wid in view_models.keys():
 		var vm_root: Node3D = view_models[wid]["root"]
 		vm_root.visible = (wid == active_id and show_fp)
-	if view_models.has("karambit"):
-		ProceduralModels.set_melee_team(view_models["karambit"]["root"], player_team)
 	if not _player_shadow_rig.is_empty():
 		var s_root: Node3D = _player_shadow_rig["root"]
-		s_root.visible = (phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0 and not _spectating)
+		# Thân bóng của người chơi luôn ẩn: game hông vẽ bóng cho người chơi nữa.
+		s_root.visible = false
 		var gun_shadow: Node3D = _player_shadow_rig["gun_shadow"]
 		var cat: GameTypes.WeaponCategory = GameTypes.WEAPONS[active_id]["category"]
 		gun_shadow.visible = (cat != GameTypes.WeaponCategory.MELEE and cat != GameTypes.WeaponCategory.GRENADE)
@@ -434,13 +447,18 @@ func _create_bot_entry(
 	spawn_pos: Vector3,
 	patrol_route: Array[Vector3],
 	slot_index: int,
-	tuning: Dictionary
+	tuning: Dictionary,
+	visual_team: int = -1
 ) -> Dictionary:
-	var rig: Dictionary = ProceduralModels.build_bot_rig(bid, arch, bot_team)
+	var rig: Dictionary = ProceduralModels.build_bot_rig(bid, arch, bot_team if visual_team < 0 else visual_team as GameTypes.Team)
 	var root_node: Node3D = rig["root"]
 	root_node.position = spawn_pos
 	var initial_yaw: float = 0.0 if bot_team == GameTypes.Team.T else PI
 	root_node.rotation.y = initial_yaw
+	# Thông yêu cầu bỏ hết bóng của bot (cả bóng đổ lẫn vệt bóng dưới chân).
+	ProceduralModels._set_shadow_mode(root_node, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	if rig.get("contact_shadow", null) != null:
+		(rig["contact_shadow"] as Node3D).visible = false
 	_bots_container.add_child(root_node)
 
 	var wid: String
@@ -470,6 +488,10 @@ func _create_bot_entry(
 		"vel": Vector3.ZERO,
 		"yaw": initial_yaw,
 		"lower_yaw": initial_yaw,
+		"dodge_cooldown": 0.0,
+		"dodge_request": false,
+		"crouch_timer": 0.0,
+		"crouch_amt": 0.0,
 		"torso_twist": -0.18,
 		"head_yaw": 0.0,
 		"head_pitch": 0.0,
@@ -516,6 +538,9 @@ func _spawn_round_bots() -> void:
 	var tuning: Dictionary = GameRules.get_difficulty_tuning(difficulty)
 	var team_size: int = clampi(bot_count, 1, MAX_TEAM_SIZE)
 	var enemy_team: GameTypes.Team = GameTypes.opposite_team(player_team)
+	if map_mode == GameTypes.MapMode.BOSS:
+		_spawn_boss_mode_bots(tuning)
+		return
 	var ally_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, player_team)
 	var enemy_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, enemy_team)
 	var arch_cycle: Array[GameTypes.BotArchetype] = [
@@ -554,6 +579,249 @@ func _spawn_round_bots() -> void:
 			bot["is_bomb_carrier"] = true
 		bots.append(bot)
 		_bots_by_id[bid] = bot
+
+## Bắn Chủ: chó và mèo chung một phe với người chơi (bot_count đồng đội), Chủ ra lần lượt.
+func _spawn_boss_mode_bots(tuning: Dictionary) -> void:
+	var ally_spawns: Array[Vector3] = MapData.get_team_spawns(selected_map_id, player_team)
+	var arch_cycle: Array[GameTypes.BotArchetype] = [GameTypes.BotArchetype.ENTRY, GameTypes.BotArchetype.ANCHOR, GameTypes.BotArchetype.SNIPER]
+	var ally_count: int = clampi(bot_count, 1, MAX_TEAM_SIZE - 1)
+	for i in range(1, ally_count + 1):
+		var sp: Vector3 = GameRules.resolve_horizontal_collision(ally_spawns[i % ally_spawns.size()], 0.45, 1.8, _colliders)
+		var arch: GameTypes.BotArchetype = arch_cycle[i % arch_cycle.size()]
+		# Xen kẽ chó / mèo cho đội hợp lực
+		var vis_team: int = player_team if i % 2 == 0 else GameTypes.opposite_team(player_team)
+		var route: Array[Vector3] = MapData.build_patrol_route(selected_map_id, player_team, i)
+		var bid: String = "ally_%d" % i
+		var bot := _create_bot_entry(bid, "__N:%d:%d__" % [vis_team, i], player_team, arch, sp, route, i, tuning, vis_team)
+		bot["yaw"] = PI
+		bots.append(bot)
+		_bots_by_id[bid] = bot
+	_boss_level = 0
+	_boss_next_timer = 0.0
+	_spawn_next_boss()
+
+func _spawn_next_boss() -> void:
+	_boss_level += 1
+	var lvl: Dictionary = BOSS_LEVELS[clampi(_boss_level - 1, 0, BOSS_LEVELS.size() - 1)]
+	var diff_mult: float = [0.8, 1.0, 1.3][int(difficulty)]
+	var bid: String = "boss_%d" % _boss_level
+	var spawns: Array[Vector3] = MapData.get_boss_spawns(selected_map_id)
+	var sp: Vector3 = spawns[(_boss_level - 1) % spawns.size()]
+	var rig: Dictionary = ProceduralModels.build_owner_rig(bid, _boss_level)
+	var root_node: Node3D = rig["root"]
+	root_node.position = sp
+	_bots_container.add_child(root_node)
+	var hp: float = float(lvl["hp"]) * diff_mult * (1.0 + 0.12 * float(maxi(0, bot_count - 3)))
+	var boss := {
+		"id": bid,
+		"name": "__BOSS__",
+		"team": GameTypes.opposite_team(player_team),
+		"is_ally": false,
+		"is_boss": true,
+		"boss_level": _boss_level,
+		"archetype": GameTypes.BotArchetype.ENTRY,
+		"rig": rig,
+		"laser": null,
+		"weapon_id": "karambit",
+		"pos": sp,
+		"vel": Vector3.ZERO,
+		"yaw": 0.0,
+		"hp": hp,
+		"max_hp": hp,
+		"armor": 0.0,
+		"has_helmet": false,
+		"state": GameTypes.BotAIState.PATROL,
+		"hit_flash_timer": 0.0,
+		"last_heard_pos": player_pos,
+		"time_since_heard": 0.0,
+		"blind_timer": 0.0,
+		"dodge_request": false,
+		"stagger": 0.0,
+		"lunge_t": 0.0,
+		"lunge_dir": Vector3.ZERO,
+		"lunge_hit": false,
+		"lunge_cd": float(lvl["lunge_cd"]) * 0.6,
+		"attack_cd": 1.0,
+		"swing_t": 0.0,
+		"walk_dist": 0.0,
+		"ko_timer": 0.0,
+		"corpse_removed": false,
+		"speed": float(lvl["speed"]),
+		"dmg": int(lvl["dmg"]),
+		"attack_rate": float(lvl["attack_cd"]),
+		"stagger_time": float(lvl["stagger"]),
+		"lunge_rate": float(lvl["lunge_cd"]),
+	}
+	bots.append(boss)
+	_bots_by_id[bid] = boss
+
+func get_active_boss() -> Dictionary:
+	for b in bots:
+		if bool(b.get("is_boss", false)) and b["state"] != GameTypes.BotAIState.KO:
+			return b
+	return {}
+
+## Mục tiêu gần nhất của Chủ: người chơi hoặc bot đồng đội còn sống.
+func _boss_pick_target(boss: Dictionary) -> Dictionary:
+	var b_pos: Vector3 = boss["pos"]
+	var best: Dictionary = {}
+	var best_d: float = 1e9
+	if player_hp > 0.0 and not _spectating:
+		best_d = b_pos.distance_to(player_pos)
+		best = {"id": "__PLAYER__", "pos": player_pos}
+	for o in bots:
+		if bool(o.get("is_boss", false)) or o["team"] == boss["team"] or o["state"] == GameTypes.BotAIState.KO:
+			continue
+		var d: float = b_pos.distance_to(o["pos"])
+		if d < best_d:
+			best_d = d
+			best = {"id": String(o["id"]), "pos": o["pos"]}
+	if not best.is_empty():
+		best["dist"] = best_d
+	return best
+
+func _boss_hit_target(boss: Dictionary, target_id: String, dmg: int) -> void:
+	if target_id == "__PLAYER__":
+		_apply_player_damage(dmg, "__BOSS__", "__BROOM__")
+		_camera_trauma = minf(1.0, _camera_trauma + 0.5)
+		return
+	var tb: Dictionary = _bots_by_id.get(target_id, {})
+	if tb.is_empty() or tb["state"] == GameTypes.BotAIState.KO:
+		return
+	tb["hp"] = maxf(0.0, float(tb["hp"]) - float(dmg))
+	tb["hit_flash_timer"] = 0.08
+	var push: Vector3 = (tb["pos"] - boss["pos"])
+	push.y = 0.0
+	if push.length_squared() > 0.001:
+		tb["vel"] = tb["vel"] + push.normalized() * 6.0
+	if float(tb["hp"]) <= 0.0:
+		_handle_bot_eliminated(tb, "__BROOM__", false, 0, "__BOSS__", false)
+
+func _update_boss(boss: Dictionary, dt: float, combat_mode: bool, freeze_locked: bool) -> void:
+	var rig: Dictionary = boss["rig"]
+	var root_node: Node3D = rig["root"]
+	if not is_instance_valid(root_node):
+		return
+	if boss["state"] == GameTypes.BotAIState.KO:
+		if bool(boss.get("corpse_removed", false)):
+			return
+		boss["ko_timer"] = float(boss["ko_timer"]) + dt
+		var bp: Node3D = rig["body_pivot"]
+		bp.rotation.x = lerpf(bp.rotation.x, -PI * 0.5, 1.0 - exp(-5.0 * dt))
+		if float(boss["ko_timer"]) > 3.0:
+			root_node.queue_free()
+			boss["corpse_removed"] = true
+		return
+
+	var b_pos: Vector3 = boss["pos"]
+	var b_vel: Vector3 = boss["vel"]
+	boss["blind_timer"] = maxf(0.0, float(boss["blind_timer"]) - dt)
+	boss["hit_flash_timer"] = maxf(0.0, float(boss["hit_flash_timer"]) - dt)
+	boss["attack_cd"] = maxf(0.0, float(boss["attack_cd"]) - dt)
+	boss["swing_t"] = maxf(0.0, float(boss["swing_t"]) - dt)
+	var lunge_t: float = maxf(0.0, float(boss["lunge_t"]) - dt)
+	var stagger: float = maxf(0.0, float(boss["stagger"]) - dt)
+	# Trúng đạn thì khựng lại, trừ lúc đang chòm tới (đạn hông cản được)
+	if bool(boss["dodge_request"]):
+		boss["dodge_request"] = false
+		if lunge_t <= 0.0:
+			stagger = maxf(stagger, float(boss["stagger_time"]))
+	if float(boss["blind_timer"]) > 0.0 and lunge_t <= 0.0:
+		stagger = maxf(stagger, 0.1)
+
+	var target: Dictionary = _boss_pick_target(boss) if combat_mode else {}
+	var speed: float = float(boss["speed"])
+	var want := Vector3.ZERO
+	if freeze_locked or target.is_empty():
+		b_vel.x *= 0.8
+		b_vel.z *= 0.8
+	else:
+		var t_pos: Vector3 = target["pos"]
+		var to_t: Vector3 = t_pos - b_pos
+		to_t.y = 0.0
+		var dist: float = to_t.length()
+		var dir: Vector3 = to_t / maxf(0.001, dist)
+		if lunge_t > 0.0:
+			var ld: Vector3 = boss["lunge_dir"]
+			want = ld * speed * BOSS_LUNGE_MULT
+			if not bool(boss["lunge_hit"]) and dist <= BOSS_REACH * 0.8:
+				boss["lunge_hit"] = true
+				_boss_hit_target(boss, String(target["id"]), int(round(float(boss["dmg"]) * 1.3)))
+		elif stagger > 0.0:
+			want = Vector3.ZERO
+		else:
+			# Né vật cản đơn giản như bot
+			var probe_from := Vector3(b_pos.x, b_pos.y + 0.9, b_pos.z)
+			var probe_to: Vector3 = probe_from + dir * 1.8
+			for box in _colliders:
+				if float(box["max_y"]) <= b_pos.y + 0.55:
+					continue
+				if GameRules.intersect_segment_aabb(probe_from, probe_to, box) >= 0.0:
+					var side_v := Vector3(-dir.z, 0.0, dir.x)
+					if side_v.dot(Vector3(float(box["min_x"]) + float(box["max_x"]), 0.0, float(box["min_z"]) + float(box["max_z"])) * 0.5 - b_pos) > 0.0:
+						side_v = -side_v
+					dir = (dir * 0.3 + side_v * 0.9).normalized()
+					break
+			want = dir * (speed if dist > BOSS_REACH * 0.7 else 0.0)
+			boss["lunge_cd"] = float(boss["lunge_cd"]) - dt
+			if float(boss["lunge_cd"]) <= 0.0 and dist > 3.5 and dist < 16.0 and _has_line_of_sight(b_pos + Vector3(0, 2.4, 0), t_pos + Vector3(0, 1.0, 0)):
+				lunge_t = BOSS_LUNGE_TIME
+				boss["lunge_dir"] = (to_t / maxf(0.001, dist))
+				boss["lunge_hit"] = false
+				boss["lunge_cd"] = float(boss["lunge_rate"]) * randf_range(0.8, 1.2)
+				if _audio() != null:
+					_audio().play_round_sting(false)
+			if dist <= BOSS_REACH and float(boss["attack_cd"]) <= 0.0 and absf(t_pos.y - b_pos.y) < 3.2:
+				boss["attack_cd"] = float(boss["attack_rate"])
+				boss["swing_t"] = 0.45
+				_boss_hit_target(boss, String(target["id"]), int(boss["dmg"]))
+			# Mục tiêu ở cao hơn và đang bị chặn thì nhảy lên
+			var grounded_now: bool = b_pos.y <= GameRules.get_support_floor_y(b_pos.x, b_pos.z, b_pos.y, BOSS_RADIUS, _colliders) + 0.02
+			if grounded_now and t_pos.y > b_pos.y + 0.6 and dist < 9.0 and Vector2(b_vel.x, b_vel.z).length() < speed * 0.35:
+				b_vel.y = 7.0
+		boss["yaw"] = lerp_angle(float(boss["yaw"]), atan2(to_t.x, to_t.z), 1.0 - exp(-(4.0 if lunge_t > 0.0 else 8.0) * dt))
+	boss["lunge_t"] = lunge_t
+	boss["stagger"] = stagger
+
+	var accel: float = 12.0 if lunge_t > 0.0 else 7.0
+	b_vel.x = lerpf(b_vel.x, want.x, 1.0 - exp(-accel * dt))
+	b_vel.z = lerpf(b_vel.z, want.z, 1.0 - exp(-accel * dt))
+	b_vel.y -= 17.5 * dt
+	var nb := GameRules.resolve_horizontal_collision(Vector3(b_pos.x + b_vel.x * dt, b_pos.y, b_pos.z + b_vel.z * dt), BOSS_RADIUS, BOSS_HEIGHT, _colliders)
+	b_pos.x = nb.x
+	b_pos.z = nb.z
+	b_pos.y += b_vel.y * dt
+	var floor_y: float = GameRules.get_support_floor_y(b_pos.x, b_pos.z, b_pos.y, BOSS_RADIUS, _colliders)
+	if b_pos.y <= floor_y:
+		b_pos.y = floor_y
+		b_vel.y = 0.0
+	boss["pos"] = b_pos
+	boss["vel"] = b_vel
+
+	# Diễn hoạt: đi, khựng (ngửa người), chòm tới (đổ người tới), vung chổi
+	root_node.position = b_pos
+	root_node.rotation.y = float(boss["yaw"])
+	var h_speed: float = Vector2(b_vel.x, b_vel.z).length()
+	boss["walk_dist"] = float(boss["walk_dist"]) + h_speed * dt * 1.6
+	var wd: float = float(boss["walk_dist"])
+	var sn: float = clampf(h_speed / 5.0, 0.0, 1.0)
+	(rig["leg_l"] as Node3D).rotation.x = sin(wd) * 0.55 * sn
+	(rig["leg_r"] as Node3D).rotation.x = -sin(wd) * 0.55 * sn
+	var torso: Node3D = rig["torso_pivot"]
+	var lean: float = 0.0
+	if lunge_t > 0.0:
+		lean = 0.45
+	elif stagger > 0.0:
+		lean = -0.3
+	torso.rotation.x = lerpf(torso.rotation.x, lean, 1.0 - exp(-12.0 * dt))
+	var swing_p: float = 1.0 - float(boss["swing_t"]) / 0.45 if float(boss["swing_t"]) > 0.0 else 0.0
+	var arm_r: Node3D = rig["arm_r"]
+	arm_r.rotation.x = -1.9 * sin(swing_p * PI) - 0.35 + sin(wd) * 0.3 * sn
+	(rig["arm_l"] as Node3D).rotation.x = -sin(wd) * 0.4 * sn - (0.9 if lunge_t > 0.0 else 0.0)
+	var shirt: StandardMaterial3D = rig["shirt_mat"]
+	shirt.emission_enabled = float(boss["hit_flash_timer"]) > 0.0 or stagger > 0.0
+	shirt.emission = Color.WHITE
+	shirt.emission_energy_multiplier = 0.5 if float(boss["hit_flash_timer"]) > 0.0 else 0.15
 
 func start_new_match(
 	diff: GameTypes.BotDifficulty = difficulty,
@@ -599,7 +867,7 @@ func _reset_round_state(banner_key: String, banner_arg: int = 0) -> void:
 	_buy_zone_center = player_pos
 	_round_buy_timer = BUY_TIME_LIMIT
 	player_vel = Vector3.ZERO
-	player_yaw = MapData.get_team_spawn_yaw(player_team)
+	player_yaw = 0.0 if map_mode == GameTypes.MapMode.BOSS else MapData.get_team_spawn_yaw(player_team)
 	player_pitch = 0.0
 	player_grounded = true
 	player_hp = 100.0
@@ -1095,7 +1363,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					request_pointer_lock()
 				return
 			var cur_wid: String = get_active_weapon_id()
-			var holding_grenade: bool = (cur_wid == "he_grenade" or cur_wid == "flashbang")
+			var holding_grenade: bool = (cur_wid == "he_grenade" or cur_wid == "flashbang" or cur_wid == "smoke_grenade")
 			if holding_grenade:
 				start_grenade_charge(cur_wid, "fire")
 			else:
@@ -1177,10 +1445,21 @@ func step_simulation(dt: float) -> void:
 			_update_dropped_weapons(dt)
 			_update_effects(dt)
 
+		if _boss_next_timer > 0.0 and _round_pending_state == "none":
+			_boss_next_timer -= dt
+			if _boss_next_timer <= 0.0:
+				_boss_next_timer = 0.0
+				_spawn_next_boss()
+				_round_banner_key = "banner_boss_next"
+				_round_banner_arg = _boss_level
+				_round_banner = Localization.format_banner(_round_banner_key, _boss_level)
+				_round_banner_timer = 2.4
+				push_hud_snapshot()
+
 		if _round_pending_state != "none":
 			_round_end_delay -= dt
 			if _round_end_delay <= 0.0:
-				var match_over: bool = (player_score >= 3 or bot_score >= 3 or round_num >= MAX_ROUNDS)
+				var match_over: bool = (player_score >= 3 or bot_score >= 3 or round_num >= MAX_ROUNDS or map_mode == GameTypes.MapMode.BOSS)
 				if match_over:
 					set_phase(GameTypes.GamePhase.GAMEOVER)
 				else:
@@ -1246,6 +1525,7 @@ func _try_fire_weapon() -> void:
 		inst["ammo_in_mag"] = int(inst["ammo_in_mag"]) - 1
 	else:
 		_knife_swing_timer = KNIFE_SWING_TIME
+		_claw_side = -_claw_side
 
 	_fire_cooldown = 60.0 / float(spec["fire_rate_rpm"])
 	_spray_reset_timer = 0.4
@@ -1351,6 +1631,7 @@ func _try_fire_weapon() -> void:
 					)
 					var hp_dmg: int = int(dmg_res["hp_damage"])
 					bot["hp"] = maxf(0.0, float(bot["hp"]) - float(hp_dmg))
+					bot["dodge_request"] = true
 					bot["armor"] = maxf(0.0, float(bot["armor"]) - float(dmg_res["armor_damage"]))
 					bot["hit_flash_timer"] = 0.055
 					bot["last_heard_pos"] = player_pos
@@ -1699,6 +1980,17 @@ func _check_team_round_end() -> void:
 		return
 	var ct_alive: int = _count_alive_on_team(GameTypes.Team.CT)
 	var t_alive: int = _count_alive_on_team(GameTypes.Team.T)
+	if map_mode == GameTypes.MapMode.BOSS:
+		var own_alive: int = ct_alive if player_team == GameTypes.Team.CT else t_alive
+		var boss_alive: int = t_alive if player_team == GameTypes.Team.CT else ct_alive
+		if own_alive <= 0:
+			_finish_round(GameTypes.opposite_team(player_team), "banner_boss_lost")
+		elif boss_alive <= 0 and _boss_next_timer <= 0.0:
+			if _boss_level >= BOSS_TOTAL:
+				_finish_round(player_team, "banner_boss_won")
+			else:
+				_boss_next_timer = 3.0
+		return
 	if ct_alive <= 0:
 		_finish_round(GameTypes.Team.T, "banner_t_won")
 	elif t_alive <= 0:
@@ -1733,6 +2025,18 @@ func _handle_bot_eliminated(
 			if other["team"] == GameTypes.Team.T and other["state"] != GameTypes.BotAIState.KO:
 				other["is_bomb_carrier"] = true
 				break
+
+	if bool(bot.get("is_boss", false)):
+		if killer_is_player:
+			player_cash = mini(10000, player_cash + 1500)
+		killfeed.push_front({"id": _next_kill_id, "killer": killer_name, "victim": bot["name"], "weapon": weapon_short, "headshot": is_hs, "timestamp": _elapsed})
+		_next_kill_id += 1
+		_killfeed_version += 1
+		if killfeed.size() > 4:
+			killfeed.resize(4)
+		_check_team_round_end()
+		push_hud_snapshot()
+		return
 
 	# Drop the bot's weapon on the ground so players can pick it up and swap
 	var bot_wid: String = String(bot["weapon_id"])
@@ -1874,7 +2178,7 @@ func _sync_player_shadow(h_speed: float, crouching: bool) -> void:
 	if _player_shadow_rig.is_empty():
 		return
 	var s_root: Node3D = _player_shadow_rig["root"]
-	s_root.visible = (phase == GameTypes.GamePhase.PLAYING and player_hp > 0.0 and not _spectating)
+	s_root.visible = false
 	if not s_root.visible:
 		return
 	s_root.position = player_pos
@@ -2249,9 +2553,8 @@ func _update_player(dt: float) -> void:
 			)
 
 	var reload_dip: float = (sin((_reload_timer / maxf(0.1, float(spec["reload_time"]))) * PI) * 0.14) if is_reloading else 0.0
-	var knife_off: Array = knife_slash_offsets(1.0 - _knife_swing_timer / KNIFE_SWING_TIME) if _knife_swing_timer > 0.0 else [Vector3.ZERO, Vector3.ZERO]
-	var knife_pos: Vector3 = knife_off[0]
-	var knife_rot: Vector3 = knife_off[1]
+	var knife_pos: Vector3 = Vector3.ZERO
+	var knife_rot: Vector3 = Vector3.ZERO
 	var charge_pull: float = _grenade_charge_ratio if _grenade_charging else 0.0
 	var bolt_tilt: float = bolt_pull_norm * 0.22 if active_wid == "awp" else 0.0
 
@@ -2309,27 +2612,49 @@ func _update_player(dt: float) -> void:
 		knife_rot.y + eq_rot.y,
 		knife_rot.z - charge_pull * 0.18 + bolt_tilt * 0.65 + eq_rot.z
 	)
-	var knife_la: Node3D = view_models["karambit"].get("left_arm", null) if view_models.has("karambit") else null
-	if knife_la != null:
-		var m_rest := Transform3D(Basis.from_euler(view_model_mount.rotation - knife_rot), view_model_mount.position - knife_pos)
-		knife_la.transform = view_model_mount.transform.affine_inverse() * m_rest * (view_models["karambit"]["left_arm_rest"] as Transform3D)
+	if active_wid == "karambit":
+		_update_claw_arms()
 	_sync_player_shadow(h_speed, crouching)
 
-## Chém chéo từ trên-trái xuống dưới-phải (tránh tay trái): vung lên nhanh, chém dứt khoát, thu về chậm. p: 0..1.
-static func knife_slash_offsets(p: float) -> Array:
-	var s: float
-	if p < 0.18:
-		var t: float = p / 0.18
-		s = -(1.0 - (1.0 - t) * (1.0 - t))
-	elif p < 0.42:
-		var t: float = (p - 0.18) / 0.24
-		s = -1.0 + 2.0 * (1.0 - pow(1.0 - t, 3.0))
-	else:
-		s = 1.0 - smoothstep(0.42, 1.0, p)
-	var pos: Vector3 = KNIFE_WIND_POS * -s if s < 0.0 else KNIFE_STRIKE_POS * s
-	var rot: Vector3 = KNIFE_WIND_ROT * -s if s < 0.0 else KNIFE_STRIKE_ROT * s
-	# Xoay quanh khuỷu tay để cẳng tay vung theo, không bị hất ngược.
-	return [pos + KNIFE_PIVOT - Basis.from_euler(rot) * KNIFE_PIVOT, rot]
+## Đặt hai tay quào trong không gian camera rồi đổi sang hệ của view_model_mount.
+func _update_claw_arms() -> void:
+	var vm: Dictionary = view_models.get("karambit", {})
+	if vm.is_empty() or vm.get("right_arm", null) == null:
+		return
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var aspect: float = vp_size.x / maxf(1.0, vp_size.y)
+	var p: float = (1.0 - _knife_swing_timer / KNIFE_SWING_TIME) if _knife_swing_timer > 0.0 else -1.0
+	var inv_mount: Transform3D = view_model_mount.transform.affine_inverse()
+	for side in [1, -1]:
+		var arm: Node3D = vm["right_arm"] if side == 1 else vm["left_arm"]
+		var paw: Vector3 = claw_paw_point(side, p if side == _claw_side else -1.0, aspect, camera.fov)
+		var shoulder: Vector3 = CLAW_SHOULDER_R * Vector3(float(side), 1.0, 1.0)
+		var dir: Vector3 = (paw - shoulder).normalized()
+		var basis := Basis.looking_at(dir, Vector3.UP)
+		arm.transform = inv_mount * Transform3D(basis, paw)
+
+## Vị trí bàn tay quào (không gian camera). p < 0: đứng nghỉ; p 0..1: một cú cào.
+## Tay phải cào từ góc trên-trái xuống góc dưới-phải màn hình, tay trái ngược lại.
+static func claw_paw_point(side: int, p: float, aspect: float = 16.0 / 9.0, fov_deg: float = 75.0) -> Vector3:
+	var sx: float = float(side)
+	var rest: Vector3 = CLAW_REST_R * Vector3(sx, 1.0, 1.0)
+	if p < 0.0 or p >= 1.0:
+		return rest
+	var half_h: float = CLAW_DEPTH * tan(deg_to_rad(fov_deg) * 0.5)
+	var half_w: float = half_h * aspect
+	var start := Vector3(-sx * half_w * 1.05, half_h * 1.05, -CLAW_DEPTH)
+	var finish := Vector3(sx * half_w * 1.12, -half_h * 1.12, -CLAW_DEPTH)
+	if p < 0.22:
+		# Vung lên: cong qua phía trên để vào từ góc màn hình
+		var t: float = 1.0 - pow(1.0 - p / 0.22, 2.0)
+		var ctrl := Vector3(sx * 0.3, half_h * 1.7, -CLAW_DEPTH * 1.1)
+		return rest.lerp(ctrl, t).lerp(ctrl.lerp(start, t), t)
+	if p < 0.55:
+		var t2: float = (p - 0.22) / 0.33
+		t2 = t2 * t2 * (3.0 - 2.0 * t2)
+		return start.lerp(finish, t2)
+	var t3: float = smoothstep(0.55, 1.0, p)
+	return finish.lerp(rest, t3)
 
 func _acquire_bot_target(bot: Dictionary, combat_mode: bool) -> Dictionary:
 	if not combat_mode:
@@ -2386,6 +2711,9 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 	var bot_defusing_this_frame: bool = false
 
 	for bot in bots:
+		if bool(bot.get("is_boss", false)):
+			_update_boss(bot, dt, combat_mode, freeze_locked)
+			continue
 		if bot["state"] == GameTypes.BotAIState.KO:
 			if bool(bot.get("corpse_removed", false)):
 				continue
@@ -2647,6 +2975,31 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 				b_vel.x *= 0.8
 				b_vel.z *= 0.8
 
+		# Né đạn: bị bắn trúng hoặc đang đọ súng thì có lúc ngồi thụp hoặc nhảy lên.
+		var b_grounded: bool = b_pos.y <= GameRules.get_support_floor_y(b_pos.x, b_pos.z, b_pos.y, 0.45, _colliders) + 0.02
+		var dodge_cd: float = maxf(0.0, float(bot["dodge_cooldown"]) - dt)
+		var want_dodge: bool = false
+		if not freeze_locked and dodge_cd <= 0.0 and b_grounded:
+			if bool(bot["dodge_request"]):
+				want_dodge = randf() < float(tuning.get("dodge_on_hit", 0.5))
+			elif is_engaging_now:
+				want_dodge = randf() < float(tuning.get("dodge_per_sec", 0.25)) * dt
+		bot["dodge_request"] = false
+		if want_dodge:
+			if randf() < 0.45:
+				b_vel.y = 6.4
+			else:
+				bot["crouch_timer"] = randf_range(0.55, 1.1)
+			dodge_cd = randf_range(1.1, 2.0)
+		bot["dodge_cooldown"] = dodge_cd
+		var crouch_timer: float = maxf(0.0, float(bot["crouch_timer"]) - dt)
+		bot["crouch_timer"] = crouch_timer
+		var crouch_amt: float = lerpf(float(bot["crouch_amt"]), 1.0 if crouch_timer > 0.0 else 0.0, 1.0 - exp(-14.0 * dt))
+		bot["crouch_amt"] = crouch_amt
+		if crouch_amt > 0.05:
+			b_vel.x *= 1.0 - 0.5 * crouch_amt
+			b_vel.z *= 1.0 - 0.5 * crouch_amt
+
 		b_vel.y -= 17.5 * dt
 		var next_b := GameRules.resolve_horizontal_collision(
 			Vector3(b_pos.x + b_vel.x * dt, b_pos.y, b_pos.z + b_vel.z * dt),
@@ -2725,7 +3078,14 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		var body_pivot: Node3D = rig["body_pivot"]
 		var run_bounce: float = absf(sin(wd)) * 0.032 * speed_norm
 		var breath_bob: float = sin(_elapsed * 2.5 + anim_phase) * 0.011
-		body_pivot.position.y = run_bounce + breath_bob
+		body_pivot.position.y = run_bounce + breath_bob - crouch_amt * 0.42
+		if crouch_amt > 0.01:
+			# Ngồi thụp: đùi đưa ra trước, gối gập để chân vẫn chạm đất
+			rig["leg_l"].rotation.x = lerpf(rig["leg_l"].rotation.x, -0.95, crouch_amt)
+			rig["leg_r"].rotation.x = lerpf(rig["leg_r"].rotation.x, -0.95, crouch_amt)
+			if rig.has("knee_l"):
+				rig["knee_l"].rotation.x = lerpf(rig["knee_l"].rotation.x, 1.7, crouch_amt)
+				rig["knee_r"].rotation.x = lerpf(rig["knee_r"].rotation.x, 1.7, crouch_amt)
 
 		# Torso twist, forward combat lean, strafe tilt & subtle recoil torso snap
 		if rig.has("torso_pivot"):
@@ -2810,6 +3170,7 @@ func _fire_bot_weapon(bot: Dictionary, target_id: String, target_pos: Vector3, a
 				var target_bot: Dictionary = _bots_by_id.get(target_id, {})
 				if not target_bot.is_empty() and target_bot["state"] != GameTypes.BotAIState.KO and target_bot["team"] != bot["team"]:
 					target_bot["hp"] = maxf(0.0, float(target_bot["hp"]) - float(final_dmg))
+					target_bot["dodge_request"] = true
 					target_bot["hit_flash_timer"] = 0.055
 					target_bot["last_heard_pos"] = bot["pos"]
 					target_bot["time_since_heard"] = 0.0
@@ -3170,6 +3531,7 @@ func get_hud_snapshot() -> Dictionary:
 		"player_team": player_team,
 		"map_id": selected_map_id,
 		"map_mode": map_mode,
+		"boss": _boss_hud_info(),
 		"bomb_state": bomb_state,
 		"bomb_site_label": bomb_site_label,
 		"bomb_timer": bomb_timer,
@@ -3231,6 +3593,21 @@ func get_hud_snapshot() -> Dictionary:
 		"is_victory": player_score >= bot_score,
 		"difficulty": difficulty,
 		"bot_count": bot_count,
+	}
+
+func _boss_hud_info() -> Dictionary:
+	if map_mode != GameTypes.MapMode.BOSS:
+		return {}
+	var b: Dictionary = get_active_boss()
+	if b.is_empty():
+		return {"active": false, "level": _boss_level, "total": BOSS_TOTAL}
+	return {
+		"active": true,
+		"level": int(b["boss_level"]),
+		"total": BOSS_TOTAL,
+		"hp": float(b["hp"]),
+		"max_hp": float(b["max_hp"]),
+		"lunging": float(b["lunge_t"]) > 0.0,
 	}
 
 func push_hud_snapshot() -> void:

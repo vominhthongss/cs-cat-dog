@@ -123,6 +123,9 @@ var _score_bot_label: Label
 var _score_bot_tag: Label
 var _cash_btn: Button
 var _banner_panel: PanelContainer
+var _boss_panel: PanelContainer
+var _boss_name_lbl: Label
+var _boss_bar: ProgressBar
 var _banner_label: Label
 var _top_right_box: VBoxContainer
 var _util_row: HBoxContainer
@@ -996,7 +999,7 @@ func _build_title_screen() -> void:
 	_title_mode_lbl = _make_label("", 12, UiPalette.LABEL, true)
 	_title_mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_row.add_child(_title_mode_lbl)
-	for m_val in [GameTypes.MapMode.BOMB, GameTypes.MapMode.TEAM_BATTLE]:
+	for m_val in [GameTypes.MapMode.BOMB, GameTypes.MapMode.TEAM_BATTLE, GameTypes.MapMode.BOSS]:
 		var mbtn := Button.new()
 		mbtn.add_theme_font_size_override("font_size", 12)
 		var mv: GameTypes.MapMode = m_val
@@ -1439,7 +1442,10 @@ func _refresh_title_buttons() -> void:
 		else:
 			_style_button(btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
 	if _title_cnt_val_lbl != null:
-		_title_cnt_val_lbl.text = Localization.tr_key("squad_size_fmt") % [selected_bot_count, selected_bot_count]
+		if selected_map_mode == GameTypes.MapMode.BOSS:
+			_title_cnt_val_lbl.text = Localization.tr_key("squad_boss_fmt") % selected_bot_count
+		else:
+			_title_cnt_val_lbl.text = Localization.tr_key("squad_size_fmt") % [selected_bot_count, selected_bot_count]
 	for c in _count_buttons.keys():
 		var btn: Button = _count_buttons[c]
 		btn.text = "%dv%d" % [c, c]
@@ -1536,6 +1542,25 @@ func _build_hud() -> void:
 	_style_button(_cash_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, Color("#34d399"), Color("#34d399"))
 	_cash_btn.pressed.connect(func(): _set_buy_open(true))
 	score_h.add_child(_cash_btn)
+
+	# Thanh máu Chủ (chỉ hiện ở chế độ Bắn Chủ)
+	_boss_panel = PanelContainer.new()
+	_boss_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_boss_panel.add_theme_stylebox_override("panel", _style_box(Color(0.16, 0.05, 0.05, 0.88), Color("#ef4444"), 0, 1, 12, 5))
+	var boss_v := VBoxContainer.new()
+	boss_v.add_theme_constant_override("separation", 3)
+	_boss_panel.add_child(boss_v)
+	_boss_name_lbl = _make_label("", 12, Color("#fecaca"), true)
+	_boss_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_v.add_child(_boss_name_lbl)
+	_boss_bar = ProgressBar.new()
+	_boss_bar.custom_minimum_size = Vector2(320, 14)
+	_boss_bar.show_percentage = false
+	_boss_bar.add_theme_stylebox_override("background", _style_box(Color(0.1, 0.02, 0.02, 0.9), Color(0, 0, 0, 0), 0, 0, 0, 0))
+	_boss_bar.add_theme_stylebox_override("fill", _style_box(Color("#ef4444"), Color(0, 0, 0, 0), 0, 0, 0, 0))
+	boss_v.add_child(_boss_bar)
+	_boss_panel.visible = false
+	_top_center_box.add_child(_boss_panel)
 
 	_banner_panel = PanelContainer.new()
 	_banner_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -2451,6 +2476,10 @@ func _localize_token(tok: String) -> String:
 	match tok:
 		"__YOU__":
 			return Localization.tr_key("you")
+		"__BOSS__":
+			return Localization.tr_key("boss_name")
+		"__BROOM__":
+			return Localization.tr_key("weapon_broom")
 		"__BOT_SQUAD__":
 			return Localization.tr_key("bot_squad")
 		"__RIFLE__":
@@ -2565,6 +2594,16 @@ func _on_hud_updated(hud: Dictionary) -> void:
 		float(hud.get("bomb_pos_z", 0.0))
 	)
 
+	var boss_info: Dictionary = hud.get("boss", {})
+	_boss_panel.visible = bool(boss_info.get("active", false))
+	if _boss_panel.visible:
+		var lvl: int = int(boss_info.get("level", 1))
+		var name_txt: String = (Localization.tr_key("boss_level_fmt") % lvl) + " · " + Localization.tr_key("boss_diff_%d" % clampi(lvl, 1, 3))
+		if bool(boss_info.get("lunging", false)):
+			name_txt += " · " + Localization.tr_key("boss_lunge")
+		_boss_name_lbl.text = name_txt
+		_boss_bar.max_value = maxf(1.0, float(boss_info.get("max_hp", 1.0)))
+		_boss_bar.value = float(boss_info.get("hp", 0.0))
 	var p_team: GameTypes.Team = hud.get("player_team", selected_team)
 	var e_team: GameTypes.Team = GameTypes.opposite_team(p_team)
 	_score_you_tag.text = Localization.team_short_label(p_team)
@@ -2577,6 +2616,13 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	]
 	_score_you_label.text = str(int(hud["player_score"]))
 	_round_label.text = Localization.tr_key("round_short") % [int(hud["round"]), int(hud["max_rounds"])]
+	if not boss_info.is_empty():
+		# Bắn Chủ: hiện lượt Chủ thay cho số hiệp, phe đối diện là Chủ
+		_round_label.text = Localization.tr_key("boss_level_fmt") % maxi(1, int(boss_info.get("level", 1)))
+		_score_bot_tag.text = Localization.tr_key("boss_name")
+		var own_alive: int = int(hud.get("ct_alive", 0)) if p_team == GameTypes.Team.CT else int(hud.get("t_alive", 0))
+		var own_total: int = int(hud.get("ct_total", 0)) if p_team == GameTypes.Team.CT else int(hud.get("t_total", 0))
+		_bots_label.text = "%d/%d · %s" % [own_alive, own_total, Localization.tr_key("boss_name")]
 	_score_bot_label.text = str(int(hud["bot_score"]))
 	Localization.currency_team = p_team
 	var buy_block: String = String(hud.get("buy_block", ""))

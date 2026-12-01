@@ -39,6 +39,7 @@ static func _get_mats() -> Dictionary:
 	_mats["fp_fur"] = _make_mat(Color("#b68b5d"), 0.88, 0.02)
 	_mats["fp_glove"] = _make_mat(Color("#222831"), 0.80, 0.08)
 	_mats["fp_finger_tip"] = _make_mat(Color("#b68b5d"), 0.86, 0.02)
+	_mats["claw_nail"] = _make_mat(Color("#f3ecdf"), 0.35, 0.05)
 
 	# CT Police Dog materials
 	_mats["dog_fur"] = _make_mat(Color("#b68b5d"), 0.88, 0.02)
@@ -752,6 +753,10 @@ static func _build_five_finger_hand(
 		elif pose == "open":
 			curl_base = 0.28 + float(i) * 0.07
 			curl_tip = 0.36
+		elif pose == "claw":
+			# Ngón hơi quặp như móng mèo/chó đang giương vuốt
+			curl_base = 0.30 + float(i) * 0.04
+			curl_tip = 0.62
 
 		# Một ống cong liền mạch từ trong lòng bàn tay tới đầu ngón (hông lộ khớp nối).
 		var seg1_dir := Vector3(0.0, -sin(curl_base), -cos(curl_base))
@@ -759,6 +764,8 @@ static func _build_five_finger_hand(
 		var total_ang: float = curl_base + curl_tip
 		var p2: Vector3 = p1 + Vector3(0.0, -sin(total_ang), -cos(total_ang)) * (fl * 0.48)
 		_add_finger_tube(fn, "fing|%s|%d" % [pose, i], [Vector3(0.0, 0.0, 0.016), Vector3.ZERO, p1, p2], [fr, fr, fr * 0.92, fr * 0.8], palm_mat)
+		if pose == "claw":
+			_add_claw_nail(fn, p2, (p2 - p1).normalized(), fr * 0.85)
 
 	# Opposable Thumb (2 phalanges)
 	var thumb := Node3D.new()
@@ -770,6 +777,22 @@ static func _build_five_finger_hand(
 	_add_finger_tube(thumb, "thumb|%s|%d" % [pose, int(side)], [Vector3(0.016 * side, 0.0, 0.010), Vector3.ZERO, t_p1, t_p2], [0.0098, 0.0096, 0.0088, 0.0076], palm_mat)
 
 	return hand
+
+## Móng vuốt: chóp nón cong nhẹ xuống, mọc ra từ đầu ngón.
+static func _add_claw_nail(parent: Node3D, tip: Vector3, dir: Vector3, r: float) -> void:
+	var nail_dir: Vector3 = (dir + Vector3(0.0, -0.55, 0.0)).normalized()
+	var length: float = 0.030
+	var mi := MeshInstance3D.new()
+	mi.name = "ClawNail"
+	mi.mesh = _get_cyl_mesh(0.0, r, length, 8)
+	mi.material_override = _get_mats()["claw_nail"]
+	# Trục +Y của hình nón quay theo hướng móng.
+	var y_axis: Vector3 = nail_dir
+	var x_axis: Vector3 = Vector3.RIGHT if absf(y_axis.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD
+	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
+	x_axis = y_axis.cross(z_axis).normalized()
+	mi.transform = Transform3D(Basis(x_axis, y_axis, z_axis), tip + nail_dir * (length * 0.45))
+	parent.add_child(mi)
 
 ## Ngón tay = 1 ống spline; lưu điểm điều khiển để bộ chống xuyên súng đo va chạm.
 static func _add_finger_tube(parent: Node3D, key: String, pts: Array[Vector3], radii: Array[float], mat: Material) -> MeshInstance3D:
@@ -812,6 +835,21 @@ static func _add_fp_arm_and_hand(
 		1.06
 	)
 	return hand
+
+## Tay quào: gốc node nằm ở lòng bàn chân, cẳng tay kéo dài theo +Z về phía vai.
+## Controller xoay node bằng looking_at nên móng luôn hướng ra xa vai.
+const CLAW_FOREARM_LEN := 1.3
+static func _build_claw_arm(root: Node3D, arm_name: String, side: float, mats: Dictionary) -> Node3D:
+	var arm := Node3D.new()
+	arm.name = arm_name
+	root.add_child(arm)
+	var hand_rot := Vector3(0.95, 0.0, -0.35 * side)
+	var into_palm: Vector3 = Basis.from_euler(hand_rot) * Vector3(0.0, 0.0, 0.012)
+	var elbow := Vector3(0.03 * side, -0.05, CLAW_FOREARM_LEN)
+	var pts: Array[Vector3] = [elbow, elbow.lerp(Vector3.ZERO, 0.5), elbow.lerp(Vector3.ZERO, 0.86), Vector3(0.0, 0.0, 0.03), into_palm]
+	_add_spline_tube(arm, "", pts, [0.050, 0.042, 0.036, 0.030, 0.022] as Array[float], mats["fp_fur"], 18, 6)
+	_build_five_finger_hand(arm, "Hand_" + ("R" if side > 0.0 else "L"), Vector3.ZERO, hand_rot, side, "claw", mats["fp_fur"], mats["fp_finger_tip"], mats["glove_knuckle"], 1.25)
+	return arm
 
 static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes.Team.CT) -> Dictionary:
 	var mats := _get_mats()
@@ -858,18 +896,9 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.27), Vector3(0.020, -0.054, 0.024), Vector3(0.14, 0.10, -1.28), 1.0, "grip", mats)
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.26, -0.22, 0.24), Vector3(-0.024, -0.060, 0.016), Vector3(0.16, -0.22, 1.18), -1.0, "grip", mats)
 	elif weapon_id == "karambit":
-		_build_melee_pair(root)
-		# Cán xuyên qua giữa nắm tay phải (cùng trục với báng súng lục), thân vươn lên phía trước.
-		var melee_axis: float = 1.15
-		var grip_c := Vector3(-0.004, -0.024, -0.028)
-		var up := Vector3(0.0, sin(melee_axis), -cos(melee_axis))
-		(root.get_node("MeleeBone") as Node3D).position = grip_c - up * 0.045
-		(root.get_node("MeleeBone") as Node3D).rotation = Vector3(melee_axis, 0.0, 0.0)
-		(root.get_node("MeleeFish") as Node3D).position = grip_c - up * 0.03
-		(root.get_node("MeleeFish") as Node3D).rotation = Vector3(melee_axis, 0.0, 1.15)
-		set_melee_team(root, team)
-		right_hand = _add_fp_arm_and_hand(root, "RightArm", Vector3(0.16, -0.20, 0.25), Vector3(0.018, -0.032, 0.010), Vector3(0.25, 0.15, -1.35), 1.0, "grip", mats)
-		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.42, -0.22, 0.14), Vector3(-0.26, -0.055, -0.12), Vector3(0.18, -0.45, 0.65), -1.0, "open", mats)
+		# Tay quào hai tay: mỗi tay là một node riêng để controller vung luân phiên.
+		right_hand = _build_claw_arm(root, "ClawR", 1.0, mats).get_node("Hand_R")
+		left_hand = _build_claw_arm(root, "ClawL", -1.0, mats).get_node("Hand_L")
 		muzzle.position = Vector3(0.0, 0.02, -0.25)
 	else:
 		_build_bubble_item(root, weapon_id, Vector3(0, 0.012, -0.10), 0.048)
@@ -877,20 +906,20 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		left_hand = _add_fp_arm_and_hand(root, "LeftArm", Vector3(-0.34, -0.19, 0.14), Vector3(-0.095, 0.040, -0.065), Vector3(0.10, -0.58, 0.92), -1.0, "open", mats)
 		muzzle.position = Vector3(0.0, 0.02, -0.22)
 
-	_resolve_finger_clipping(root, left_hand, solver_gun)
-	if weapon_id == "karambit":
-		_resolve_finger_clipping(root, right_hand, [root.get_node("MeleeBone"), root.get_node("MeleeFish")])
+	if weapon_id != "karambit":
+		_resolve_finger_clipping(root, left_hand, solver_gun)
 	if solver_gun != null:
 		root.remove_child(solver_gun)
 		solver_gun.free()
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	var left_arm: Node3D = null
+	var right_arm: Node3D = null
 	if weapon_id == "karambit":
-		# Tay trái tách riêng để đứng yên khi tay phải chém.
-		left_arm = left_hand.get_parent()
-		for n in [left_arm, root.get_node("MeleeBone"), root.get_node("MeleeFish")]:
-			merge_static_meshes(n)
-	merge_static_meshes(root, [slide_or_bolt, root.get_node_or_null("MeleeBone"), root.get_node_or_null("MeleeFish"), left_arm])
+		right_arm = root.get_node("ClawR")
+		left_arm = root.get_node("ClawL")
+		merge_static_meshes(right_arm)
+		merge_static_meshes(left_arm)
+	merge_static_meshes(root, [slide_or_bolt, right_arm, left_arm])
 
 	return {
 		"root": root,
@@ -899,6 +928,7 @@ static func build_view_model(weapon_id: String, team: GameTypes.Team = GameTypes
 		"right_hand": right_hand,
 		"left_hand": left_hand,
 		"left_arm": left_arm,
+		"right_arm": right_arm,
 	}
 
 ## Tay trái: dời cả cánh tay ra khỏi thân súng, rồi xoay từng ngón (quanh trục gập)
@@ -2131,3 +2161,112 @@ static func build_smoke_cloud(radius: float) -> Node3D:
 		_add_sphere(root, r, Vector3(cos(ang) * ring, y, sin(ang) * ring), mats["foam" if i % 3 != 0 else "foam_shade"], Vector3.ONE, 14, 8)
 	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	return root
+
+# --- Chủ (boss chế độ Bắn Chủ) ----------------------------------------------
+
+const OWNER_SHIRT_COLORS: Array[Color] = [Color("#5c8dd6"), Color("#e08a3c"), Color("#c62828")]
+
+## Người chủ cao ~3.2 m, mặt khó tính (lông mày chau, miệng trề, ria mép), cầm chổi tay phải.
+## Trả về các khớp để controller tự diễn hoạt: body_pivot, leg_l/r, torso_pivot, head_group, arm_l/r, broom.
+static func build_owner_rig(bot_id: String, level: int = 1) -> Dictionary:
+	var skin := _make_mat(Color("#e8b48f"), 0.75, 0.0)
+	var skin_dark := _make_mat(Color("#c98d68"), 0.8, 0.0)
+	var shirt := _make_mat(OWNER_SHIRT_COLORS[clampi(level - 1, 0, 2)], 0.85, 0.0)
+	var pants := _make_mat(Color("#3e4a5c"), 0.9, 0.0)
+	var hair := _make_mat(Color("#5d5a58"), 0.95, 0.0)
+	var dark := _make_mat(Color("#1d1b1a"), 0.6, 0.0)
+	var white := _make_mat(Color("#fafafa"), 0.4, 0.0)
+	var slipper := _make_mat(Color("#8d6e63"), 0.8, 0.0)
+	var wood := _make_mat(Color("#a1774f"), 0.8, 0.0)
+	var straw := _make_mat(Color("#e0b85a"), 0.95, 0.0)
+
+	var root := Node3D.new()
+	root.name = "Owner_" + bot_id
+	var body_pivot := Node3D.new()
+	body_pivot.name = "body_pivot"
+	root.add_child(body_pivot)
+
+	# Chân: pivot ở hông, dép lê ở dưới
+	var legs: Array[Node3D] = []
+	for sx in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.name = "leg_l" if sx < 0.0 else "leg_r"
+		leg.position = Vector3(0.24 * sx, 1.5, 0.0)
+		body_pivot.add_child(leg)
+		_add_capsule(leg, 0.2, 1.42, Vector3(0, -0.7, 0), pants)
+		_add_rbox(leg, 0.3, 0.12, 0.52, Vector3(0, -1.44, 0.1), slipper, Vector3.ZERO, 0.4)
+		_attach_hitbox(leg, Vector3(0.42, 1.45, 0.42), Vector3(0, -0.72, 0), GameTypes.HitRegion.LIMB, bot_id)
+		legs.append(leg)
+
+	var torso := Node3D.new()
+	torso.name = "torso_pivot"
+	torso.position = Vector3(0, 1.48, 0)
+	body_pivot.add_child(torso)
+	_add_rbox(torso, 0.96, 1.1, 0.56, Vector3(0, 0.55, 0), shirt, Vector3.ZERO, 0.35)
+	_add_sphere(torso, 0.42, Vector3(0, 0.38, 0.12), shirt, Vector3(1.05, 0.9, 0.85))
+	_add_rbox(torso, 0.98, 0.1, 0.58, Vector3(0, 0.04, 0), dark, Vector3.ZERO, 0.4)
+	for i in range(3):
+		_add_sphere(torso, 0.025, Vector3(0, 0.75 - 0.2 * float(i), 0.3 + 0.03 * float(2 - i)), white)
+	_attach_hitbox(torso, Vector3(1.0, 1.12, 0.66), Vector3(0, 0.56, 0.04), GameTypes.HitRegion.CHEST, bot_id)
+
+	# Đầu khó tính
+	var head := Node3D.new()
+	head.name = "head_group"
+	head.position = Vector3(0, 1.38, 0.02)
+	torso.add_child(head)
+	_add_capsule(head, 0.11, 0.24, Vector3(0, -0.14, 0), skin)
+	_add_sphere(head, 0.3, Vector3(0, 0.12, 0), skin, Vector3(1.0, 1.12, 1.0), 20, 12)
+	_add_sphere(head, 0.31, Vector3(0, 0.16, -0.04), hair, Vector3(1.02, 0.55, 1.02))
+	_add_sphere(head, 0.12, Vector3(0, 0.36, 0.04), skin, Vector3(1.6, 0.5, 1.6))
+	for sx in [-1.0, 1.0]:
+		_add_sphere(head, 0.07, Vector3(0.29 * sx, 0.1, 0.0), skin_dark, Vector3(0.5, 1.0, 0.8))
+		_add_sphere(head, 0.045, Vector3(0.11 * sx, 0.16, 0.26), white, Vector3(1.0, 0.7, 0.5))
+		_add_sphere(head, 0.022, Vector3(0.11 * sx, 0.155, 0.29), dark)
+		# Lông mày chau xuống phía mũi
+		_add_rbox(head, 0.15, 0.04, 0.05, Vector3(0.11 * sx, 0.235, 0.27), hair, Vector3(0, 0, 0.42 * sx), 0.4)
+		# Rãnh nhăn giữa trán
+		_add_rbox(head, 0.012, 0.07, 0.02, Vector3(0.02 * sx, 0.28, 0.285), skin_dark, Vector3.ZERO, 0.4)
+	_add_sphere(head, 0.06, Vector3(0, 0.08, 0.31), skin_dark, Vector3(0.9, 1.1, 1.0))
+	_add_rbox(head, 0.22, 0.05, 0.05, Vector3(0, 0.0, 0.29), hair, Vector3.ZERO, 0.45)
+	# Miệng trề (2 nét xệ xuống ở khóe)
+	_add_rbox(head, 0.12, 0.022, 0.02, Vector3(0, -0.07, 0.275), dark, Vector3.ZERO, 0.4)
+	for sx in [-1.0, 1.0]:
+		_add_rbox(head, 0.05, 0.02, 0.02, Vector3(0.075 * sx, -0.085, 0.265), dark, Vector3(0, 0, 0.6 * sx), 0.4)
+	_attach_hitbox(head, Vector3(0.6, 0.66, 0.6), Vector3(0, 0.12, 0), GameTypes.HitRegion.HEAD, bot_id)
+
+	# Tay: pivot ở vai
+	var arms: Array[Node3D] = []
+	for sx in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.name = "arm_l" if sx < 0.0 else "arm_r"
+		arm.position = Vector3(0.6 * sx, 1.0, 0.0)
+		torso.add_child(arm)
+		_add_capsule(arm, 0.15, 0.5, Vector3(0, -0.2, 0), shirt)
+		_add_capsule(arm, 0.12, 0.8, Vector3(0, -0.62, 0), skin)
+		_add_sphere(arm, 0.14, Vector3(0, -1.06, 0.02), skin)
+		arms.append(arm)
+
+	# Chổi cầm ở tay phải
+	var broom := Node3D.new()
+	broom.name = "broom"
+	broom.position = Vector3(0, -1.06, 0.05)
+	broom.rotation = Vector3(-1.2, 0, 0)
+	arms[1].add_child(broom)
+	_add_cyl(broom, 0.035, 0.035, 1.9, Vector3(0, 0.3, 0), wood, 0.0, 10)
+	_add_cyl(broom, 0.3, 0.12, 0.5, Vector3(0, -0.85, 0), straw, 0.0, 12)
+	_add_cyl(broom, 0.13, 0.13, 0.08, Vector3(0, -0.6, 0), _make_mat(Color("#c62828"), 0.6, 0.0), 0.0, 12)
+
+	_set_shadow_mode(root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	return {
+		"root": root,
+		"body_pivot": body_pivot,
+		"leg_l": legs[0],
+		"leg_r": legs[1],
+		"torso_pivot": torso,
+		"head_group": head,
+		"arm_l": arms[0],
+		"arm_r": arms[1],
+		"broom": broom,
+		"shirt_mat": shirt,
+		"muzzle_point": broom,
+	}

@@ -43,6 +43,72 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 		var tex: Texture2D = textures["site_a"] if lbl == "A" else textures["site_b"]
 		_add_site_decal(arena_root, tex, Vector3(spos.x, spos.y + 0.025, spos.z))
 
+	arena_root.add_child(load_or_build_map_objects(textures, map_id))
+	var style: String = String(theme.get("style", ""))
+
+	# Map trong nhà (bếp, phòng ngủ, phòng tắm, gara) không có đồi núi phía xa.
+	if style in ["kitchen", "bedroom", "bathroom", "garage", "house"]:
+		ProceduralModels.merge_static_meshes(arena_root, [], true)
+		return arena_root
+
+	# Distant Backdrop Silhouette (Canyon Rocks / Ice Peaks / Harbor Stacks)
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 1.0
+	rock_mesh.height = 2.0
+	rock_mesh.radial_segments = 10
+	rock_mesh.rings = 6
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = theme.get("rock_color", Color("#927454"))
+	rock_mat.roughness = 0.96
+	rock_mat.metallic = 0.0
+	rock_mat.metallic_specular = 0.15
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "BackdropRidges"
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = rock_mesh
+	mm.instance_count = 32
+	for i in range(32):
+		var angle: float = (float(i) / 32.0) * TAU
+		var dist: float = half_size + 18.0 + float(i % 4) * 14.0
+		var pos := Vector3(cos(angle) * dist, 2.0 + float(i % 3) * 1.6, sin(angle) * dist)
+		var height_boost: float = 1.5 if map_id == "snow_outpost" else 1.0
+		var scl := Vector3(6.0 + float(i % 5) * 2.5, (5.0 + float(i % 4) * 3.5) * height_boost, 6.0 + float((i + 2) % 5) * 2.2)
+		var basis := Basis(Vector3.UP, angle * 1.7).scaled(scl)
+		mm.set_instance_transform(i, Transform3D(basis, pos))
+	mmi.multimesh = mm
+	mmi.material_override = rock_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_root.add_child(mmi)
+
+	ProceduralModels.merge_static_meshes(arena_root, [], true)
+	return arena_root
+
+const MAP_GLB_DIR := "res://assets/models/maps/"
+
+static func map_glb_path(map_id: String) -> String:
+	return MAP_GLB_DIR + map_id + ".glb"
+
+## Vật thể của map (đồ đạc, tường bao, cột mốc) load từ assets/models/maps/<map>.glb.
+## Sửa file .glb bằng Blender là đổi trong game. Thiếu file thì dựng bằng code như cũ.
+static func load_or_build_map_objects(textures: Dictionary, map_id: String) -> Node3D:
+	var path := map_glb_path(map_id)
+	if ResourceLoader.exists(path):
+		var scene: PackedScene = load(path)
+		if scene != null:
+			var inst: Node3D = scene.instantiate()
+			inst.name = "MapObjects"
+			inst.set_meta("from_glb", true)
+			return inst
+	return build_map_objects(textures, map_id)
+
+## Dựng vật thể của map bằng code (nguồn để tool xuất ra .glb).
+static func build_map_objects(textures: Dictionary, map_id: String) -> Node3D:
+	var map_spec: Dictionary = MapData.get_map(map_id)
+	var theme: Dictionary = map_spec["theme"]
+	var half_size: float = float(map_spec["half_size"])
+	var objs := Node3D.new()
+	objs.name = "MapObjects"
 	# Shared themed prop materials
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_texture = textures["concrete"]
@@ -142,7 +208,7 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 			for ry_frac in [0.28, 0.72]:
 				_add_cyl(group, w * 0.52, w * 0.52, maxf(0.08, h * 0.06), Vector3(0, h * ry_frac, 0), trim_mat, 12)
 
-		arena_root.add_child(group)
+		objs.add_child(group)
 
 	# Perimeter Compound Walls
 	var wall_offset: float = half_size + 0.5
@@ -156,48 +222,12 @@ static func build_arena(parent: Node3D, textures: Dictionary, map_id: String = M
 	]
 	var perim_mat: Material = _perimeter_material(style, textures, wall_mat)
 	for ps in perim_specs:
-		_add_box(arena_root, ps[1], ps[0], perim_mat)
+		_add_box(objs, ps[1], ps[0], perim_mat)
 
-	if not _build_style_landmark(arena_root, String(theme.get("landmark", "")), half_size):
-		_build_landmark(arena_root, String(theme.get("landmark", "watchtower")), half_size, wall_mat, trim_mat, barrel_mat)
+	if not _build_style_landmark(objs, String(theme.get("landmark", "")), half_size):
+		_build_landmark(objs, String(theme.get("landmark", "watchtower")), half_size, wall_mat, trim_mat, barrel_mat)
 
-	# Map trong nhà (bếp, phòng ngủ, phòng tắm, gara) không có đồi núi phía xa.
-	if style in ["kitchen", "bedroom", "bathroom", "garage"]:
-		ProceduralModels.merge_static_meshes(arena_root, [], true)
-		return arena_root
-
-	# Distant Backdrop Silhouette (Canyon Rocks / Ice Peaks / Harbor Stacks)
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = 1.0
-	rock_mesh.height = 2.0
-	rock_mesh.radial_segments = 10
-	rock_mesh.rings = 6
-	var rock_mat := StandardMaterial3D.new()
-	rock_mat.albedo_color = theme.get("rock_color", Color("#927454"))
-	rock_mat.roughness = 0.96
-	rock_mat.metallic = 0.0
-	rock_mat.metallic_specular = 0.15
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "BackdropRidges"
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = rock_mesh
-	mm.instance_count = 32
-	for i in range(32):
-		var angle: float = (float(i) / 32.0) * TAU
-		var dist: float = half_size + 18.0 + float(i % 4) * 14.0
-		var pos := Vector3(cos(angle) * dist, 2.0 + float(i % 3) * 1.6, sin(angle) * dist)
-		var height_boost: float = 1.5 if map_id == "snow_outpost" else 1.0
-		var scl := Vector3(6.0 + float(i % 5) * 2.5, (5.0 + float(i % 4) * 3.5) * height_boost, 6.0 + float((i + 2) % 5) * 2.2)
-		var basis := Basis(Vector3.UP, angle * 1.7).scaled(scl)
-		mm.set_instance_transform(i, Transform3D(basis, pos))
-	mmi.multimesh = mm
-	mmi.material_override = rock_mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	arena_root.add_child(mmi)
-
-	ProceduralModels.merge_static_meshes(arena_root, [], true)
-	return arena_root
+	return objs
 
 static func _perimeter_material(style: String, textures: Dictionary, fallback: Material) -> Material:
 	match style:
@@ -457,6 +487,8 @@ static func _build_styled_prop(g: Node3D, style: String, kind: String, w: float,
 			return _prop_bathroom(g, kind, w, h, d, tint)
 		"garage":
 			return _prop_garage(g, kind, w, h, d, tint)
+		"house":
+			return _prop_house(g, kind, w, h, d, tint, textures)
 	return false
 
 # --- Đồ dùng chung -----------------------------------------------------------
@@ -771,6 +803,82 @@ static func _prop_garage(g: Node3D, kind: String, w: float, h: float, d: float, 
 			return false
 	return true
 
+# --- Nhà Chủ (chế độ Bắn Chủ) -----------------------------------------------
+
+static func _prop_house(g: Node3D, kind: String, w: float, h: float, d: float, tint: Color, textures: Dictionary) -> bool:
+	var along_x := _long_x(w, d)
+	match kind:
+		"wall":
+			# Tủ / vách sơn: thân, len chân tường, nẹp đỉnh và ô cửa tủ ở mặt dài
+			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _smat("#efe4d6", 0.8))
+			_add_box(g, Vector3(w + 0.06, minf(0.18, h * 0.2), d + 0.06), Vector3(0, minf(0.09, h * 0.1), 0), _smat("#6d4c41", 0.7))
+			_add_box(g, Vector3(w + 0.10, 0.10, d + 0.10), Vector3(0, h - 0.04, 0), _smat("#8d6e63", 0.7))
+			var span: float = w if along_x else d
+			var n: int = maxi(1, int(span / 1.3))
+			for i in range(n):
+				var off: float = -span * 0.5 + span / float(n) * (float(i) + 0.5)
+				var ph: float = maxf(0.3, h - 0.5)
+				for sgn in [-1.0, 1.0]:
+					if along_x:
+						_add_box(g, Vector3(span / float(n) - 0.2, ph, 0.03), Vector3(off, h * 0.5 + 0.05, sgn * (d * 0.5 + 0.015)), _smat("#e0d2c0", 0.7))
+						_add_sphere(g, 0.045, Vector3(off + span / float(n) * 0.3, h * 0.55, sgn * (d * 0.5 + 0.05)), _smat("#b0894f", 0.3, 0.6))
+					else:
+						_add_box(g, Vector3(0.03, ph, span / float(n) - 0.2), Vector3(sgn * (w * 0.5 + 0.015), h * 0.5 + 0.05, off), _smat("#e0d2c0", 0.7))
+						_add_sphere(g, 0.045, Vector3(sgn * (w * 0.5 + 0.05), h * 0.55, off + span / float(n) * 0.3), _smat("#b0894f", 0.3, 0.6))
+		"ramp_block":
+			# Sàn gỗ / bậc thang: thân gỗ + mũi bậc sẫm màu
+			_add_box(g, Vector3(w, h, d), Vector3(0, h * 0.5, 0), _tmat(textures["wood"], Color("#d4a373"), Vector3(maxf(1.0, w / 1.5), maxf(1.0, maxf(h, d) / 1.5), 1.0)))
+			_add_box(g, Vector3(w + 0.06, 0.07, d + 0.06), Vector3(0, h - 0.012, 0), _smat("#7f5539", 0.7))
+		"arch":
+			# Lan can gỗ: tay vịn + song chắn
+			_add_box(g, Vector3(w, 0.10, d), Vector3(0, h - 0.05, 0), _smat("#7f5539", 0.6))
+			_add_box(g, Vector3(w, 0.08, d * 0.8), Vector3(0, 0.04, 0), _smat("#7f5539", 0.6))
+			var span2: float = w if along_x else d
+			var n2: int = maxi(2, int(span2 / 0.45))
+			for i in range(n2 + 1):
+				var off2: float = -span2 * 0.5 + span2 / float(n2) * float(i)
+				var pos2 := Vector3(off2, h * 0.5, 0) if along_x else Vector3(0, h * 0.5, off2)
+				_add_box(g, Vector3(0.07, h - 0.12, 0.07), pos2, _smat("#f5ebe0", 0.6))
+		"crate":
+			_cardboard_box(g, w, h, d)
+		"container":
+			# Sô pha: đế, nệm ngồi, lưng tựa, tay vịn
+			var sofa := _smat(tint.to_html(false), 0.9)
+			var sofa_dark := _smat(tint.darkened(0.2).to_html(false), 0.9)
+			var base_h: float = h * 0.45
+			_add_box(g, Vector3(w, base_h, d), Vector3(0, base_h * 0.5, 0), sofa_dark)
+			var long_span: float = w if along_x else d
+			var depth: float = d if along_x else w
+			var seats: int = maxi(1, int(long_span / 2.2))
+			for i in range(seats):
+				var off3: float = -long_span * 0.5 + 0.35 + (long_span - 0.7) / float(seats) * (float(i) + 0.5)
+				var cw: float = (long_span - 0.7) / float(seats) - 0.06
+				if along_x:
+					_add_box(g, Vector3(cw, h * 0.2, depth * 0.62), Vector3(off3, base_h + h * 0.1, depth * 0.12), sofa)
+				else:
+					_add_box(g, Vector3(depth * 0.62, h * 0.2, cw), Vector3(depth * 0.12, base_h + h * 0.1, off3), sofa)
+			# Lưng tựa nằm giữa 2 tay vịn, lùi vào trong; tay vịn nhô ra ngoài một chút để hông trùng mặt
+			if along_x:
+				_add_box(g, Vector3(w - 0.74, h * 0.55, depth * 0.24), Vector3(0, base_h + h * 0.27 - 0.03, -depth * 0.36), sofa)
+				for sx in [-1.0, 1.0]:
+					_add_box(g, Vector3(0.37, h * 0.36, depth + 0.04), Vector3(sx * (w * 0.5 - 0.165), base_h + h * 0.17, 0), sofa_dark)
+			else:
+				_add_box(g, Vector3(depth * 0.24, h * 0.55, d - 0.74), Vector3(-depth * 0.36, base_h + h * 0.27 - 0.03, 0), sofa)
+				for sz in [-1.0, 1.0]:
+					_add_box(g, Vector3(depth + 0.04, h * 0.36, 0.37), Vector3(0, base_h + h * 0.17, sz * (d * 0.5 - 0.165)), sofa_dark)
+		"sandbag":
+			_rounded_bag_row(g, w, h, d, ["#ffab91", "#b39ddb", "#a5d6a7", "#fff59d"])
+		"barrel":
+			# Chậu cây cảnh
+			_add_cyl(g, w * 0.48, w * 0.36, h * 0.45, Vector3(0, h * 0.225, 0), _smat("#e9edc9", 0.6), 16)
+			_add_cyl(g, w * 0.5, w * 0.5, h * 0.05, Vector3(0, h * 0.45, 0), _smat("#ccd5ae", 0.6), 16)
+			for k in range(5):
+				var a: float = TAU * float(k) / 5.0
+				_add_sphere(g, w * 0.26, Vector3(cos(a) * w * 0.2, h * 0.68 + float(k % 2) * 0.12, sin(a) * w * 0.2), _smat("#588157" if k % 2 == 0 else "#3a5a40", 0.85), Vector3(1.0, 1.3, 1.0))
+		_:
+			return false
+	return true
+
 ## Cột mốc nhìn thấy từ xa cho từng bối cảnh (thay tháp canh / cẩu cảng cũ).
 static func _build_style_landmark(parent: Node3D, kind: String, half_size: float) -> bool:
 	var lm := Node3D.new()
@@ -808,6 +916,13 @@ static func _build_style_landmark(parent: Node3D, kind: String, half_size: float
 			lm.position = Vector3(0.0, 0.0, -half_size - 1.0)
 			_add_box(lm, Vector3(14.0, 8.0, 0.4), Vector3(0, 9.0, 0), _smat("#00838f", 0.3))
 			_add_box(lm, Vector3(13.0, 7.0, 0.2), Vector3(0, 9.0, 0.2), _smat("#e0f7fa", 0.02, 0.9))
+		"house_window":
+			lm.position = Vector3(0.0, 0.0, -half_size - 1.0)
+			_add_box(lm, Vector3(20.0, 5.0, 0.5), Vector3(0, 7.5, 0), _smat("#6d4c41", 0.7))
+			_add_box(lm, Vector3(18.0, 4.0, 0.3), Vector3(0, 7.5, 0.2), _smat("#bbdefb", 0.1))
+			for wx in [-6.0, 0.0, 6.0]:
+				_add_box(lm, Vector3(0.3, 4.04, 0.46), Vector3(wx, 7.5, 0.3), _smat("#6d4c41", 0.7))
+			_add_box(lm, Vector3(3.0, 1.6, 0.2), Vector3(-12.0, 11.5, 0.3), _smat("#ffd54f", 0.5))
 		"garage_door":
 			lm.position = Vector3(0.0, 0.0, -half_size - 1.0)
 			_add_box(lm, Vector3(16.0, 9.0, 0.5), Vector3(0, 4.5, 0.02), _smat("#b0bec5", 0.4, 0.6))

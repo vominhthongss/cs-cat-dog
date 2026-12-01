@@ -130,9 +130,9 @@ func _test_localization_vi_en() -> void:
 	_assert(Localization.difficulty_label(GameTypes.BotDifficulty.ELITE) == "TINH NHUỆ", "Vietnamese elite difficulty translated")
 	_assert(Localization.format_banner("banner_round_n", 3).find("HIỆP 3") >= 0, "Vietnamese round banner formats cleanly")
 
-	_assert(Localization.weapon_display_name("ak47") == "Súng Nước Trường", "Vietnamese water rifle name")
-	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.CT) == "Xương", "Dog team melee is a bone")
-	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.T) == "Khô Cá Dài", "Cat team melee is a long dried fish")
+	_assert(Localization.weapon_display_name("ak47") == "Súng Xịt", "Vietnamese water rifle name")
+	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.CT) == "Tay Quào", "Dog team melee is claw swipe")
+	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.T) == "Tay Quào", "Cat team melee is claw swipe")
 	_assert(Localization.tr_key("joycon_item_bomb") == "BÌNH TƯỚI", "Bomb is a giant watering can")
 	Localization.set_language("en")
 	_assert(Localization.get_language() == "en", "Localization switches to English")
@@ -841,13 +841,20 @@ func _test_scene_lighting_models_and_match() -> void:
 		if ch is MeshInstance3D and ch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			vm_casts_shadow = true
 	_assert(vm_casts_shadow == false, "First-person viewmodel meshes disable shadow casting to prevent floating gun shadows")
-	_assert(main_node._player_shadow_rig["root"].visible == true, "Player Shadow Body is visible during active gameplay")
+	_assert(main_node._player_shadow_rig["root"].visible == false, "Player casts no shadow (shadow body hidden)")
+	var bot_shadow_casters: int = 0
+	for b in main_node.bots:
+		for mi in (b["rig"]["root"] as Node3D).find_children("*", "GeometryInstance3D", true, false):
+			if (mi as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				bot_shadow_casters += 1
+	_assert(bot_shadow_casters == 0, "Bots cast no shadows")
 
 	# 5) 6 Maps & Map Mode classification (3 Bomb + 3 Team Battle) + live switch
 	var all_maps := MapData.get_all_maps()
 	var bomb_maps := MapData.get_maps_by_mode(GameTypes.MapMode.BOMB)
 	var team_maps := MapData.get_maps_by_mode(GameTypes.MapMode.TEAM_BATTLE)
-	_assert(all_maps.size() == 6, "Exactly 6 playable maps registered (1 original + 5 new)")
+	_assert(all_maps.size() == 7, "Exactly 7 playable maps registered (6 PvP + Owner House boss map)")
+	_assert(MapData.get_maps_by_mode(GameTypes.MapMode.BOSS).size() == 1, "One boss map (Owner House)")
 	_assert(bomb_maps.size() == 3 and team_maps.size() == 3, "Maps split cleanly into 3 Bomb Defusal and 3 Team Battle maps")
 	for m in all_maps:
 		var mid: String = String(m["id"])
@@ -1110,31 +1117,21 @@ func _test_scene_lighting_models_and_match() -> void:
 		gr.free()
 	var sob_awp: Node3D = main_node.view_models["awp"]["slide_or_bolt"]
 	_assert(sob_awp != null and is_instance_valid(sob_awp) and sob_awp.find_children("*", "MeshInstance3D", true, false).size() == 2, "AWP bolt stays separate so it can animate")
-	_assert(main_node.view_models["karambit"]["root"].get_node_or_null("MeleeBone") != null, "Melee bone/fish stay separate for team toggle")
-	ProceduralModels.merge_enabled = false
-	var kvm: Dictionary = ProceduralModels.build_view_model("karambit")
-	ProceduralModels.merge_enabled = true
-	var kroot: Node3D = kvm["root"]
-	for mname in ["MeleeBone", "MeleeFish"]:
-		var mnode: Node3D = kroot.get_node(mname)
-		var msolids: Array = ProceduralModels._gun_solids(kroot, mnode)
-		_assert(ProceduralModels._hand_hits(kroot, kvm["right_hand"], msolids) == 0, "Right hand fingers do not clip through " + mname)
-		var maabb := AABB()
-		for mi in mnode.find_children("*", "MeshInstance3D", true, false):
-			maabb = maabb.merge(ProceduralModels._xform_in(mnode, mi) * (mi as MeshInstance3D).mesh.get_aabb())
-		_assert(maabb.size.z >= 0.32, mname + " is long enough (%.2f m)" % maabb.size.z)
-	kroot.free()
-	_assert(is_equal_approx(float(GameTypes.WEAPONS["karambit"]["range"]), 2.6), "Longer melee is visual only: range unchanged")
-	var k_wind: Array = FpsGameController.knife_slash_offsets(0.18)
-	var k_hit: Array = FpsGameController.knife_slash_offsets(0.42)
-	var k_end: Array = FpsGameController.knife_slash_offsets(1.0)
-	_assert(k_wind[1].x > 0.0 and k_wind[1].z > 0.0 and k_wind[0].x < 0.0, "Melee winds up to upper-left")
-	_assert(k_hit[1].x < 0.0 and k_hit[1].y < 0.0 and k_hit[1].z < 0.0 and k_hit[0].x > 0.0 and k_hit[0].y < 0.0, "Melee slashes down to lower-right, away from left arm")
-	_assert((k_end[0] as Vector3).is_zero_approx() and (k_end[1] as Vector3).is_zero_approx(), "Melee returns to rest after slash")
-	var k_mid: Array = FpsGameController.knife_slash_offsets(0.30)
-	_assert(k_mid[1].z < 0.6 * k_hit[1].z, "Strike is snappy: most of the sweep done halfway")
-	_assert(main_node.view_models["karambit"].get("left_arm", null) != null, "Left arm is separate so it stays still while slashing")
-	_assert(FpsGameController.KNIFE_SWING_TIME < 60.0 / float(GameTypes.WEAPONS["karambit"]["fire_rate_rpm"]), "Slash finishes before next swing")
+	var claw_vm: Dictionary = main_node.view_models["karambit"]
+	_assert(claw_vm.get("right_arm", null) != null and claw_vm.get("left_arm", null) != null, "Claw view model has two separate arms")
+	_assert(is_equal_approx(float(GameTypes.WEAPONS["karambit"]["range"]), 2.6), "Claw range unchanged")
+	var asp: float = 16.0 / 9.0
+	var r_start: Vector3 = FpsGameController.claw_paw_point(1, 0.22, asp)
+	var r_end: Vector3 = FpsGameController.claw_paw_point(1, 0.549, asp)
+	var l_start: Vector3 = FpsGameController.claw_paw_point(-1, 0.22, asp)
+	var l_end: Vector3 = FpsGameController.claw_paw_point(-1, 0.549, asp)
+	var half_h: float = FpsGameController.CLAW_DEPTH * tan(deg_to_rad(75.0) * 0.5)
+	_assert(r_start.x < -half_h * asp and r_start.y > half_h, "Right claw starts beyond top-left screen corner")
+	_assert(r_end.x > half_h * asp * 0.95 and r_end.y < -half_h * 0.95, "Right claw ends at bottom-right screen corner")
+	_assert(l_start.x > half_h * asp and l_start.y > half_h, "Left claw starts beyond top-right screen corner")
+	_assert(l_end.x < -half_h * asp * 0.95 and l_end.y < -half_h * 0.95, "Left claw ends at bottom-left screen corner")
+	_assert(FpsGameController.claw_paw_point(1, 1.0, asp).is_equal_approx(FpsGameController.CLAW_REST_R), "Claw returns to rest")
+	_assert(FpsGameController.KNIFE_SWING_TIME < 60.0 / float(GameTypes.WEAPONS["karambit"]["fire_rate_rpm"]), "Swipe finishes before next swing")
 	var fp_mats: Array = ProceduralModels.water_gun_mats("fp").values()
 	for gid in ProceduralModels.GUN_GLB_IDS:
 		var gvm: Dictionary = main_node.view_models[gid]
@@ -1352,7 +1349,84 @@ func _test_scene_lighting_models_and_match() -> void:
 		ui._touch_controls.load_custom_layout(saved_layout_before)
 		ui.set_touch_mode(saved_touch_mode_before)
 
+	_test_boss_mode_and_dodge(main_node)
 	main_node.free()
 	ad_mgr.free()
 	audio_mgr.set_muted(true)
 	audio_mgr.free()
+
+func _test_boss_mode_and_dodge(main_node: FpsGameController) -> void:
+	# Bong bóng choáng: chỉ mua và giữ được 1 trái
+	_assert(bool(GameRules.evaluate_purchase("flashbang", 9000, 100.0, true, 0, 1, "", "usps")["ok"]) == false, "Cannot hold more than 1 flash bubble")
+	_assert(bool(GameRules.evaluate_purchase("flashbang", 9000, 100.0, true, 0, 0, "", "usps")["ok"]) == true, "Can buy flash bubble when holding none")
+
+	# Bot né: ngồi thụp hạ thân + hitbox
+	main_node.start_new_match(GameTypes.BotDifficulty.ELITE, 2, "killhouse", GameTypes.Team.CT)
+	main_node._round_freeze_timer = 0.0
+	var nb: Dictionary = main_node.bots[0]
+	var bp: Node3D = nb["rig"]["body_pivot"]
+	nb["crouch_timer"] = 1.0
+	for _i in range(20):
+		main_node.step_simulation(0.016)
+	_assert(float(nb["crouch_amt"]) > 0.6 and bp.position.y < -0.2, "Bot crouch-dodge lowers body (and its hitboxes)")
+	_assert(GameRules.get_difficulty_tuning(GameTypes.BotDifficulty.ELITE)["dodge_on_hit"] > GameRules.get_difficulty_tuning(GameTypes.BotDifficulty.RECRUIT)["dodge_on_hit"], "Harder bots dodge more")
+
+	# Khói: click chuột khi cầm khói thì gồng lực (giữ để ném xa)
+	main_node.smoke_count = 1
+	main_node.slots[6] = GameTypes.create_weapon_instance("smoke_grenade")
+	main_node.select_slot(6, true)
+	_assert(main_node.start_grenade_charge("smoke_grenade", "fire") == true, "Smoke bubble can be charged (hold to throw far)")
+	main_node.cancel_grenade_charge()
+
+	# Chế độ Bắn Chủ
+	main_node.start_new_match(GameTypes.BotDifficulty.TACTICAL, 4, "owner_house", GameTypes.Team.T)
+	_assert(main_node.map_mode == GameTypes.MapMode.BOSS, "Owner House runs in boss mode")
+	var allies: int = 0
+	var cats: int = 0
+	var dogs: int = 0
+	for b in main_node.bots:
+		if bool(b["is_ally"]):
+			allies += 1
+			if String(b["name"]).begins_with("__N:%d:" % GameTypes.Team.CT):
+				dogs += 1
+			else:
+				cats += 1
+	_assert(allies == 4, "Boss mode spawns the chosen number of ally bots (4)")
+	_assert(dogs > 0 and cats > 0, "Allies mix dogs and cats on one side")
+	var boss: Dictionary = main_node.get_active_boss()
+	_assert(not boss.is_empty() and int(boss["boss_level"]) == 1, "First owner (easy) spawns")
+	_assert(not main_node.get_hud_snapshot()["boss"].is_empty() and bool(main_node.get_hud_snapshot()["boss"]["active"]), "HUD gets boss health info")
+	main_node._round_freeze_timer = 0.0
+	# Trúng đạn -> khựng lại
+	boss["dodge_request"] = true
+	main_node.step_simulation(0.016)
+	_assert(float(boss["stagger"]) > 0.0, "Owner staggers when shot")
+	# Đang chòm tới -> đạn hông cản
+	boss["stagger"] = 0.0
+	boss["lunge_t"] = 0.5
+	boss["lunge_dir"] = Vector3(0, 0, 1)
+	boss["dodge_request"] = true
+	main_node.step_simulation(0.016)
+	_assert(float(boss["stagger"]) <= 0.0, "Bullets do not stop an owner mid-lunge")
+	# Hạ Chủ 1 -> Chủ 2 xuất hiện, hạ đủ 3 -> thắng
+	for lvl in range(1, 4):
+		var cur: Dictionary = main_node.get_active_boss()
+		_assert(int(cur.get("boss_level", -1)) == lvl, "Owner %d/3 is active" % lvl)
+		cur["hp"] = 0.0
+		main_node._handle_bot_eliminated(cur, "__W:ak47:1__", false, 0, "__YOU__", true)
+		for _i in range(240):
+			main_node.step_simulation(0.016)
+			if main_node._round_pending_state != "none" or not main_node.get_active_boss().is_empty():
+				break
+	_assert(main_node._round_pending_state == "won", "Beating all 3 owners wins the match")
+	_assert(BOSS_LEVELS_OK(), "Owner levels get harder")
+	# Mọi vật thể map load từ .glb
+	var tex_set: Dictionary = ProceduralTextures.create_texture_set()
+	for mid in MapData.MAP_ORDER:
+		var objs: Node3D = ArenaBuilder.load_or_build_map_objects(tex_set, mid)
+		_assert(bool(objs.get_meta("from_glb", false)) and objs.find_children("*", "MeshInstance3D", true, false).size() > 0, "Map %s objects load from assets/models/maps/%s.glb" % [mid, mid])
+		objs.free()
+
+func BOSS_LEVELS_OK() -> bool:
+	var L: Array = FpsGameController.BOSS_LEVELS
+	return float(L[0]["hp"]) < float(L[1]["hp"]) and float(L[1]["hp"]) < float(L[2]["hp"]) and float(L[0]["speed"]) < float(L[2]["speed"])

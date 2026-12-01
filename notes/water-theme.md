@@ -12,14 +12,14 @@ Trạng thái: ĐÃ LÀM XONG (code, model, map, icon, bản web).
 
 | Hiện tại | Tên mới |
 |---|---|
-| AK-47 | Súng Nước Trường |
-| M4A1-S | Súng Nước Trường Êm (có giảm thanh) |
+| AK-47 | Súng Xịt |
+| M4A1-S | Súng Xịt Êm (có giảm thanh) |
 | AWP | Súng Nước Tỉa |
 | P90 | Súng Nước Liên Thanh |
-| Nova | Súng Nước Chùm |
-| Desert Eagle | Súng Nước Lục Lớn |
+| Nova | Súng Vòi Sen |
+| Desert Eagle | Súng Nước Nhỏ |
 | USP-S | Súng Nước Lục Êm (có giảm thanh) |
-| Karambit | Xương (phe chó) / Khô Cá Dài (phe mèo) |
+| Karambit | Tay Quào (2 tay cào luân phiên, cả hai phe) |
 | HE Grenade | Bong Bóng Nước |
 | Flashbang | Bong Bóng Choáng |
 | (mới) | Bong Bóng Khói |
