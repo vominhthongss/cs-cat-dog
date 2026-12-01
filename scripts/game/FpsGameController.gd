@@ -1837,6 +1837,8 @@ func _orient_beam(beam: MeshInstance3D, start_pt: Vector3, end_pt: Vector3) -> v
 	beam.scale = Vector3(1.0, 1.0, length)
 
 func _spawn_tracer(start_pt: Vector3, end_pt: Vector3) -> void:
+	if not Localization.get_show_tracers():
+		return
 	var slot: Dictionary = _tracer_pool[_tracer_cursor]
 	_tracer_cursor = (_tracer_cursor + 1) % _tracer_pool.size()
 	var mi: MeshInstance3D = slot["mesh"]
