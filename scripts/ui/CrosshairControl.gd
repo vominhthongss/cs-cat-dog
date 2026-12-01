@@ -123,7 +123,7 @@ func _draw() -> void:
 	# Damage / Low HP vignette
 	var dmg_a: float = maxf(damage_flash_alpha, 0.35 if hp <= 25 else 0.0)
 	if dmg_a > 0.01:
-		var edge := Color(0.86, 0.15, 0.15, dmg_a * 0.45)
+		var edge := Color(0.16, 0.56, 0.96, dmg_a * 0.50)
 		var bw: float = 42.0
 		draw_rect(Rect2(0, 0, sz.x, bw), edge)
 		draw_rect(Rect2(0, sz.y - bw, sz.x, bw), edge)

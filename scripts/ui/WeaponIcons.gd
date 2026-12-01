@@ -18,197 +18,139 @@ static func get_icon(item_id: String) -> Texture2D:
 	_cache[item_id] = tex
 	return tex
 
+## Màu súng nước trong icon (khớp màu phe chó / logo).
+const _B := "#ff7043"
+const _A := "#ffca28"
+const _T := "#e53935"
+const _K := "#b3e5fc"
+const _W := "#0288d1"
+const _O := "#5d2a12"
+
+static func _tank(cx: float, cy: float, rx: float, ry: float) -> String:
+	return ('<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s" fill-opacity="0.75" stroke="%s" stroke-width="1.6"/>' % [cx, cy, rx, ry, _K, _O]) + ('<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s"/>' % [cx, cy + ry * 0.18, rx * 0.82, ry * 0.68, _W]) + ('<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="#ffffff" opacity="0.7"/>' % [cx - rx * 0.45, cy - ry * 0.35, rx * 0.18, ry * 0.18])
+
 static func _svg_for_item(item_id: String) -> String:
 	var body: String = ""
+	var st: String = 'stroke="%s" stroke-width="1.6"' % _O
 	match item_id:
 		"ak47":
-			body = """
-			<!-- Wood stock -->
-			<path d="M12,44 L52,37 L54,48 L16,59 Q11,59 11,53 Z" fill="#8f532b" stroke="#3d2210" stroke-width="1.6"/>
-			<!-- Receiver & dust cover -->
-			<rect x="51" y="31" width="54" height="17" rx="4" fill="#2c3138" stroke="#111418" stroke-width="1.5"/>
-			<path d="M55,31 Q78,26 102,31 Z" fill="#525a64"/>
-			<!-- Pistol grip -->
-			<path d="M62,48 L72,48 L67,67 Q64,70 59,68 L57,64 Z" fill="#8f532b" stroke="#3d2210" stroke-width="1.5"/>
-			<!-- Curved banana magazine -->
-			<path d="M84,48 L98,48 Q103,64 114,74 L102,77 Q90,65 84,48 Z" fill="#464d56" stroke="#181b20" stroke-width="1.6"/>
-			<!-- Wooden handguard -->
-			<rect x="104" y="32" width="38" height="14" rx="5" fill="#9a5b30" stroke="#3d2210" stroke-width="1.5"/>
-			<!-- Gas tube & barrel -->
-			<rect x="108" y="27" width="36" height="5" rx="2" fill="#434b54"/>
-			<rect x="142" y="34" width="46" height="6" rx="2.5" fill="#6d7682" stroke="#22262b" stroke-width="1.2"/>
-			<!-- Front sight & muzzle brake -->
-			<path d="M170,34 L174,23 L179,23 L180,34 Z" fill="#2c3138"/>
-			<rect x="186" y="33" width="9" height="8" rx="2" fill="#3a4048"/>
-			<!-- Highlight -->
-			<line x1="57" y1="35" x2="100" y2="35" stroke="#85909d" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
-			"""
+			body = (
+				'<rect x="10" y="40" width="34" height="16" rx="6" fill="%s" %s/>' % [_B, st]
+				+ '<rect x="8" y="38" width="7" height="20" rx="3" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="40" y="36" width="78" height="22" rx="11" fill="%s" %s/>' % [_B, st]
+				+ _tank(78, 26, 26, 13)
+				+ '<rect x="74" y="10" width="10" height="6" rx="2" fill="%s"/>' % _T
+				+ '<path d="M58,56 L70,56 L66,76 L54,76 Z" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="116" y="41" width="56" height="9" rx="4" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="170" y="38" width="14" height="15" rx="4" fill="%s" %s/>' % [_T, st]
+				+ '<rect x="120" y="52" width="40" height="13" rx="6" fill="%s" %s/>' % [_A, st]
+				+ '<line x1="130" y1="52" x2="130" y2="65" stroke="%s" stroke-width="3"/><line x1="140" y1="52" x2="140" y2="65" stroke="%s" stroke-width="3"/><line x1="150" y1="52" x2="150" y2="65" stroke="%s" stroke-width="3"/>' % [_T, _T, _T]
+				+ '<path d="M186,45 Q192,44 197,41" stroke="%s" stroke-width="3" fill="none" stroke-linecap="round"/>' % _W
+			)
 		"m4a1s":
-			body = """
-			<!-- Collapsible stock -->
-			<path d="M12,34 L46,34 L46,47 L22,52 L12,50 Z" fill="#24282e" stroke="#0d0f12" stroke-width="1.5"/>
-			<rect x="20" y="39" width="16" height="5" rx="2" fill="#14161a"/>
-			<!-- Receiver & top rail -->
-			<rect x="46" y="31" width="52" height="17" rx="4" fill="#2c3138" stroke="#101216" stroke-width="1.5"/>
-			<rect x="49" y="28" width="84" height="4" rx="1.5" fill="#4a525c"/>
-			<!-- Red-dot optic -->
-			<rect x="64" y="18" width="22" height="11" rx="3" fill="#23272d" stroke="#101216" stroke-width="1.3"/>
-			<circle cx="83" cy="23.5" r="3" fill="#38bdf8"/>
-			<!-- Grip -->
-			<path d="M56,48 L66,48 L61,67 Q58,70 54,67 Z" fill="#1f2328" stroke="#0d0f12" stroke-width="1.5"/>
-			<!-- Magazine -->
-			<path d="M80,48 L93,48 L96,71 Q90,73 83,71 Z" fill="#525b66" stroke="#181b20" stroke-width="1.5"/>
-			<!-- Handguard -->
-			<rect x="98" y="32" width="40" height="14" rx="5" fill="#252930" stroke="#0e1014" stroke-width="1.5"/>
-			<line x1="104" y1="39" x2="132" y2="39" stroke="#4b535e" stroke-width="2" stroke-dasharray="4 3"/>
-			<!-- Suppressor -->
-			<rect x="138" y="32" width="56" height="12" rx="5.5" fill="#5b6570" stroke="#1f2329" stroke-width="1.5"/>
-			<line x1="146" y1="35" x2="188" y2="35" stroke="#9ca7b4" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
-			"""
+			body = (
+				'<rect x="10" y="40" width="34" height="14" rx="6" fill="%s" %s/>' % [_B, st]
+				+ '<rect x="40" y="36" width="72" height="20" rx="10" fill="%s" %s/>' % [_B, st]
+				+ _tank(56, 28, 18, 10)
+				+ '<rect x="82" y="24" width="18" height="10" rx="3" fill="#1f2937"/><circle cx="98" cy="29" r="2.6" fill="#38bdf8"/>'
+				+ '<path d="M54,54 L66,54 L62,74 L50,74 Z" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="110" y="41" width="30" height="8" rx="4" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="138" y="36" width="56" height="18" rx="8" fill="%s" %s/>' % [_T, st]
+				+ '<rect x="148" y="36" width="5" height="18" fill="%s"/><rect x="178" y="36" width="5" height="18" fill="%s"/>' % [_A, _A]
+				+ '<rect x="112" y="51" width="30" height="11" rx="5" fill="%s" %s/>' % [_A, st]
+			)
 		"awp":
-			body = """
-			<!-- Olive thumbhole chassis & buttstock -->
-			<path d="M8,36 L118,33 L122,47 L66,49 L58,64 L48,64 L52,50 L26,56 L10,55 Q7,54 7,49 Z" fill="#4f673d" stroke="#23301a" stroke-width="1.6"/>
-			<rect x="20" y="42" width="20" height="7" rx="3.5" fill="#17191c"/>
-			<!-- Receiver & bolt -->
-			<rect x="54" y="29" width="46" height="10" rx="3" fill="#272b31" stroke="#101216" stroke-width="1.3"/>
-			<circle cx="67" cy="36" r="3.4" fill="#d4dde6" stroke="#30363e" stroke-width="1.2"/>
-			<!-- Magazine -->
-			<rect x="78" y="47" width="16" height="12" rx="2.5" fill="#2c3138"/>
-			<!-- Sniper scope + rings -->
-			<rect x="64" y="21" width="5" height="9" fill="#1e2228"/>
-			<rect x="90" y="21" width="5" height="9" fill="#1e2228"/>
-			<path d="M52,15 L106,15 L116,12 L118,24 L106,22 L52,22 Z" fill="#23272d" stroke="#0d0f12" stroke-width="1.4"/>
-			<ellipse cx="117" cy="18" rx="2.5" ry="5.5" fill="#38bdf8"/>
-			<!-- Long barrel + muzzle brake -->
-			<rect x="118" y="33" width="66" height="6" rx="2.5" fill="#6a7480" stroke="#1d2126" stroke-width="1.2"/>
-			<rect x="181" y="31" width="14" height="10" rx="2.5" fill="#2a2f36" stroke="#101216" stroke-width="1.2"/>
-			<line x1="185" y1="33" x2="185" y2="39" stroke="#7a8490" stroke-width="1.5"/>
-			<line x1="190" y1="33" x2="190" y2="39" stroke="#7a8490" stroke-width="1.5"/>
-			"""
+			body = (
+				'<rect x="6" y="40" width="40" height="18" rx="7" fill="%s" %s/>' % [_B, st]
+				+ '<rect x="42" y="38" width="80" height="18" rx="9" fill="%s" %s/>' % [_B, st]
+				+ _tank(30, 30, 14, 9)
+				+ '<rect x="58" y="16" width="56" height="10" rx="5" fill="#1f2937" %s/>' % st
+				+ '<rect x="104" y="13" width="14" height="16" rx="4" fill="%s" %s/>' % [_T, st]
+				+ '<ellipse cx="118" cy="21" rx="2.5" ry="6" fill="#38bdf8"/>'
+				+ '<rect x="66" y="26" width="5" height="12" fill="#1f2937"/><rect x="98" y="26" width="5" height="12" fill="#1f2937"/>'
+				+ '<path d="M58,56 L68,56 L64,74 L54,74 Z" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="120" y="42" width="66" height="7" rx="3" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="184" y="39" width="12" height="13" rx="4" fill="%s" %s/>' % [_T, st]
+			)
 		"p90":
-			body = """
-			<!-- Futuristic rounded bullpup frame -->
-			<path d="M24,33 Q32,26 52,26 L138,26 Q152,26 154,37 L154,48 Q154,54 144,54 L126,54 L118,64 L104,64 L108,52 L74,52 L66,64 L40,64 Q24,62 22,48 Z" fill="#262a31" stroke="#0f1115" stroke-width="1.7"/>
-			<!-- Ergonomic thumbhole cutouts -->
-			<rect x="42" y="42" width="24" height="12" rx="6" fill="#121417"/>
-			<rect x="82" y="40" width="22" height="10" rx="5" fill="#121417"/>
-			<!-- Top horizontal magazine -->
-			<rect x="44" y="21" width="76" height="8" rx="3.5" fill="#64707d" stroke="#22262c" stroke-width="1.3"/>
-			<line x1="54" y1="25" x2="112" y2="25" stroke="#d97706" stroke-width="2" stroke-dasharray="5 3" opacity="0.8"/>
-			<!-- Reflex sight -->
-			<path d="M122,16 L142,16 L146,26 L120,26 Z" fill="#353b44" stroke="#111418" stroke-width="1.3"/>
-			<circle cx="139" cy="21" r="2.6" fill="#38bdf8"/>
-			<!-- Compact barrel -->
-			<rect x="154" y="34" width="24" height="7" rx="3" fill="#707a86" stroke="#22262c" stroke-width="1.2"/>
-			"""
+			body = (
+				'<rect x="26" y="34" width="124" height="26" rx="12" fill="%s" %s/>' % [_B, st]
+				+ _tank(78, 22, 34, 15)
+				+ '<rect x="74" y="4" width="10" height="5" rx="2" fill="%s"/>' % _T
+				+ '<rect x="40" y="44" width="70" height="6" rx="3" fill="%s"/>' % _A
+				+ '<path d="M56,58 L68,58 L64,76 L52,76 Z" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="148" y="41" width="28" height="9" rx="4" fill="%s" %s/>' % [_A, st]
+				+ '<rect x="174" y="38" width="12" height="15" rx="4" fill="%s" %s/>' % [_T, st]
+			)
 		"nova":
-			body = """
-			<!-- Angled shotgun stock -->
-			<path d="M10,44 L54,36 L58,47 L20,62 Q11,62 10,55 Z" fill="#292d34" stroke="#101216" stroke-width="1.6"/>
-			<!-- Receiver -->
-			<rect x="52" y="32" width="44" height="16" rx="5" fill="#363c45" stroke="#14171b" stroke-width="1.5"/>
-			<!-- Top barrel & under tube -->
-			<rect x="95" y="33" width="94" height="6.5" rx="3" fill="#6b7582" stroke="#1f2329" stroke-width="1.2"/>
-			<rect x="95" y="41" width="76" height="5.5" rx="2.5" fill="#464e58"/>
-			<!-- Ribbed pump forend -->
-			<rect x="112" y="39" width="42" height="12" rx="5" fill="#23272e" stroke="#0d0f12" stroke-width="1.5"/>
-			<line x1="120" y1="41" x2="120" y2="49" stroke="#525b66" stroke-width="2"/>
-			<line x1="128" y1="41" x2="128" y2="49" stroke="#525b66" stroke-width="2"/>
-			<line x1="136" y1="41" x2="136" y2="49" stroke="#525b66" stroke-width="2"/>
-			<line x1="144" y1="41" x2="144" y2="49" stroke="#525b66" stroke-width="2"/>
-			<!-- Bead sight -->
-			<circle cx="186" cy="32" r="2.2" fill="#f59e0b"/>
-			"""
+			body = (
+				'<path d="M8,46 L50,38 L54,52 L16,64 Q8,64 8,56 Z" fill="%s" %s/>' % [_B, st]
+				+ '<rect x="48" y="34" width="50" height="20" rx="9" fill="%s" %s/>' % [_B, st]
+				+ _tank(72, 24, 20, 10)
+				+ '<rect x="96" y="38" width="76" height="9" rx="4" fill="%s" %s/>' % [_A, st]
+				+ '<path d="M170,32 L194,26 L194,58 L170,52 Z" fill="%s" %s/>' % [_T, st]
+				+ '<rect x="110" y="48" width="44" height="14" rx="6" fill="%s" %s/>' % [_A, st]
+				+ '<path d="M196,30 L199,28 M196,42 L200,42 M196,54 L199,56" stroke="%s" stroke-width="2.4" stroke-linecap="round"/>' % _W
+			)
 		"deagle":
-			body = """
-			<!-- Heavy Chrome Slide -->
-			<path d="M52,20 L146,20 Q154,20 156,28 L156,37 L50,37 L50,24 Q50,20 52,20 Z" fill="#cbd5e1" stroke="#334155" stroke-width="1.7"/>
-			<line x1="58" y1="24.5" x2="144" y2="24.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
-			<!-- Frame & Trigger Guard -->
-			<path d="M52,37 L148,37 L142,46 L98,46 Q94,55 82,55 L74,55 L64,74 Q58,76 50,72 L58,46 L52,44 Z" fill="#282d34" stroke="#0f1216" stroke-width="1.6"/>
-			<rect x="78" y="44" width="14" height="7" rx="3.5" fill="#131519"/>
-			<!-- Grip panel -->
-			<path d="M58,48 L72,48 L63,70 L53,68 Z" fill="#1c1f24"/>
-			<!-- Front sight -->
-			<path d="M142,20 L148,15 L152,20 Z" fill="#334155"/>
-			"""
+			body = (
+				'<rect x="44" y="30" width="104" height="22" rx="9" fill="%s" %s/>' % [_B, st]
+				+ '<rect x="52" y="22" width="88" height="10" rx="5" fill="%s" %s/>' % [_A, st]
+				+ _tank(96, 14, 18, 11)
+				+ '<rect x="146" y="34" width="22" height="13" rx="5" fill="%s" %s/>' % [_T, st]
+				+ '<path d="M60,50 L80,50 L70,78 Q60,80 52,76 Z" fill="%s" %s/>' % [_A, st]
+				+ '<circle cx="90" cy="56" r="6" fill="none" stroke="%s" stroke-width="3"/>' % _T
+			)
 		"usps":
-			body = """
-			<!-- Dark Tactical Slide -->
-			<path d="M36,24 L112,24 Q118,24 120,30 L120,37 L34,37 L34,27 Q34,24 36,24 Z" fill="#3b424c" stroke="#111418" stroke-width="1.6"/>
-			<line x1="42" y1="28.5" x2="110" y2="28.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
-			<!-- Cylindrical Suppressor -->
-			<rect x="120" y="25" width="60" height="11" rx="5" fill="#64707d" stroke="#1d2126" stroke-width="1.5"/>
-			<line x1="126" y1="28.5" x2="174" y2="28.5" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
-			<!-- Polymer Frame & Trigger Guard -->
-			<path d="M36,37 L116,37 L112,45 L78,45 Q75,54 64,54 L58,54 L50,71 Q44,73 37,70 L44,46 L36,44 Z" fill="#23272e" stroke="#0d0f12" stroke-width="1.5"/>
-			<rect x="61" y="43" width="12" height="6.5" rx="3" fill="#121417"/>
-			<!-- Grip texture -->
-			<path d="M44,48 L56,48 L48,68 L40,66 Z" fill="#181b20"/>
-			"""
+			body = (
+				'<rect x="34" y="32" width="84" height="18" rx="8" fill="%s" %s/>' % [_B, st]
+				+ '<rect x="40" y="25" width="74" height="9" rx="4" fill="%s" %s/>' % [_A, st]
+				+ _tank(70, 18, 16, 8)
+				+ '<rect x="116" y="35" width="68" height="8" rx="4" fill="%s" %s/>' % [_T, st]
+				+ '<rect x="140" y="33" width="5" height="12" fill="%s"/><rect x="170" y="33" width="5" height="12" fill="%s"/>' % [_A, _A]
+				+ '<path d="M48,48 L64,48 L56,74 Q48,76 42,72 Z" fill="%s" %s/>' % [_A, st]
+			)
 		"karambit":
-			body = """
-			<!-- Finger Ring -->
-			<circle cx="48" cy="54" r="11" fill="none" stroke="#d97706" stroke-width="5"/>
-			<circle cx="48" cy="54" r="11" fill="none" stroke="#451a03" stroke-width="1.3"/>
-			<!-- Curved Ergonomic Handle -->
-			<path d="M56,46 Q78,34 102,34 L106,46 Q84,48 64,58 Z" fill="#262a31" stroke="#0d0f12" stroke-width="1.6"/>
-			<circle cx="74" cy="45" r="2.2" fill="#94a3b8"/>
-			<circle cx="90" cy="41" r="2.2" fill="#94a3b8"/>
-			<!-- Swept Titanium Hawkbill Blade -->
-			<path d="M102,34 Q138,24 166,48 Q144,44 128,48 Q116,51 106,46 Z" fill="#cbd5e1" stroke="#334155" stroke-width="1.6"/>
-			<path d="M106,36 Q136,29 158,44" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
-			"""
+			body = (
+				'<g transform="rotate(-18 70 44)"><rect x="30" y="38" width="80" height="12" rx="6" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/>'
+				+ '<circle cx="30" cy="36" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/><circle cx="30" cy="52" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/>'
+				+ '<circle cx="110" cy="36" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/><circle cx="110" cy="52" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/></g>'
+				+ '<g transform="rotate(14 150 44)"><ellipse cx="150" cy="44" rx="40" ry="12" fill="#c08a4e" stroke="#5d3a1a" stroke-width="1.6"/>'
+				+ '<path d="M108,44 L94,32 L96,56 Z" fill="#7a4f2a" stroke="#5d3a1a" stroke-width="1.4"/>'
+				+ '<line x1="130" y1="34" x2="130" y2="54" stroke="#7a4f2a" stroke-width="2"/><line x1="144" y1="33" x2="144" y2="55" stroke="#7a4f2a" stroke-width="2"/><line x1="158" y1="33" x2="158" y2="55" stroke="#7a4f2a" stroke-width="2"/>'
+				+ '<circle cx="180" cy="41" r="2.4" fill="#1f2937"/></g>'
+			)
 		"he_grenade":
-			body = """
-			<!-- Fuse & Spoon Lever -->
-			<rect x="92" y="14" width="16" height="12" rx="3" fill="#6b7582" stroke="#1e2228" stroke-width="1.4"/>
-			<path d="M107,18 Q126,20 128,44 L123,54 L118,52 L122,42 Q121,26 107,23 Z" fill="#828d9a" stroke="#22262c" stroke-width="1.3"/>
-			<!-- Pull ring -->
-			<circle cx="83" cy="20" r="7" fill="none" stroke="#cbd5e1" stroke-width="2.4"/>
-			<!-- Rounded Ovoid Frag Body -->
-			<ellipse cx="100" cy="49" rx="22" ry="26" fill="#475b3d" stroke="#1e2919" stroke-width="1.8"/>
-			<!-- Segmentation ribs -->
-			<ellipse cx="100" cy="49" rx="21" ry="8" fill="none" stroke="#2a3823" stroke-width="1.6"/>
-			<line x1="100" y1="24" x2="100" y2="74" stroke="#2a3823" stroke-width="1.5" opacity="0.6"/>
-			<!-- Amber explosive band -->
-			<rect x="79" y="43" width="42" height="8" rx="3" fill="#d97706" opacity="0.92"/>
-			<ellipse cx="92" cy="36" rx="4" ry="8" fill="#84a374" opacity="0.45"/>
-			"""
+			body = (
+				'<ellipse cx="100" cy="44" rx="24" ry="28" fill="#29b6f6" stroke="#01579b" stroke-width="1.8"/>'
+				+ '<path d="M94,71 L106,71 L100,79 Z" fill="#0277bd"/>'
+				+ '<ellipse cx="90" cy="32" rx="6" ry="9" fill="#ffffff" opacity="0.7"/>'
+				+ '<path d="M70,26 Q66,20 70,14 M132,26 Q136,20 132,14" stroke="#4fc3f7" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
+			)
 		"flashbang":
-			body = """
-			<!-- Fuse & Lever -->
-			<rect x="92" y="13" width="16" height="11" rx="3" fill="#525b66" stroke="#1c2026" stroke-width="1.4"/>
-			<path d="M107,17 Q125,19 126,44 L121,55 L117,53 L121,42 Q120,25 107,22 Z" fill="#7c8794" stroke="#22262c" stroke-width="1.3"/>
-			<circle cx="82" cy="19" r="7" fill="none" stroke="#e2e8f0" stroke-width="2.4"/>
-			<!-- Cylindrical Stun Body -->
-			<rect x="82" y="23" width="36" height="52" rx="11" fill="#a8b3bf" stroke="#323842" stroke-width="1.8"/>
-			<!-- Top & bottom caps -->
-			<rect x="84" y="24" width="32" height="8" rx="4" fill="#64707d"/>
-			<rect x="84" y="66" width="32" height="8" rx="4" fill="#64707d"/>
-			<!-- Tactical band & vent holes -->
-			<rect x="82" y="42" width="36" height="10" fill="#f59e0b"/>
-			<circle cx="92" cy="35" r="2.4" fill="#1e2228"/>
-			<circle cx="100" cy="35" r="2.4" fill="#1e2228"/>
-			<circle cx="108" cy="35" r="2.4" fill="#1e2228"/>
-			<circle cx="92" cy="59" r="2.4" fill="#1e2228"/>
-			<circle cx="100" cy="59" r="2.4" fill="#1e2228"/>
-			<circle cx="108" cy="59" r="2.4" fill="#1e2228"/>
-			"""
+			body = (
+				'<circle cx="100" cy="42" r="28" fill="#f8bbd0" fill-opacity="0.55" stroke="#ec407a" stroke-width="1.8"/>'
+				+ '<path d="M100,28 L104,38 L114,42 L104,46 L100,56 L96,46 L86,42 L96,38 Z" fill="#fff59d" stroke="#f9a825" stroke-width="1.2"/>'
+				+ '<ellipse cx="88" cy="30" rx="6" ry="4" fill="#ffffff" opacity="0.8"/>'
+				+ '<path d="M62,42 L52,42 M138,42 L148,42 M100,8 L100,2 M74,16 L68,10 M126,16 L132,10" stroke="#f9a825" stroke-width="2.4" stroke-linecap="round"/>'
+			)
+		"smoke_grenade":
+			body = (
+				'<circle cx="86" cy="50" r="20" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.6"/>'
+				+ '<circle cx="114" cy="50" r="18" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.6"/>'
+				+ '<circle cx="100" cy="32" r="19" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>'
+				+ '<circle cx="134" cy="22" r="6" fill="none" stroke="#94a3b8" stroke-width="1.6"/><circle cx="66" cy="24" r="4" fill="none" stroke="#94a3b8" stroke-width="1.6"/>'
+			)
 		"kevlar_helmet":
-			body = """
-			<!-- Tactical Kevlar Vest (Left) -->
-			<path d="M44,24 L58,20 L66,30 L78,30 L86,20 L100,24 L104,40 L98,71 Q72,76 46,71 L40,40 Z" fill="#2c445c" stroke="#111d29" stroke-width="1.8"/>
-			<rect x="52" y="37" width="40" height="24" rx="5" fill="#3a5978" stroke="#1b2d3f" stroke-width="1.4"/>
-			<line x1="56" y1="45" x2="88" y2="45" stroke="#7dd3fc" stroke-width="2" opacity="0.7"/>
-			<line x1="56" y1="53" x2="88" y2="53" stroke="#7dd3fc" stroke-width="2" opacity="0.7"/>
-			<!-- Ballistic Rounded Helmet (Right) -->
-			<path d="M116,52 C116,24 166,24 166,52 L168,61 Q154,66 138,63 L122,63 Q115,61 116,52 Z" fill="#313944" stroke="#11151b" stroke-width="1.8"/>
-			<!-- Glowing Curved Visor -->
-			<path d="M126,46 Q146,42 162,48 L161,56 Q144,52 126,54 Z" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
-			<path d="M128,34 Q142,27 156,34" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-			"""
+			body = (
+				'<path d="M50,30 Q72,14 96,30 L104,72 Q74,80 44,72 Z" fill="#fdd835" stroke="#8d6e00" stroke-width="1.8"/>'
+				+ '<path d="M58,30 Q72,40 88,30" fill="none" stroke="#8d6e00" stroke-width="1.6"/>'
+				+ '<line x1="73" y1="40" x2="73" y2="74" stroke="#8d6e00" stroke-width="1.6"/>'
+				+ '<circle cx="78" cy="48" r="2" fill="#8d6e00"/><circle cx="78" cy="60" r="2" fill="#8d6e00"/>'
+				+ '<path d="M118,56 C118,26 168,26 168,56 Q143,64 118,56 Z" fill="#fdd835" stroke="#8d6e00" stroke-width="1.8"/>'
+				+ '<path d="M130,40 Q144,34 158,40" fill="none" stroke="#fff59d" stroke-width="2.4" stroke-linecap="round"/>'
+				+ '<path d="M150,8 Q146,16 150,20 Q154,16 150,8 Z M170,14 Q166,22 170,26 Q174,22 170,14 Z" fill="#4fc3f7"/>'
+			)
 		_:
 			body = """
 			<rect x="40" y="30" width="120" height="24" rx="8" fill="#525b66" stroke="#1e2228" stroke-width="1.6"/>

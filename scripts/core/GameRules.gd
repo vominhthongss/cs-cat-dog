@@ -98,7 +98,8 @@ static func evaluate_purchase(
 	he_count: int,
 	flash_count: int,
 	current_primary_id: String,
-	current_pistol_id: String
+	current_pistol_id: String,
+	smoke_count: int = 0
 ) -> Dictionary:
 	if item == "kevlar_helmet":
 		var cost: int = 0 if (current_armor >= 100.0 and has_helmet) else (350 if current_armor > 0.0 else 1000)
@@ -117,6 +118,8 @@ static func evaluate_purchase(
 		return {"ok": false, "cost": price, "reason": "Max HE grenades"}
 	if item == "flashbang" and flash_count >= 2:
 		return {"ok": false, "cost": price, "reason": "Max flashbangs"}
+	if item == "smoke_grenade" and smoke_count >= 1:
+		return {"ok": false, "cost": price, "reason": "Max smoke bubbles"}
 	if int(spec["slot"]) == 1 and current_primary_id == item:
 		return {"ok": false, "cost": price, "reason": "Already equipped"}
 	if int(spec["slot"]) == 2 and current_pistol_id == item:

@@ -43,7 +43,7 @@ const TEST_IDS: Dictionary = {
 }
 
 ## Ad Unit ID thật trong AdMob console (bản release dùng bảng này).
-## Hiện đang để tạm Google Test ID để không bị lỗi khi thử; thay bằng ID thật của CS Cat Dog trước khi nộp Store!
+## Hiện đang để tạm Google Test ID để không bị lỗi khi thử; thay bằng ID thật của Water Cat Dog trước khi nộp Store!
 const PROD_IDS: Dictionary = {
 	"Android": {
 		"interstitial": "ca-app-pub-4353954491556133/7619099475",

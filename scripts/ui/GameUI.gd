@@ -912,7 +912,7 @@ func _build_title_screen() -> void:
 	header_box.add_theme_constant_override("separation", 4)
 	outer.add_child(header_box)
 
-	var title_lbl := _make_label("CS Cat Dog", 40, Color("#faf5eb"), true)
+	var title_lbl := _make_label(AppInfo.game_name(), 40, Color("#faf5eb"), true)
 	header_box.add_child(title_lbl)
 
 	var accent_bar := ColorRect.new()
@@ -1483,6 +1483,8 @@ func _build_hud() -> void:
 	_br_box.offset_top = -114
 	_br_box.offset_bottom = -16
 	_br_box.alignment = BoxContainer.ALIGNMENT_END
+	_br_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_br_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_br_box.add_theme_constant_override("separation", 6)
 	_br_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(_br_box)
@@ -1491,7 +1493,7 @@ func _build_hud() -> void:
 	_slots_row.alignment = BoxContainer.ALIGNMENT_END
 	_slots_row.add_theme_constant_override("separation", 6)
 	_br_box.add_child(_slots_row)
-	for s in [1, 2, 3, 4, 5]:
+	for s in [1, 2, 3, 4, 5, 6]:
 		var sb := Button.new()
 		sb.text = "[%d]" % s
 		sb.add_theme_font_size_override("font_size", 11)
@@ -2266,6 +2268,10 @@ func _apply_localization() -> void:
 	_refresh_title_buttons()
 
 func _localize_token(tok: String) -> String:
+	if tok.begins_with("__W:") and tok.ends_with("__"):
+		var parts: PackedStringArray = tok.substr(4, tok.length() - 6).split(":")
+		var team_id: int = int(parts[1]) if parts.size() > 1 else -1
+		return Localization.weapon_short_name(parts[0], team_id)
 	match tok:
 		"__YOU__":
 			return Localization.tr_key("you")
@@ -2281,6 +2287,8 @@ func _localize_token(tok: String) -> String:
 			return Localization.tr_key("slot_he")
 		"__FLASH__":
 			return Localization.tr_key("slot_flash")
+		"__SMOKE__":
+			return Localization.tr_key("slot_smoke")
 	return tok
 
 func _start_match() -> void:
@@ -2483,7 +2491,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 
 	var active_s: int = int(hud["active_slot"])
 	var hud_slots: Dictionary = hud["slots"]
-	for s in [1, 2, 3, 4, 5]:
+	for s in [1, 2, 3, 4, 5, 6]:
 		var btn: Button = _slot_buttons[s]
 		var item = hud_slots.get(s, null)
 		var is_active_slot: bool = (s == active_s)
@@ -2500,7 +2508,7 @@ func _on_hud_updated(hud: Dictionary) -> void:
 				_style_button(btn, Color(0.07, 0.06, 0.05, 0.85), Color("#292524"), Color("#44403c"), Color("#e7e5e4"))
 
 	var active_wid: String = String(hud["active_weapon_id"])
-	var active_wname: String = Localization.weapon_display_name(active_wid).to_upper()
+	var active_wname: String = Localization.weapon_display_name(active_wid, int(hud.get("player_team", selected_team))).to_upper()
 	_weapon_name_label.text = active_wname
 	if _active_weapon_panel != null:
 		_active_weapon_panel.visible = (not is_spec and hp_val > 0)
@@ -2520,6 +2528,8 @@ func _on_hud_updated(hud: Dictionary) -> void:
 		_ammo_label.text = Localization.tr_key("melee")
 	elif active_s == 4:
 		_ammo_label.text = "x%d" % int(hud["he_count"])
+	elif active_s == 6:
+		_ammo_label.text = "x%d" % int(hud.get("smoke_count", 0))
 	else:
 		_ammo_label.text = "x%d" % int(hud["flash_count"])
 

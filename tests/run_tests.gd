@@ -18,7 +18,7 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return true
 	_ran = true
-	print("=== CS Cat Dog Godot 4 Test Suite ===")
+	print("=== Water Cat Dog Godot 4 Test Suite ===")
 
 	_test_ak47_headshots()
 	_test_awp_wallbang()
@@ -124,13 +124,17 @@ func _test_bot_utility_ai() -> void:
 func _test_localization_vi_en() -> void:
 	Localization.set_language("vi")
 	_assert(Localization.get_language() == "vi", "Localization switches to Vietnamese")
-	_assert(Localization.tr_key("armory_title").find("VŨ KHÍ") >= 0, "Vietnamese armory title has Vietnamese diacritics")
+	_assert(Localization.tr_key("armory_title").find("SÚNG NƯỚC") >= 0, "Vietnamese armory title has Vietnamese diacritics")
 	_assert(Localization.difficulty_label(GameTypes.BotDifficulty.ELITE) == "TINH NHUỆ", "Vietnamese elite difficulty translated")
 	_assert(Localization.format_banner("banner_round_n", 3).find("HIỆP 3") >= 0, "Vietnamese round banner formats cleanly")
 
+	_assert(Localization.weapon_display_name("ak47") == "Súng Nước Trường", "Vietnamese water rifle name")
+	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.CT) == "Xương", "Dog team melee is a bone")
+	_assert(Localization.weapon_display_name("karambit", GameTypes.Team.T) == "Khô Cá Dài", "Cat team melee is a long dried fish")
+	_assert(Localization.tr_key("joycon_item_bomb") == "BÌNH TƯỚI", "Bomb is a giant watering can")
 	Localization.set_language("en")
 	_assert(Localization.get_language() == "en", "Localization switches to English")
-	_assert(Localization.tr_key("armory_title") == "TACTICAL ARMORY", "English armory title matches")
+	_assert(Localization.tr_key("armory_title") == "WATER GUN SHOP", "English armory title matches")
 	_assert(Localization.difficulty_label(GameTypes.BotDifficulty.ELITE) == "ELITE", "English elite difficulty matches")
 
 	# Restore default Vietnamese
@@ -256,8 +260,8 @@ func _test_scene_lighting_models_and_match() -> void:
 	_assert(we != null and we.environment.tonemap_exposure <= 0.95, "Arena exposure balanced to prevent glare")
 	_assert(sun != null and sun.light_energy <= 1.25 and sun.shadow_enabled, "Sun light energy realistic with shadows enabled")
 
-	# Verify all 10 viewmodels & bots use smooth rounded meshes (zero sharp raw BoxMesh primitives)
-	_assert(main_node.view_models.size() == 10, "All 10 procedural weapon viewmodels built")
+	# Verify all viewmodels & bots use smooth rounded meshes (zero sharp raw BoxMesh primitives)
+	_assert(main_node.view_models.size() == GameTypes.ALL_WEAPON_IDS.size(), "All procedural weapon viewmodels built")
 	var vm_box_count: int = 0
 	for wid in main_node.view_models.keys():
 		vm_box_count += _count_box_meshes(main_node.view_models[wid]["root"])
@@ -276,10 +280,10 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ui._buy_cards.size() == GameTypes.BUYABLE_WEAPON_IDS.size(), "Buy menu has visual card for every buyable weapon")
 		_assert(ui._buy_ad_bonus_btn != null and ui._title_privacy_btn != null and ui._pause_privacy_btn != null, "Ad bonus and privacy buttons wired into GameUI")
 		ui.set_language("en")
-		_assert(ui._buy_title_lbl.text == "TACTICAL ARMORY", "GameUI live-switches to English")
+		_assert(ui._buy_title_lbl.text == "WATER GUN SHOP", "GameUI live-switches to English")
 		_assert(ui._buy_ad_bonus_btn.text.find("+$1500") >= 0, "Ad bonus button localized in English")
 		ui.set_language("vi")
-		_assert(ui._buy_title_lbl.text.find("VŨ KHÍ") >= 0, "GameUI live-switches to Vietnamese")
+		_assert(ui._buy_title_lbl.text.find("SÚNG NƯỚC") >= 0, "GameUI live-switches to Vietnamese")
 		_assert(ui._title_privacy_btn.text.find("BẢO MẬT") >= 0, "Privacy button localized in Vietnamese")
 
 	main_node.start_new_match(GameTypes.BotDifficulty.ELITE, 5)
@@ -557,6 +561,22 @@ func _test_scene_lighting_models_and_match() -> void:
 	_assert(main_node.start_grenade_charge("flashbang", "key_f") == true, "Flashbang charge starts")
 	main_node.select_slot(1)
 	_assert(main_node._grenade_charging == false and main_node.flash_count == flash_before_cancel, "Switching weapon cancels grenade charge without consuming grenade")
+
+	# 3b) Smoke Bubble: mua, ném, nổ thành đám bọt che tầm nhìn bot, rồi tan
+	main_node.player_cash = 5000
+	var smoke_buy: Dictionary = main_node.buy_item("smoke_grenade")
+	_assert(bool(smoke_buy["ok"]) and main_node.smoke_count == 1 and main_node.slots.get(6, null) != null, "Buying Smoke Bubble fills slot 6")
+	_assert(bool(main_node.buy_item("smoke_grenade")["ok"]) == false, "Only one Smoke Bubble can be carried")
+	_assert(main_node.start_grenade_charge("smoke_grenade", "key_q") == true, "Smoke Bubble charge starts on Q")
+	_assert(main_node.release_grenade_charge("key_q") == true and main_node.smoke_count == 0, "Releasing Q throws the Smoke Bubble")
+	for _sstep in range(160):
+		main_node.step_simulation(0.016)
+	_assert(main_node._smoke_clouds.size() == 1, "Smoke Bubble bursts into a foam cloud")
+	var cloud_c: Vector3 = main_node._smoke_clouds[0]["pos"]
+	_assert(main_node._smoke_blocks_sight(cloud_c + Vector3(-8, 0, 0), cloud_c + Vector3(8, 0, 0)), "Foam cloud blocks line of sight through it")
+	_assert(not main_node._smoke_blocks_sight(cloud_c + Vector3(-8, 0, 20), cloud_c + Vector3(8, 0, 20)), "Foam cloud does not block sight beside it")
+	main_node._update_smoke_clouds(FpsGameController.SMOKE_CLOUD_DURATION + 1.0)
+	_assert(main_node._smoke_clouds.is_empty(), "Foam cloud fades away after its duration")
 
 	# 4) Verify TouchControls hold-to-charge on HE button
 	if ui != null:

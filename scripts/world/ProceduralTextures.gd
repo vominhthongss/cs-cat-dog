@@ -54,7 +54,49 @@ static func create_texture_set() -> Dictionary:
 		_blend_rect(metal_img, x, 0, 3, 128, Color(1.0, 1.0, 1.0, 0.12))
 		_blend_rect(metal_img, x + 4, 0, 3, 128, Color(0.0, 0.0, 0.0, 0.26))
 
+	# Water Cat Dog: sàn cỏ sân sau, gạch hồ bơi, gạch bếp ca-rô, sàn gỗ phòng ngủ, gạch phòng tắm, sàn gara
+	var grass_img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	grass_img.fill(Color("#5f9e3c"))
+	for _i in range(1400):
+		var gx: int = rng.randi_range(0, 126)
+		var gy: int = rng.randi_range(0, 125)
+		var gcol: Color = Color(0.55, 0.80, 0.32, 0.35) if rng.randf() > 0.5 else Color(0.22, 0.42, 0.14, 0.30)
+		_blend_rect(grass_img, gx, gy, 1, 3, gcol)
+
+	var pool_img := _make_tile_image(Color("#e3f4fb"), Color("#9ccfe2"), 16, 1)
+	for _i in range(40):
+		_blend_rect(pool_img, rng.randi_range(0, 112) & ~15, rng.randi_range(0, 112) & ~15, 15, 15, Color(0.30, 0.70, 0.90, 0.35))
+	var checker_img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	for cy in range(4):
+		for cx in range(4):
+			_fill_rect(checker_img, cx * 32, cy * 32, 32, 32, Color("#f4efe6") if (cx + cy) % 2 == 0 else Color("#c94f4f"))
+	var parquet_img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	parquet_img.fill(Color("#b07a48"))
+	for py in range(0, 128, 16):
+		var shift: int = 32 if (py / 16) % 2 == 0 else 0
+		_fill_rect(parquet_img, 0, py + 15, 128, 1, Color("#6f4524"))
+		for px in range(shift, 128 + 64, 64):
+			_fill_rect(parquet_img, px % 128, py, 1, 16, Color("#6f4524"))
+		_blend_rect(parquet_img, 0, py, 128, 15, Color(1, 1, 1, 0.06) if (py / 16) % 2 == 0 else Color(0, 0, 0, 0.06))
+	var bath_img := _make_tile_image(Color("#b9dbe6"), Color("#6f98a8"), 32, 2)
+	var garage_img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	garage_img.fill(Color("#8d9096"))
+	for _i in range(900):
+		var qx: int = rng.randi_range(0, 126)
+		var qy: int = rng.randi_range(0, 126)
+		_blend_rect(garage_img, qx, qy, 2, 2, Color(0, 0, 0, 0.10) if rng.randf() > 0.5 else Color(1, 1, 1, 0.08))
+	for _i in range(5):
+		var ox: int = rng.randi_range(10, 100)
+		var oy: int = rng.randi_range(10, 100)
+		_blend_rect(garage_img, ox, oy, rng.randi_range(8, 18), rng.randi_range(6, 14), Color(0.10, 0.10, 0.12, 0.25))
+
 	return {
+		"grass": ImageTexture.create_from_image(grass_img),
+		"pool_tiles": ImageTexture.create_from_image(pool_img),
+		"checker": ImageTexture.create_from_image(checker_img),
+		"parquet": ImageTexture.create_from_image(parquet_img),
+		"bath_tiles": ImageTexture.create_from_image(bath_img),
+		"garage": ImageTexture.create_from_image(garage_img),
 		"sandstone": ImageTexture.create_from_image(sand_img),
 		"concrete": ImageTexture.create_from_image(wall_img),
 		"wood": ImageTexture.create_from_image(wood_img),
@@ -62,6 +104,14 @@ static func create_texture_set() -> Dictionary:
 		"site_a": _create_site_decal("A", Color("#c93f32")),
 		"site_b": _create_site_decal("B", Color("#d4821f")),
 	}
+
+static func _make_tile_image(base: Color, grout: Color, tile: int, grout_w: int) -> Image:
+	var img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	img.fill(base)
+	for g in range(0, 128, tile):
+		_fill_rect(img, g, 0, grout_w, 128, grout)
+		_fill_rect(img, 0, g, 128, grout_w, grout)
+	return img
 
 static func _create_site_decal(letter: String, color: Color) -> ImageTexture:
 	var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)

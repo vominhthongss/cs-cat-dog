@@ -185,11 +185,12 @@ func _load_voice_wav(res_path: String) -> AudioStream:
 
 func _build_all_streams() -> void:
 	_streams["karambit"] = _make_karambit_wav()
-	_streams["gun_rifle"] = _make_gunshot_wav(210.0, 0.09, 0.30, 0.28, 0.16, false, false)
-	_streams["gun_silenced"] = _make_gunshot_wav(260.0, 0.07, 0.18, 0.14, 0.08, true, false)
-	_streams["gun_awp"] = _make_gunshot_wav(190.0, 0.22, 0.42, 0.48, 0.42, false, true)
-	_streams["gun_shotgun"] = _make_gunshot_wav(140.0, 0.12, 0.34, 0.42, 0.26, false, false)
-	_streams["gun_deagle"] = _make_gunshot_wav(240.0, 0.10, 0.34, 0.36, 0.18, false, false)
+	# Water Cat Dog: tiếng xịt nước thay cho tiếng súng (pump + xì hơi + giọt nước)
+	_streams["gun_rifle"] = _make_spray_wav(0.20, 0.34, 0.42, 0.22, 3, false)
+	_streams["gun_silenced"] = _make_spray_wav(0.15, 0.22, 0.30, 0.10, 2, false)
+	_streams["gun_awp"] = _make_spray_wav(0.34, 0.42, 0.50, 0.36, 4, true)
+	_streams["gun_shotgun"] = _make_spray_wav(0.26, 0.46, 0.62, 0.30, 6, false)
+	_streams["gun_deagle"] = _make_spray_wav(0.18, 0.36, 0.46, 0.28, 3, false)
 	_streams["click"] = _make_click_wav(1100.0, 0.045)
 	_streams["reload"] = _make_reload_wav()
 	_streams["hit_body"] = _make_sweep_wav(920.0, 480.0, 0.075, 0.18, false)
@@ -241,43 +242,45 @@ func _make_karambit_wav() -> AudioStreamWAV:
 		buf[i] = lp * env
 	return _pack_wav(buf)
 
-func _make_gunshot_wav(
-	start_freq: float,
-	osc_dur: float,
-	osc_amp: float,
-	noise_amp: float,
-	noise_dur: float,
-	silenced: bool,
-	with_bolt: bool
-) -> AudioStreamWAV:
-	var total_dur: float = 0.56 if with_bolt else maxf(osc_dur, noise_dur) + 0.03
+## Tiếng xịt nước: tiếng "bơm" trầm ngắn + tiếng xì nước (noise lọc) + vài giọt "tách" cao.
+func _make_spray_wav(dur: float, hiss_amp: float, brightness: float, pump_amp: float, drops: int, with_bolt: bool) -> AudioStreamWAV:
+	var total_dur: float = 0.56 if with_bolt else dur + 0.05
 	var n: int = int(SAMPLE_RATE * total_dur)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	var phase: float = 0.0
-	var lp: float = 0.0
+	var drop_times: Array[float] = []
+	var drop_freqs: Array[float] = []
+	for _d in range(drops):
+		drop_times.append(_rng.randf_range(0.03, dur))
+		drop_freqs.append(_rng.randf_range(900.0, 1900.0))
 	for i in range(n):
 		var t: float = float(i) / float(SAMPLE_RATE)
 		var s: float = 0.0
-		if t < osc_dur:
-			var frac: float = t / osc_dur
-			var freq: float = start_freq * pow(38.0 / start_freq, frac)
-			phase += TAU * freq / float(SAMPLE_RATE)
-			var tri: float = absf(fmod(phase / PI, 2.0) - 1.0) * 2.0 - 1.0
-			s += tri * osc_amp * exp(-frac * 5.2)
-		if t < noise_dur:
-			var nfrac: float = t / noise_dur
+		if t < 0.06:
+			var f: float = 150.0 * pow(70.0 / 150.0, t / 0.06)
+			phase += TAU * f / float(SAMPLE_RATE)
+			s += sin(phase) * pump_amp * exp(-t * 45.0)
+		if t < dur:
 			var raw: float = _rng.randf_range(-1.0, 1.0)
-			var alpha: float = 0.22 if silenced else clampf(0.55 * (1.0 - nfrac * 0.75), 0.06, 0.6)
-			lp += alpha * (raw - lp)
-			var n_out: float = (raw - lp) if silenced else lp
-			s += n_out * noise_amp * exp(-nfrac * 5.0)
+			lp1 += brightness * (raw - lp1)
+			lp2 += 0.08 * (lp1 - lp2)
+			var band: float = lp1 - lp2
+			var attack: float = clampf(t / 0.012, 0.0, 1.0)
+			var tail: float = exp(-maxf(0.0, t - dur * 0.35) * 14.0)
+			s += band * hiss_amp * 1.6 * attack * tail
+		for k in range(drop_times.size()):
+			var dt: float = t - drop_times[k]
+			if dt >= 0.0 and dt < 0.04:
+				var df: float = drop_freqs[k] * (1.0 + dt * 18.0)
+				s += sin(TAU * df * dt) * 0.10 * exp(-dt * 110.0)
 		if with_bolt:
 			for click_t in [0.32, 0.46]:
-				if t >= click_t and t < click_t + 0.035:
+				if t >= click_t and t < click_t + 0.05:
 					var ct: float = t - click_t
-					var cfreq: float = 920.0 if click_t < 0.4 else 1180.0
-					s += (1.0 if sin(TAU * cfreq * ct) >= 0.0 else -1.0) * 0.08 * exp(-ct * 90.0)
+					s += sin(TAU * (220.0 - ct * 1800.0) * ct) * 0.12 * exp(-ct * 60.0)
 		buf[i] = clampf(s, -0.95, 0.95)
 	return _pack_wav(buf)
 
@@ -340,39 +343,52 @@ func _make_footstep_wav() -> AudioStreamWAV:
 		buf[i] = lp * 0.22 * exp(-frac * 5.5)
 	return _pack_wav(buf)
 
+## Bong bóng nước vỡ: tiếng "bụp" trầm + nước văng tung tóe (noise) + nhiều giọt nhỏ.
 func _make_he_explosion_wav() -> AudioStreamWAV:
-	var dur: float = 0.75
+	var dur: float = 0.80
 	var n: int = int(SAMPLE_RATE * dur)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
 	var phase: float = 0.0
 	var lp: float = 0.0
+	var lp2: float = 0.0
+	var drop_times: Array[float] = []
+	var drop_freqs: Array[float] = []
+	for _d in range(14):
+		drop_times.append(_rng.randf_range(0.05, 0.65))
+		drop_freqs.append(_rng.randf_range(700.0, 2200.0))
 	for i in range(n):
 		var t: float = float(i) / float(SAMPLE_RATE)
-		var frac: float = t / dur
-		var freq: float = 115.0 * pow(24.0 / 115.0, minf(1.0, t / 0.55))
-		phase += TAU * freq / float(SAMPLE_RATE)
-		var bass: float = sin(phase) * 0.58 * exp(-t * 5.0)
-		var alpha: float = clampf(0.35 * (1.0 - frac * 0.85), 0.04, 0.35)
-		lp += alpha * (_rng.randf_range(-1.0, 1.0) - lp)
-		var rumble: float = lp * 0.55 * exp(-t * 3.8)
-		buf[i] = clampf(bass + rumble, -0.95, 0.95)
+		var f: float = 140.0 * pow(45.0 / 140.0, minf(1.0, t / 0.12))
+		phase += TAU * f / float(SAMPLE_RATE)
+		var s: float = sin(phase) * 0.55 * exp(-t * 16.0)
+		var raw: float = _rng.randf_range(-1.0, 1.0)
+		lp += 0.45 * (raw - lp)
+		lp2 += 0.05 * (lp - lp2)
+		s += (lp - lp2) * 0.55 * exp(-t * 5.5)
+		for k in range(drop_times.size()):
+			var dt: float = t - drop_times[k]
+			if dt >= 0.0 and dt < 0.05:
+				s += sin(TAU * drop_freqs[k] * (1.0 + dt * 14.0) * dt) * 0.08 * exp(-dt * 90.0)
+		buf[i] = clampf(s, -0.95, 0.95)
 	return _pack_wav(buf)
 
+## Bong bóng choáng: tiếng "bóp" bong bóng + tiếng lấp lánh cao kéo dài.
 func _make_flashbang_wav() -> AudioStreamWAV:
-	var dur: float = 1.15
+	var dur: float = 1.10
 	var n: int = int(SAMPLE_RATE * dur)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
-	var lp: float = 0.0
+	var phase: float = 0.0
 	for i in range(n):
 		var t: float = float(i) / float(SAMPLE_RATE)
 		var s: float = 0.0
-		if t < 0.26:
-			var raw: float = _rng.randf_range(-1.0, 1.0)
-			lp += 0.25 * (raw - lp)
-			s += (raw - lp) * 0.42 * exp(-t * 18.0)
-		s += sin(TAU * 3400.0 * t) * 0.09 * exp(-t * 3.8)
+		if t < 0.09:
+			var f: float = 380.0 * pow(1400.0 / 380.0, t / 0.09)
+			phase += TAU * f / float(SAMPLE_RATE)
+			s += sin(phase) * 0.45 * exp(-t * 28.0)
+		s += sin(TAU * 2600.0 * t + sin(TAU * 7.0 * t) * 3.0) * 0.07 * exp(-t * 3.2)
+		s += sin(TAU * 3900.0 * t) * 0.04 * exp(-t * 4.5)
 		buf[i] = clampf(s, -0.95, 0.95)
 	return _pack_wav(buf)
 
