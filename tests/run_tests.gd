@@ -175,6 +175,29 @@ func _test_multilang_and_crosshair() -> void:
 	ArenaBuilder._prop_backyard(g, "wall", 3.0, 1.2, 0.3, Color.WHITE, {})
 	_assert(g.get_child_count() == 1, "Backyard wall obstacle is a single solid box (no z-fighting planks)")
 	g.free()
+	var gw := Node3D.new()
+	var ga := Node3D.new()
+	ArenaBuilder._prop_backyard(gw, "wall", 3.0, 4.5, 3.0, Color.WHITE, {})
+	ArenaBuilder._prop_backyard(ga, "arch", 14.0, 1.4, 3.0, Color.WHITE, {})
+	var wall_col: Color = ((gw.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color
+	var arch_col: Color = ((ga.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color
+	_assert(wall_col.is_equal_approx(arch_col), "Backyard mid arch beam matches pillar color (no flicker on shared faces)")
+	gw.free()
+	ga.free()
+
+	var prev_lang: String = Localization.current_lang
+	var prev_team: int = Localization.currency_team
+	Localization.current_lang = "vi"
+	Localization.currency_team = GameTypes.Team.CT
+	_assert(Localization.money(3500) == "3500 Xương", "Dog team money uses bones")
+	Localization.currency_team = GameTypes.Team.T
+	_assert(Localization.money(800) == "800 Cá", "Cat team money uses fish")
+	_assert(not Localization.tr_key("ad_bonus_cash_btn").contains("$") and Localization.tr_key("ad_bonus_cash_btn").contains("1500 Cá"), "Localized strings replace $ with team currency")
+	for lang in Localization.SUPPORTED_LANGS:
+		Localization.current_lang = lang
+		_assert(not Localization.tr_key("hint_nova").contains("$"), "No $ left in %s hints" % lang)
+	Localization.current_lang = prev_lang
+	Localization.currency_team = prev_team
 
 func _test_weapon_icons() -> void:
 	var ids: Array[String] = []
@@ -317,7 +340,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ui._buy_ad_bonus_btn != null and ui._title_privacy_btn != null and ui._pause_privacy_btn != null, "Ad bonus and privacy buttons wired into GameUI")
 		ui.set_language("en")
 		_assert(ui._buy_title_lbl.text == "WATER GUN SHOP", "GameUI live-switches to English")
-		_assert(ui._buy_ad_bonus_btn.text.find("+$1500") >= 0, "Ad bonus button localized in English")
+		_assert(ui._buy_ad_bonus_btn.text.find("+1500 ") >= 0, "Ad bonus button localized in English")
 		ui.set_language("vi")
 		_assert(ui._buy_title_lbl.text.find("SÚNG NƯỚC") >= 0, "GameUI live-switches to Vietnamese")
 		_assert(ui._title_privacy_btn.text.find("BẢO MẬT") >= 0, "Privacy button localized in Vietnamese")
@@ -348,6 +371,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ui.is_touch_controls_active() == true, "GameUI activates touch joycon when mode is ON")
 		_assert(ui._touch_controls != null and ui._touch_controls.visible == true, "TouchControls overlay visible during PLAYING")
 		_assert(ui._pointer_hint.visible == false, "Desktop pointer lock hint hidden in touch mode")
+		_assert(not ui._settings_inv_y_lbl.get_parent().visible and not ui._settings_inv_x_lbl.get_parent().visible and not ui._pause_inv_y_lbl.get_parent().visible, "Invert-mouse rows hidden in touch mode")
 		_assert(ui._vit_panel.anchor_top == 0.0, "Vitals panel repositions clear of left joycon in touch mode")
 
 		# Verify desktop keyboard hints ([B], [Esc], [1]..[5], RMB) are hidden in mobile/touch mode
@@ -465,6 +489,7 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(ui._vit_panel.anchor_top == 1.0, "Vitals panel restores desktop bottom-left anchor")
 		_assert(ui._hud_buy_btn.text.find("[B]") >= 0, "HUD buy button restores [B] shortcut on desktop")
 		_assert(ui._cash_btn.text.find("[B]") >= 0, "HUD cash button restores [B] shortcut on desktop")
+		_assert(ui._settings_inv_y_lbl.get_parent().visible and ui._pause_inv_y_lbl.get_parent().visible, "Invert-mouse rows shown again on desktop")
 		_assert(ui._slot_buttons[1].text.find("[1]") >= 0, "Weapon slot buttons restore [1]-[5] shortcuts on desktop")
 		ui.set_touch_mode("auto")
 

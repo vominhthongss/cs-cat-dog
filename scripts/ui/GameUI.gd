@@ -9,6 +9,7 @@ var selected_bot_count: int = 4
 var selected_map_mode: GameTypes.MapMode = GameTypes.MapMode.BOMB
 var selected_map_id: String = MapData.DEFAULT_MAP_ID
 var selected_team: GameTypes.Team = GameTypes.Team.CT
+var _cash_styled_team: int = -1
 var buy_open: bool = false
 var settings_open: bool = false
 var joycon_editor_open: bool = false
@@ -581,6 +582,10 @@ func _update_touch_controls_state() -> void:
 		_title_edit_joycon_btn.visible = want_touch
 	if _settings_edit_joycon_btn != null:
 		_settings_edit_joycon_btn.visible = want_touch
+	# Đảo trục chuột chỉ có ý nghĩa trên máy tính -> ẩn khi chơi cảm ứng
+	for inv_lbl in [_settings_inv_y_lbl, _settings_inv_x_lbl, _pause_inv_y_lbl]:
+		if inv_lbl != null:
+			inv_lbl.get_parent().visible = not want_touch
 	if not want_touch and joycon_editor_open:
 		close_joycon_editor(false)
 
@@ -872,6 +877,7 @@ func _select_map(map_id: String) -> void:
 
 func _select_team(team: GameTypes.Team) -> void:
 	selected_team = team
+	Localization.currency_team = team
 	if game != null:
 		game.set_player_team(team)
 	_refresh_title_buttons()
@@ -1474,7 +1480,7 @@ func _build_hud() -> void:
 	_score_bot_tag = _make_label("", 12, Color("#fb7185"), true)
 	score_h.add_child(_score_bot_tag)
 	_cash_btn = Button.new()
-	_cash_btn.text = "$3500 [B]"
+	_cash_btn.text = "%s [B]" % Localization.money(3500)
 	_style_button(_cash_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, Color("#34d399"), Color("#34d399"))
 	_cash_btn.pressed.connect(func(): _set_buy_open(true))
 	score_h.add_child(_cash_btn)
@@ -1932,7 +1938,7 @@ func _create_buy_card(item_id: String, on_click: Callable) -> Dictionary:
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(name_lbl)
 
-	var price_lbl := _make_label("$0", 12, Color("#34d399"), true)
+	var price_lbl := _make_label(Localization.money(0), 12, Localization.currency_color(), true)
 	price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(price_lbl)
 
@@ -2007,7 +2013,7 @@ func _build_buy_menu() -> void:
 	_buy_sub_lbl = _make_label("", 11, UiPalette.TEXT_MUTED)
 	title_v.add_child(_buy_sub_lbl)
 	top.add_child(title_v)
-	_buy_cash_label = _make_label("$3500", 22, Color("#34d399"), true)
+	_buy_cash_label = _make_label(Localization.money(3500), 22, Localization.currency_color(), true)
 	top.add_child(_buy_cash_label)
 
 	var grid := GridContainer.new()
@@ -2515,7 +2521,17 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_score_you_label.text = str(int(hud["player_score"]))
 	_round_label.text = Localization.tr_key("round_short") % [int(hud["round"]), int(hud["max_rounds"])]
 	_score_bot_label.text = str(int(hud["bot_score"]))
-	_cash_btn.text = ("$%d" % int(hud["cash"])) if _touch_active else ("$%d [B]" % int(hud["cash"]))
+	Localization.currency_team = p_team
+	var cash_txt: String = Localization.money(int(hud["cash"]))
+	_cash_btn.text = cash_txt if _touch_active else (cash_txt + " [B]")
+	if _cash_styled_team != int(p_team):
+		_cash_styled_team = int(p_team)
+		var cc: Color = Localization.currency_color()
+		_style_button(_cash_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, cc, cc)
+		_buy_cash_label.add_theme_color_override("font_color", cc)
+		_buy_ad_bonus_btn.text = Localization.tr_key("ad_bonus_cash_btn")
+		if _go_ad_bonus_btn != null:
+			_go_ad_bonus_btn.text = Localization.tr_key("ad_next_match_claimed") if _go_ad_claimed else Localization.tr_key("ad_next_match_btn")
 
 	var banner_key: String = String(hud.get("round_banner_key", ""))
 	var banner_arg = hud.get("round_banner_arg", 0)
@@ -2711,7 +2727,7 @@ func _refresh_phase_modals(hud: Dictionary) -> void:
 
 func _refresh_buy_menu(hud: Dictionary) -> void:
 	var cash: int = int(hud["cash"])
-	_buy_cash_label.text = "$%d" % cash
+	_buy_cash_label.text = Localization.money(cash)
 	var hud_slots: Dictionary = hud["slots"]
 
 	for wid in GameTypes.BUYABLE_WEAPON_IDS:
@@ -2734,7 +2750,7 @@ func _refresh_buy_menu(hud: Dictionary) -> void:
 		btn.disabled = owned or not can_afford
 
 		name_lbl.text = Localization.weapon_display_name(wid).to_upper()
-		price_lbl.text = Localization.tr_key("equipped") if owned else "$%d" % price
+		price_lbl.text = Localization.tr_key("equipped") if owned else Localization.money(price)
 		hint_lbl.text = Localization.tr_key("hint_awp_touch") if (_touch_active and wid == "awp") else Localization.weapon_role_hint(wid)
 		if spec["category"] == GameTypes.WeaponCategory.GRENADE:
 			stat_lbl.text = Localization.tr_key("stat_grenade") % int(round(float(spec["range"])))
@@ -2744,12 +2760,12 @@ func _refresh_buy_menu(hud: Dictionary) -> void:
 		if owned:
 			_style_button(btn, Color(0.03, 0.17, 0.11, 0.90), Color(0.03, 0.17, 0.11, 0.90), Color("#10b981"), Color("#d1fae5"))
 			name_lbl.add_theme_color_override("font_color", Color("#d1fae5"))
-			price_lbl.add_theme_color_override("font_color", Color("#34d399"))
+			price_lbl.add_theme_color_override("font_color", Localization.currency_color())
 			icon_rect.modulate = Color(1, 1, 1, 1.0)
 		elif can_afford:
 			_style_button(btn, UiPalette.SURFACE_DEEP, UiPalette.BTN_HOVER, UiPalette.BORDER_HI, UiPalette.TEXT)
 			name_lbl.add_theme_color_override("font_color", UiPalette.TEXT)
-			price_lbl.add_theme_color_override("font_color", Color("#34d399"))
+			price_lbl.add_theme_color_override("font_color", Localization.currency_color())
 			icon_rect.modulate = Color(1, 1, 1, 1.0)
 		else:
 			_style_button(btn, UiPalette.INK, UiPalette.INK, UiPalette.BTN_HOVER, UiPalette.TEXT_DIM)
@@ -2770,7 +2786,7 @@ func _refresh_buy_menu(hud: Dictionary) -> void:
 
 	abtn.disabled = (armor_cost == 0 or cash < armor_cost)
 	aname.text = Localization.tr_key("kevlar_helmet_title")
-	aprice.text = Localization.tr_key("full") if armor_cost == 0 else "$%d" % armor_cost
+	aprice.text = Localization.tr_key("full") if armor_cost == 0 else Localization.money(armor_cost)
 	ahint.text = Localization.tr_key("kevlar_helmet_desc")
 	astat.text = "%s: %d / 100" % [Localization.tr_key("kevlar_plus") if has_h else Localization.tr_key("armor"), armor_val]
 
