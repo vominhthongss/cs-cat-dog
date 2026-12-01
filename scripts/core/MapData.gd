@@ -52,6 +52,7 @@ const MAP_ORDER: Array[String] = [
 	"snow_outpost",
 	"killhouse",
 	"night_refinery",
+	"owner_house",
 ]
 
 # Legacy Dust Sector defaults kept for backwards compatibility
@@ -533,6 +534,102 @@ static func _ensure_maps() -> void:
 		},
 	}
 
+	# 7. OWNER HOUSE (Boss — bắn Chủ): gác lửng + 2 cầu thang, nhiều mép tường để nhảy
+	var oh_props: Array[Dictionary] = [
+		{"id": "oh_mezz", "kind": "ramp_block", "x": 0.0, "y": 0.0, "z": -22.0, "w": 36.0, "h": 3.0, "d": 10.0, "penetrable": false},
+		{"id": "oh_rail_w", "kind": "arch", "x": -6.5, "y": 3.0, "z": -17.4, "w": 9.0, "h": 0.9, "d": 0.5, "penetrable": true},
+		{"id": "oh_rail_e", "kind": "arch", "x": 6.5, "y": 3.0, "z": -17.4, "w": 9.0, "h": 0.9, "d": 0.5, "penetrable": true},
+		{"id": "oh_mezz_bed", "kind": "container", "x": -9.0, "y": 3.0, "z": -23.5, "w": 6.0, "h": 1.0, "d": 3.2, "penetrable": false, "tint": Color("#7986cb")},
+		{"id": "oh_mezz_box", "kind": "crate", "x": 9.0, "y": 3.0, "z": -24.0, "w": 2.0, "h": 1.4, "d": 2.0, "penetrable": true},
+		{"id": "oh_stair_w1", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -10.25, "w": 3.4, "h": 0.375, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w2", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -11.15, "w": 3.4, "h": 0.75, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w3", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -12.05, "w": 3.4, "h": 1.125, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w4", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -12.95, "w": 3.4, "h": 1.5, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w5", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -13.85, "w": 3.4, "h": 1.875, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w6", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -14.75, "w": 3.4, "h": 2.25, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w7", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -15.65, "w": 3.4, "h": 2.625, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_w8", "kind": "ramp_block", "x": -15.5, "y": 0.0, "z": -16.55, "w": 3.4, "h": 3.0, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e1", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -10.25, "w": 3.4, "h": 0.375, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e2", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -11.15, "w": 3.4, "h": 0.75, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e3", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -12.05, "w": 3.4, "h": 1.125, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e4", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -12.95, "w": 3.4, "h": 1.5, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e5", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -13.85, "w": 3.4, "h": 1.875, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e6", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -14.75, "w": 3.4, "h": 2.25, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e7", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -15.65, "w": 3.4, "h": 2.625, "d": 0.9, "penetrable": false},
+		{"id": "oh_stair_e8", "kind": "ramp_block", "x": 15.5, "y": 0.0, "z": -16.55, "w": 3.4, "h": 3.0, "d": 0.9, "penetrable": false},
+		{"id": "oh_sofa", "kind": "container", "x": 0.0, "y": 0.0, "z": -6.0, "w": 7.0, "h": 0.9, "d": 2.6, "penetrable": false, "tint": Color("#a1887f")},
+		{"id": "oh_table", "kind": "crate", "x": 0.0, "y": 0.0, "z": 1.0, "w": 3.0, "h": 0.7, "d": 1.8, "penetrable": true},
+		{"id": "oh_pillar_w", "kind": "wall", "x": -8.0, "y": 0.0, "z": -1.0, "w": 1.4, "h": 5.0, "d": 1.4, "penetrable": false},
+		{"id": "oh_pillar_e", "kind": "wall", "x": 8.0, "y": 0.0, "z": -1.0, "w": 1.4, "h": 5.0, "d": 1.4, "penetrable": false},
+		{"id": "oh_cushion_a", "kind": "sandbag", "x": -5.0, "y": 0.0, "z": 6.0, "w": 3.0, "h": 0.8, "d": 1.1, "penetrable": true},
+		{"id": "oh_cushion_b", "kind": "sandbag", "x": 6.0, "y": 0.0, "z": -11.5, "w": 3.0, "h": 0.8, "d": 1.1, "penetrable": true},
+		{"id": "oh_ledge_w1", "kind": "crate", "x": -21.5, "y": 0.0, "z": 4.0, "w": 2.2, "h": 0.85, "d": 2.2, "penetrable": true},
+		{"id": "oh_ledge_w2", "kind": "wall", "x": -24.4, "y": 0.0, "z": 4.0, "w": 2.6, "h": 1.7, "d": 6.0, "penetrable": false},
+		{"id": "oh_ledge_w3", "kind": "wall", "x": -27.0, "y": 0.0, "z": 4.0, "w": 2.4, "h": 2.55, "d": 8.0, "penetrable": false},
+		{"id": "oh_ledge_e1", "kind": "crate", "x": 21.5, "y": 0.0, "z": -3.0, "w": 2.2, "h": 0.85, "d": 2.2, "penetrable": true},
+		{"id": "oh_ledge_e2", "kind": "wall", "x": 24.4, "y": 0.0, "z": -3.0, "w": 2.6, "h": 1.7, "d": 6.0, "penetrable": false},
+		{"id": "oh_ledge_e3", "kind": "wall", "x": 27.0, "y": 0.0, "z": -3.0, "w": 2.4, "h": 2.55, "d": 8.0, "penetrable": false},
+		{"id": "oh_counter", "kind": "wall", "x": 19.0, "y": 0.0, "z": 16.0, "w": 8.0, "h": 0.9, "d": 2.0, "penetrable": false},
+		{"id": "oh_fridge", "kind": "wall", "x": 25.0, "y": 0.0, "z": 16.0, "w": 2.4, "h": 1.8, "d": 2.2, "penetrable": false},
+		{"id": "oh_cabinet_top", "kind": "wall", "x": 27.0, "y": 0.0, "z": 10.0, "w": 2.4, "h": 2.6, "d": 4.0, "penetrable": false},
+		{"id": "oh_plat_sw1", "kind": "ramp_block", "x": -14.0, "y": 0.0, "z": 16.0, "w": 6.0, "h": 0.85, "d": 4.0, "penetrable": false},
+		{"id": "oh_plat_sw2", "kind": "ramp_block", "x": -18.5, "y": 0.0, "z": 16.0, "w": 3.0, "h": 1.7, "d": 4.0, "penetrable": false},
+		{"id": "oh_box_a", "kind": "crate", "x": -10.0, "y": 0.0, "z": 10.0, "w": 1.6, "h": 1.6, "d": 1.6, "penetrable": true},
+		{"id": "oh_box_b", "kind": "crate", "x": 11.0, "y": 0.0, "z": 8.0, "w": 2.0, "h": 1.2, "d": 2.0, "penetrable": true},
+		{"id": "oh_box_c", "kind": "crate", "x": -17.0, "y": 0.0, "z": -8.0, "w": 2.0, "h": 1.4, "d": 2.0, "penetrable": true},
+		{"id": "oh_box_d", "kind": "crate", "x": 17.0, "y": 0.0, "z": -9.0, "w": 1.6, "h": 0.85, "d": 1.6, "penetrable": true},
+		{"id": "oh_plant_a", "kind": "barrel", "x": -13.0, "y": 0.0, "z": -12.0, "w": 1.1, "h": 1.4, "d": 1.1, "penetrable": true},
+		{"id": "oh_plant_b", "kind": "barrel", "x": 13.0, "y": 0.0, "z": -12.0, "w": 1.1, "h": 1.4, "d": 1.1, "penetrable": true},
+		{"id": "oh_plant_c", "kind": "barrel", "x": -26.0, "y": 0.0, "z": 22.0, "w": 1.1, "h": 1.4, "d": 1.1, "penetrable": true},
+		{"id": "oh_plant_d", "kind": "barrel", "x": 4.0, "y": 0.0, "z": 14.0, "w": 1.1, "h": 1.4, "d": 1.1, "penetrable": true},
+		{"id": "oh_tv_stand", "kind": "wall", "x": 0.0, "y": 0.0, "z": 27.2, "w": 8.0, "h": 1.1, "d": 1.4, "penetrable": false},
+	]
+	var oh_spawns: Array[Vector3] = [
+		Vector3(0.0, 0.0, 22.0), Vector3(-4.0, 0.0, 23.0), Vector3(4.0, 0.0, 23.0), Vector3(-8.0, 0.0, 22.5),
+		Vector3(8.0, 0.0, 22.5), Vector3(-12.0, 0.0, 23.0), Vector3(12.0, 0.0, 23.0), Vector3(-2.0, 0.0, 25.0),
+		Vector3(2.0, 0.0, 25.0), Vector3(0.0, 0.0, 19.5),
+	]
+	_maps_cache["owner_house"] = {
+		"id": "owner_house",
+		"name_key": "map_owner_house",
+		"mode": GameTypes.MapMode.BOSS,
+		"half_size": 30.0,
+		"props": oh_props,
+		"cover_spots": [
+			Vector3(0.0, 0.0, 3.5), Vector3(-8.0, 0.0, 1.5), Vector3(8.0, 0.0, 1.5), Vector3(-10.0, 0.0, 12.0),
+			Vector3(11.0, 0.0, 10.5), Vector3(-14.0, 0.85, 16.0), Vector3(19.0, 0.9, 16.0), Vector3(-5.0, 3.0, -21.0),
+			Vector3(5.0, 3.0, -21.0), Vector3(-24.4, 1.7, 4.0), Vector3(24.4, 1.7, -3.0),
+		],
+		"ct_spawns": oh_spawns,
+		"t_spawns": oh_spawns,
+		"boss_spawns": [Vector3(0.0, 0.0, -12.0), Vector3(-10.0, 0.0, -12.5), Vector3(10.0, 0.0, -12.5)],
+		"bomb_sites": [],
+		"theme": {
+			"style": "house",
+			"sky_top": Color("#f3e5d0"),
+			"sky_horizon": Color("#fbf3e6"),
+			"ground_bottom": Color("#a1887f"),
+			"ground_horizon": Color("#d7ccc8"),
+			"ambient": Color("#e0d2c0"),
+			"ambient_energy": 0.46,
+			"fog_color": Color("#f1e7d8"),
+			"fog_density": 0.0045,
+			"sun_color": Color("#fff3e0"),
+			"sun_energy": 1.0,
+			"sun_pos": Vector3(20.0, 34.0, 26.0),
+			"rim_color": Color("#ffe0b2"),
+			"rim_energy": 0.2,
+			"outer_floor": Color("#8d6e63"),
+			"floor_tex": "parquet",
+			"floor_tint": Color("#f5e6d3"),
+			"wall_tint": Color("#d7ccc8"),
+			"trim_color": Color("#6d4c41"),
+			"rock_color": Color("#bcaaa4"),
+			"landmark": "house_window",
+			"radar_bg": Color("#1a1410"),
+		},
+	}
+
 static func get_map(map_id: String = DEFAULT_MAP_ID) -> Dictionary:
 	_ensure_maps()
 	if _maps_cache.has(map_id):
@@ -604,6 +701,14 @@ static func get_team_spawns(map_id: String, team: GameTypes.Team) -> Array[Vecto
 	var res: Array[Vector3] = []
 	for pt in raw:
 		res.append(pt)
+	return res
+
+static func get_boss_spawns(map_id: String) -> Array[Vector3]:
+	var res: Array[Vector3] = []
+	for pt in get_map(map_id).get("boss_spawns", []):
+		res.append(pt)
+	if res.is_empty():
+		res.append(Vector3(0.0, 0.0, -12.0))
 	return res
 
 static func get_team_spawn_yaw(team: GameTypes.Team) -> float:

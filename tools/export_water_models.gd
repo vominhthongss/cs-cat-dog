@@ -23,6 +23,10 @@ const PROP_SIZES: Dictionary = {
 const STYLES: Array[String] = ["backyard", "waterpark", "kitchen", "bedroom", "bathroom", "garage"]
 
 func _initialize() -> void:
+	if "--maps-only" in OS.get_cmdline_user_args():
+		print("[export_water_models] Exported %d map GLB files." % _export_maps())
+		quit()
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(WEAPON_DIR))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PROP_DIR))
 	var count: int = 0
@@ -42,15 +46,16 @@ func _initialize() -> void:
 		mp.position = built["muzzle"]
 		gun.add_child(mp)
 		count += _save(gun, ProceduralModels.GUN_GLB_DIR + "%s.glb" % wid)
-	var melee := Node3D.new()
-	ProceduralModels._build_melee_pair(melee)
-	for child_name in ["MeleeBone", "MeleeFish"]:
-		var part: Node3D = melee.get_node(child_name)
-		melee.remove_child(part)
-		part.position = Vector3.ZERO
-		part.rotation = Vector3.ZERO
-		count += _save(part, WEAPON_DIR + ("bone_dog.glb" if child_name == "MeleeBone" else "dried_fish_cat.glb"))
-	melee.free()
+	for team in [GameTypes.Team.CT, GameTypes.Team.T]:
+		ProceduralModels.merge_enabled = false
+		var claw: Dictionary = ProceduralModels.build_view_model("karambit", team)
+		ProceduralModels.merge_enabled = true
+		var claw_root: Node3D = claw["root"]
+		var arm: Node3D = claw_root.get_node("ClawR")
+		claw_root.remove_child(arm)
+		arm.transform = Transform3D.IDENTITY
+		claw_root.free()
+		count += _save(arm, WEAPON_DIR + ("claw_dog.glb" if team == GameTypes.Team.CT else "claw_cat.glb"))
 	for kind in ["he_grenade", "flashbang", "smoke_grenade"]:
 		var b := Node3D.new()
 		b.name = kind
@@ -68,8 +73,19 @@ func _initialize() -> void:
 				count += _save(g, PROP_DIR + "%s_%s.glb" % [style, kind])
 			else:
 				g.free()
+	count += _export_maps()
 	print("[export_water_models] Exported %d GLB files." % count)
 	quit()
+
+func _export_maps() -> int:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ArenaBuilder.MAP_GLB_DIR))
+	var textures: Dictionary = ProceduralTextures.create_texture_set()
+	var n: int = 0
+	for map_id in MapData.MAP_ORDER:
+		var objs: Node3D = ArenaBuilder.build_map_objects(textures, map_id)
+		objs.name = "Map_" + map_id
+		n += _save(objs, ArenaBuilder.map_glb_path(map_id))
+	return n
 
 func _own(node: Node, owner_node: Node) -> void:
 	for c in node.get_children():

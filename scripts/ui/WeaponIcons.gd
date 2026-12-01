@@ -45,7 +45,6 @@ static func _svg_for_item(item_id: String) -> String:
 				+ '<rect x="170" y="38" width="14" height="15" rx="4" fill="%s" %s/>' % [_T, st]
 				+ '<rect x="120" y="52" width="40" height="13" rx="6" fill="%s" %s/>' % [_A, st]
 				+ '<line x1="130" y1="52" x2="130" y2="65" stroke="%s" stroke-width="3"/><line x1="140" y1="52" x2="140" y2="65" stroke="%s" stroke-width="3"/><line x1="150" y1="52" x2="150" y2="65" stroke="%s" stroke-width="3"/>' % [_T, _T, _T]
-				+ '<path d="M186,45 Q192,44 197,41" stroke="%s" stroke-width="3" fill="none" stroke-linecap="round"/>' % _W
 			)
 		"m4a1s":
 			body = (
@@ -90,7 +89,6 @@ static func _svg_for_item(item_id: String) -> String:
 				+ '<rect x="96" y="38" width="76" height="9" rx="4" fill="%s" %s/>' % [_A, st]
 				+ '<path d="M170,32 L194,26 L194,58 L170,52 Z" fill="%s" %s/>' % [_T, st]
 				+ '<rect x="110" y="48" width="44" height="14" rx="6" fill="%s" %s/>' % [_A, st]
-				+ '<path d="M196,30 L199,28 M196,42 L200,42 M196,54 L199,56" stroke="%s" stroke-width="2.4" stroke-linecap="round"/>' % _W
 			)
 		"deagle":
 			body = (
@@ -111,14 +109,14 @@ static func _svg_for_item(item_id: String) -> String:
 				+ '<path d="M48,48 L64,48 L56,74 Q48,76 42,72 Z" fill="%s" %s/>' % [_A, st]
 			)
 		"karambit":
+			# Tay quào: bàn chân với 4 móng cong + 3 vết cào
 			body = (
-				'<g transform="rotate(-18 70 44)"><rect x="30" y="38" width="80" height="12" rx="6" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/>'
-				+ '<circle cx="30" cy="36" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/><circle cx="30" cy="52" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/>'
-				+ '<circle cx="110" cy="36" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/><circle cx="110" cy="52" r="9" fill="#f5ecd7" stroke="#8d7b5a" stroke-width="1.6"/></g>'
-				+ '<g transform="rotate(14 150 44)"><ellipse cx="150" cy="44" rx="40" ry="12" fill="#c08a4e" stroke="#5d3a1a" stroke-width="1.6"/>'
-				+ '<path d="M108,44 L94,32 L96,56 Z" fill="#7a4f2a" stroke="#5d3a1a" stroke-width="1.4"/>'
-				+ '<line x1="130" y1="34" x2="130" y2="54" stroke="#7a4f2a" stroke-width="2"/><line x1="144" y1="33" x2="144" y2="55" stroke="#7a4f2a" stroke-width="2"/><line x1="158" y1="33" x2="158" y2="55" stroke="#7a4f2a" stroke-width="2"/>'
-				+ '<circle cx="180" cy="41" r="2.4" fill="#1f2937"/></g>'
+				'<path d="M150,14 L182,46 M140,22 L172,54 M130,30 L162,62" stroke="#ef4444" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>'
+				+ '<ellipse cx="78" cy="54" rx="26" ry="20" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.8"/>'
+				+ '<ellipse cx="78" cy="58" rx="12" ry="9" fill="#f8bbd0"/>'
+				+ '<circle cx="54" cy="30" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/><circle cx="70" cy="22" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/>'
+				+ '<circle cx="88" cy="22" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/><circle cx="104" cy="30" r="8" fill="#c59a6c" stroke="#5d3a1a" stroke-width="1.6"/>'
+				+ '<path d="M50,24 Q46,12 52,6 Q54,16 58,22 Z M67,15 Q65,4 71,0 Q72,9 74,15 Z M86,15 Q88,4 94,2 Q91,10 92,16 Z M104,24 Q110,12 116,10 Q111,18 108,26 Z" fill="#f3ecdf" stroke="#8d7b5a" stroke-width="1.2"/>'
 			)
 		"he_grenade":
 			body = (

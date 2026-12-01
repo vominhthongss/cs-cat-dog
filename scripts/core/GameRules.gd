@@ -116,8 +116,8 @@ static func evaluate_purchase(
 	var price: int = int(spec["price"])
 	if item == "he_grenade" and he_count >= 2:
 		return {"ok": false, "cost": price, "reason": "Max HE grenades"}
-	if item == "flashbang" and flash_count >= 2:
-		return {"ok": false, "cost": price, "reason": "Max flashbangs"}
+	if item == "flashbang" and flash_count >= 1:
+		return {"ok": false, "cost": price, "reason": "Max flash bubbles"}
 	if item == "smoke_grenade" and smoke_count >= 1:
 		return {"ok": false, "cost": price, "reason": "Max smoke bubbles"}
 	if int(spec["slot"]) == 1 and current_primary_id == item:
@@ -259,6 +259,8 @@ static func get_difficulty_tuning(difficulty: GameTypes.BotDifficulty) -> Dictio
 				"move_speed": 3.9,
 				"bot_hp": 90.0,
 				"headshot_chance": 0.08,
+				"dodge_on_hit": 0.30,
+				"dodge_per_sec": 0.10,
 			}
 		GameTypes.BotDifficulty.TACTICAL:
 			return {
@@ -269,6 +271,8 @@ static func get_difficulty_tuning(difficulty: GameTypes.BotDifficulty) -> Dictio
 				"move_speed": 4.5,
 				"bot_hp": 100.0,
 				"headshot_chance": 0.18,
+				"dodge_on_hit": 0.55,
+				"dodge_per_sec": 0.25,
 			}
 		GameTypes.BotDifficulty.ELITE:
 			return {
@@ -279,6 +283,8 @@ static func get_difficulty_tuning(difficulty: GameTypes.BotDifficulty) -> Dictio
 				"move_speed": 5.0,
 				"bot_hp": 110.0,
 				"headshot_chance": 0.34,
+				"dodge_on_hit": 0.80,
+				"dodge_per_sec": 0.45,
 			}
 	return get_difficulty_tuning(GameTypes.BotDifficulty.TACTICAL)
 

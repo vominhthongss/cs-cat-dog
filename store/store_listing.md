@@ -9,7 +9,7 @@
 | App Store: icon | Lấy từ bản build (`assets/icons/ios_appstore_1024.png`), không tải lên | 1024×1024, RGB8 không alpha |
 | Android Adaptive Icons | `assets/icons/adaptive_*_432.png` + `icon_192.png` | 432×432 / 192×192 |
 
-Tạo lại toàn bộ bộ icon (chụp model 3D Súng Nước Trường, cần màn hình để render 3D):
+Tạo lại toàn bộ bộ icon (chụp model 3D Súng Xịt, cần màn hình để render 3D):
 
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --path . --rendering-driver opengl3 --script tools/render_store_icons.gd
@@ -27,7 +27,7 @@ Chó đại chiến mèo bằng súng nước 3D! Đấu Bot AI, bong bóng nư�
 **Mô tả đầy đủ:**
 Phe Chó và phe Mèo đại chiến bằng súng nước trong **Water Cat Dog**!
 
-• 7 khẩu súng nước: Súng Nước Trường, Trường Êm, Tỉa, Liên Thanh, Chùm, Lục Lớn, Lục Êm. Mỗi phe có bộ màu súng riêng
+• 7 khẩu súng nước: Súng Xịt, Súng Xịt Êm, Tỉa, Liên Thanh, Vòi Sen, Súng Nước Nhỏ, Lục Êm. Mỗi phe có bộ màu súng riêng
 • Cận chiến bằng Xương (phe chó) hoặc Khô Cá Dài (phe mèo)
 • Bong Bóng Nước, Bong Bóng Choáng và Bong Bóng Khói (giữ để ném xa)
 • Chế độ Bình Tưới Khổng Lồ: phe mèo đặt bình tưới, phe chó phải khóa lại kịp giờ

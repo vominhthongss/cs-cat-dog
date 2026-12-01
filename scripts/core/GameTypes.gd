@@ -3,7 +3,7 @@ extends RefCounted
 
 enum GamePhase { TITLE, PLAYING, PAUSED, GAMEOVER }
 enum Team { CT, T }
-enum MapMode { BOMB, TEAM_BATTLE }
+enum MapMode { BOMB, TEAM_BATTLE, BOSS }
 enum BombState { IDLE, PLANTING, PLANTED, DEFUSING, DEFUSED, EXPLODED }
 enum WeaponCategory { RIFLE, SNIPER, SMG, SHOTGUN, PISTOL, MELEE, GRENADE }
 enum BotDifficulty { RECRUIT, TACTICAL, ELITE }
