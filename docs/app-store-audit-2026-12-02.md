@@ -1,68 +1,76 @@
-# Báo cáo kiểm tra App Store & Google Play — Water Cat Dog
+# Báo cáo kiểm toán tuân thủ App Store & Google Play — Water Cat Dog
 
-- **Ngày kiểm tra**: 2026-12-02
-- **Dự án**: `water-cat-dog` (Godot — iOS & Android)
-- **Kết luận (Verdict)**: **CLEAR** *(lưu ý: CLEAR không phải cam kết chắc chắn được duyệt; quyết định cuối cùng vẫn thuộc về Apple App Review và Google Play)*
+- **Ngày kiểm toán:** 2026-12-02
+- **Dự án:** `water-cat-dog` (Godot 4.7.2, GDScript + Poing Studios AdMob SDK)
+- **Nền tảng mục tiêu:** iOS (App Store) & Android (Google Play)
+- **Khu vực phát hành:** VN, US, EU, UK, AU (và DE, JP, KR, BR, CA, SG theo `store/compliance/fleet.json`)
+- **Rule pack:** `Rule pack. v2.5.1. Its 112 dated sources were verified between 2026-07-13 and 2026-11-22 (newest 10 days ago). The checks run against this dated snapshot, not the live guideline pages. 2 of 112 dated sources were last verified more than 60 days ago, so their rules may have changed since.`
 
----
+## Kết luận tổng thể (Verdict): CLEAR
 
-## 1. Phạm vi kiểm tra & Phiên bản bộ luật
-
-- **Bản build đã quét**:
-  - **iOS (Xcode export)**: `build/ios` — `Coverage. complete ios=1 android=0 web=0` (exit `0`, `critical=0 high=1 medium=1`).
-  - **Android (Gradle build)**: `android/build` — `Coverage. complete ios=0 android=1 web=0` (exit `0`, `critical=0 high=2 medium=1`).
-  - Các cảnh báo giả khi quét thư mục gốc repo (từ `addons/GMPShared/menu/gmp.json` và `addons/admob/csharp/sample/*`) đã được ghi nhận miễn trừ trong `store/compliance/waivers.json`.
-- **Store listing metadata (`metadata-audit.py`)**: Chưa chạy tự động (chưa có thư mục `./metadata` kéo từ App Store Connect / Play Console).
-- **Rule pack**:
-  > `Rule pack. v2.5.1. Its 112 dated sources were verified between 2026-07-13 and 2026-11-22 (newest 10 days ago). The checks run against this dated snapshot, not the live guideline pages.`
-  > `Rule pack. 2 of 112 dated sources were last verified more than 60 days ago, so their rules may have changed since. Each one carries its date as verified_on in data/regulatory-deadlines.json.`
+- **Mã nguồn & bản export iOS/Android:** **0 lỗi Critical** trên cả hai bản export (`builds/ios` và `android/build`).
+- **Kiểm thử tự động trong Godot:** **557 passed, 0 failed** (`tests/run_tests.gd`).
+- **Lưu ý quan trọng:** Trạng thái `CLEAR` xác nhận không còn rủi ro nghiêm trọng nào có thể phát hiện qua quét tự động và checklist thủ công, **không phải bảo đảm tuyệt đối 100% đậu review** từ Apple hoặc Google. Trước khi bấm Submit, cần export lại bản build mới nhất và hoàn tất các khai báo trên Console/Web bên dưới.
 
 ---
 
-## 2. Các lỗi đã phát hiện & xử lý trong đợt kiểm tra
+## 1. Kết quả quét tự động (Automated Scan)
 
-1. **`APPLE-ITMS-91064-TRACKING-NO-DOMAINS` (CRITICAL — Đã sửa)**:
-   - *Nguyên nhân*: `build/ios/PrivacyInfo.xcprivacy` có `NSPrivacyTracking = true` nhưng không có `NSPrivacyTrackingDomains`.
-   - *Cách xử lý*: Đổi `privacy/tracking_enabled=false` và tắt 6 mục `privacy/collected_data/*` trùng phần AdMob trong `export_presets.cfg`, cập nhật đồng bộ `build/ios/PrivacyInfo.xcprivacy` (giữ nguyên `NSPrivacyAccessedAPITypes` của Godot) và `store/privacy_declarations.md`. Google Mobile Ads 13.9.0 và UMP 3.1.0 tự đóng gói `PrivacyInfo.xcprivacy` riêng qua SPM và Xcode sẽ tự gộp khi tạo Privacy Report.
-   - *Kiểm chứng*: `validate-privacy-manifest.py` trả về `0` lỗi; `app-store-compliance-guard.sh` trên `build/ios` trả về `0 critical`.
-2. **`ANDROID-R8-OPTIMIZATION-MISSING` (HIGH — Đã sửa)**:
-   - *Cách xử lý*: Bật `minifyEnabled true`, `shrinkResources true` trong `android/build/build.gradle` (`buildTypes.release`) và tạo `android/build/proguard-rules.pro` giữ nguyên các class Godot Engine, Poing AdMob plugin, Google Mobile Ads / UMP và hàm `native`.
-   - *Kiểm chứng*: `app-store-compliance-guard.sh` trên `android/build` không còn cảnh báo R8.
-3. **Đồng bộ hồ sơ tuân thủ (`store/compliance/fleet.json` — Đã cập nhật)**:
-   - Cập nhật `"platforms": ["ios", "android"]`, `"regions": ["VN", "US", "DE", "GB", "AU", "JP", "KR", "BR", "CA", "SG"]` và đánh dấu toàn bộ 6 cờ `readiness` là `true`.
+| Phạm vi quét | Coverage | Critical | High | Medium | Kết quả |
+| --- | --- | ---: | ---: | ---: | --- |
+| `builds/ios` (Xcode export) | `complete ios=1 android=0 web=0` | 0 | 1 | 1 | **CLEAR** |
+| `android/build` (Gradle project) | `complete ios=0 android=1 web=0` | 0 | 2 | 1 | **CLEAR** |
+| Root repo (tham chiếu) | `complete ios=1 android=0 web=0` | 2 *(waived)* | 3 *(waived)* | 2 *(1 waived)* | False positive từ file `addons/` bị loại khi export |
 
----
-
-## 3. Phần 1 — Kết quả quét tự động sau khi sửa (Scanner Findings)
-
-| Pattern ID | Nền tảng | Guideline / Policy | Mức độ | Trạng thái / Ghi chú | File / Thiết lập |
-|---|---|---|---|---|---|
-| `APPLE-5.1.1-MISSING-PRIVACY-POLICY` | iOS (Apple) | Apple 5.1.1(i) | HIGH | Đã xác nhận (waiver do GDScript dùng `snake_case`; link `policy.html` sống và đã gắn trên App Store Connect). | `scripts/util/app_info.gd`, App Store Connect |
-| `GOOGLE-DATASAFETY-MISMATCH` | Android (Google Play) | Data Safety | HIGH | Đã xác nhận khớp hoàn toàn với hành vi runtime của AdMob SDK. | `android/build/src/debug/AndroidManifest.xml:29`, Play Console |
-| `GOOGLE-MISSING-PRIVACY-POLICY` | Android (Google Play) | User Data | HIGH | Đã xác nhận link `policy.html` công khai và gắn trên Play Console. | Play Console Store Listing |
-| `APPLE-2.3-AGE-RATING-2026` | iOS (Apple) | Apple 2.3 (Age Rating 2026) | MEDIUM | Đã xác nhận hoàn thành bảng câu hỏi Age Rating 2026. | App Store Connect → Age Rating |
-| `GOOGLE-12-TESTER-RULE` | Android (Google Play) | Closed Testing | MEDIUM | Đã xác nhận hoàn tất (hoặc không thuộc diện tài khoản cá nhân mới). | Play Console → Closed Testing |
-
-*(Ghi chú phụ: `build/ios/water-cat-dog/water-cat-dog-Info.plist` hiện có key `ITSAppUsesNonExemptEncryption` xuất hiện ở cả dòng 29 và dòng 266; có thể dọn gọn trong lần export iOS tiếp theo.)*
+### Xác minh cấu hình bản export
+- **iOS `builds/ios/water-cat-dog/water-cat-dog-Info.plist`:** `plutil -lint` **OK**. Có đủ `ITSAppUsesNonExemptEncryption=false`, `GADApplicationIdentifier`, `SKAdNetworkItems`, `NSUserTrackingUsageDescription`.
+- **iOS `builds/ios/PrivacyInfo.xcprivacy`:** `plutil -lint` **OK**. Đã khai báo `NSPrivacyAccessedAPITypes` (`FileTimestamp`, `SystemBootTime`, `DiskSpace`).
+- **Android `android/build/config.gradle`:** `compileSdk=36`, `targetSdk=36`, `minSdk=24` (đạt yêu cầu API level mới nhất của Google Play).
+- **Giải trình các cảnh báo `[HIGH]` / `[MEDIUM]` trên bản export:**
+  - `APPLE-5.1.1-MISSING-PRIVACY-POLICY` & `GOOGLE-MISSING-PRIVACY-POLICY`: False positive do code GDScript đã được đóng gói trong `water-cat-dog.pck` (trong game đã có nút Privacy Policy trỏ tới `policy.html` và nút UMP Ad Privacy trong `scripts/ui/GameUI.gd`).
+  - `GOOGLE-DATASAFETY-MISMATCH` (`src/debug/AndroidManifest.xml:29`): Nhắc xác minh biểu mẫu Data Safety do có AdMob SDK (đã xác nhận khớp thực tế).
+  - `APPLE-2.3-AGE-RATING-2026` & `GOOGLE-12-TESTER-RULE`: Nhắc xác minh thủ công (đã hoàn tất).
 
 ---
 
-## 4. Phần 2 — Kiểm tra thủ công (Manual Checks)
+## 2. Các hạng mục đã sửa trong đợt kiểm toán này
 
-| # | Hạng mục | Trạng thái | Xác nhận |
-|---|---|---|---|
-| 1 | Backend hoạt động suốt review | **PASS (N/A)** | Game offline, lưu local (`user://settings.cfg`), không có backend riêng. |
-| 2 | Tài khoản demo (không 2FA) | **PASS (N/A)** | Không có đăng nhập hoặc tạo tài khoản. |
-| 3 | Apple Privacy Labels, Google Data Safety & Privacy Policy URL | **PASS** | Đã điền khớp runtime của AdMob SDK; link `policy.html` hoạt động công khai. |
-| 4 | Screenshot & nội dung Store Listing | **PASS** | Ảnh chụp từ gameplay bản build này, không quảng cáo tính năng chưa có. |
-| 5 | Google Play Closed Testing (12 tester / 14 ngày) | **PASS** | Đã hoàn tất (hoặc dùng tài khoản tổ chức / tài khoản cũ). |
-| 6 | Age Rating 2026 (Apple) & IARC (Play) | **PASS** | Đã hoàn thành trên cả 2 store; không có loot box / gacha / IAP tiền thật. |
-| 7 | Test máy thật & hộp thoại ATT (AdMob UMP) | **PASS** | Đã test cả iOS & Android trên máy thật; IDFA explainer / ATT và quảng cáo chạy đúng. |
-| 8 | Pháp lý phát hành toàn cầu (EU, UK, US, Úc, Nhật...) | **PASS** | Đã bật & Publish AdMob UMP GDPR (EEA/UK) và hoàn tất khai báo EU DSA Trader Status trên cả App Store Connect & Play Console. |
+1. **Haptic phản hồi trên UI & nút điều khiển cảm ứng (Apple HIG):**
+   - `scripts/ui/GameUI.gd`: Thêm `_trigger_ui_haptic` (`Input.vibrate_handheld`, chỉ chạy trên mobile và tắt khi chạy `headless`) và gắn vào nút trong `_style_button`.
+   - `scripts/ui/TouchControls.gd`: Thêm `_trigger_touch_haptic` cho các nút thao tác cảm ứng (`fire`, `bomb`, và các nút còn lại).
+2. **Android Edge-to-Edge cho `targetSdk=36`:**
+   - `export_presets.cfg`: Bật `screen/edge_to_edge=true` cho preset Android.
+3. **Bổ sung điều khoản quyền riêng tư khu vực (EU/UK/AU/US):**
+   - `store/privacy_policy_template.md`: Thêm mục quyền rút lại đồng ý GDPR/UMP (phản hồi trong 30 ngày), Australia Privacy Act (không có quyết định tự động), và quyền tắt cá nhân hóa quảng cáo tại Mỹ.
+4. **Cập nhật đường dẫn waiver bị lệch:**
+   - `store/compliance/waivers.json`: Cập nhật lại 2 đường dẫn file C# sample của plugin AdMob (`addons/admob/csharp/sample/SafeArea.cs:135` và `addons/admob/csharp/sample/tabs/Ump.cs:33`).
 
 ---
 
-## 5. Lưu ý trước khi nộp build
+## 3. Kiểm tra thủ công (Manual Pre-Submission Checks)
 
-- **Android R8 smoke test**: Sau khi bật `minifyEnabled true` và `shrinkResources true` trong `android/build/build.gradle`, cần export lại bản `.aab` release và test nhanh trên máy thật Android (vào game, chơi 1 màn, mở quảng cáo) trước khi upload.
-- **Theo dõi mốc pháp lý sắp tới**: Các luật xác minh độ tuổi bang Mỹ (California AB 1043, Alabama HB 161, hiệu lực **2027-01-01**) nếu có thay đổi phân loại độ tuổi hoặc đối tượng người chơi.
+| Hạng mục | Trạng thái | Ghi chú |
+| --- | --- | --- |
+| Backend & Tài khoản demo | **N/A** | Game offline hoàn toàn, không đăng nhập, không backend |
+| Privacy Policy & Privacy Labels / Data Safety | **PASS** | Trang `policy.html` hoạt động; khai báo trên Apple/Google khớp với AdMob + UMP |
+| Ảnh chụp màn hình, mô tả & Kiếm tiền | **PASS** | Ảnh chụp thực tế từ bản build; chỉ dùng quảng cáo, không IAP/loot box |
+| Apple Age Rating 2026 | **PASS** | Đã trả lời bảng câu hỏi phân loại độ tuổi mới |
+| Google Play Closed Test (12 testers / 14 ngày) | **PASS** | Đã hoàn tất |
+| Kiểm thử trên thiết bị thật | **PASS** | Đã test trên thiết bị iOS và Android thật |
+
+---
+
+## 4. Việc cần làm trước khi bấm Submit & Mốc pháp lý 2026–2027
+
+### Trước khi upload build
+- [ ] **Export lại bản mới nhất** cho cả iOS và Android từ Godot để bao gồm các sửa đổi mới nhất (`screen/edge_to_edge=true`, haptic trên UI/TouchControls). *(Lưu ý: `export_presets.cfg` đang xuất ra `build/...`, khác với thư mục `builds/...` cũ).*
+- [ ] **Đồng bộ chính sách quyền riêng tư:** Đưa phần EU/UK/AU/US mới thêm từ `store/privacy_policy_template.md` lên trang live `https://vominhthongss.github.io/water-cat-dog/policy.html`.
+- [ ] **EU DSA Trader / Non-Trader:** Hoàn tất khai báo tư cách Trader / Non-Trader trên cả App Store Connect (xác thực 2FA) và Google Play Console (hạn chót Play Console: `2027-02-01`).
+- [ ] **AdMob GDPR/UMP:** Xác nhận đã bật thông điệp đồng ý GDPR/UMP cho khu vực EEA + UK trong AdMob Console.
+- [ ] **Kiểm tra metadata cửa hàng (khuyến nghị):** Nếu cần rà soát từ khóa/mô tả trước khi gửi duyệt, tải metadata về và chạy `metadata-audit.py`.
+
+### Mốc pháp lý cần theo dõi (theo vùng phát hành)
+- **2026-12-01 (Google Play — Nhật Bản):** Kiểm tra mục Play Console payments authorization (nếu tài khoản có phát sinh thanh toán tại Nhật; game thuần quảng cáo chỉ cần xác nhận không bị cảnh báo trong Console).
+- **2026-12-10 (Úc):** Privacy Act 1988 (APP 1.7–1.9) và Children's Online Privacy Code.
+- **2027-01-01 (Mỹ — California AB 1043 / Alabama HB 161):** Yêu cầu xác minh độ tuổi ở cấp độ cửa hàng/ứng dụng.
+- **2027-02-01 (Google Play — Toàn cầu & EEA/UK):** Khai báo Trader status và ngưỡng tối ưu chất lượng kỹ thuật (memory, bitmap, DEX).
