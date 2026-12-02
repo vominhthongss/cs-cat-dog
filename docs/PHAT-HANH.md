@@ -70,7 +70,7 @@ Preset `iOS` trong `export_presets.cfg` đã cấu hình sẵn:
 - [ ] Export Xcode project từ Godot → mở `.xcodeproj` trong **Xcode** → bật **Automatically manage signing** với Team của bạn.
 - [ ] Test trên iPhone thật ở cả 2 chiều xoay ngang (Landscape Left & Right): kiểm tra Dynamic Island không che UI, Home Indicator không đè nút, **Test Ad** + hộp xin quyền ATT/IDFA hiện đúng.
 - [ ] Chọn đích **Any iOS Device (arm64)** → **Product → Archive** → **Distribute App → App Store Connect**.
-- [ ] Tạo app trên **App Store Connect**, upload screenshot iPhone 6.9" + iPad 13" (có sẵn trong `store/screenshots/`), điền **Age Rating (12+)** và **App Privacy** theo hướng dẫn AdMob, kiểm thử qua **TestFlight** rồi bấm **Submit for Review**.
+- [ ] Tạo app trên **App Store Connect**, upload screenshot iPhone 6.9" + iPad 13" (có sẵn trong `store/screenshots/`), điền **Age Rating (13+)** và **App Privacy** theo hướng dẫn AdMob, kiểm thử qua **TestFlight** rồi bấm **Submit for Review**.
 
 ---
 
