@@ -13,6 +13,11 @@ extends Node
 ##     * Interstitial (phụ trợ có kiểm soát): chỉ ở điểm dừng tự nhiên sau kết thúc trận (Chơi lại / Về menu từ Game Over),
 ##       tuyệt đối không chèn giữa các hiệp đấu. Giới hạn chặt (2 phút đầu không hiện, cách nhau >= 3 phút, tối đa 6 lần/phiên).
 ## - Xin consent (UMP / GDPR) trước khi khởi tạo SDK.
+## - iOS ATT (App Tracking Transparency): hộp thoại "Cho phép theo dõi?" do UMP SDK tự bật
+##   (AdMob > Quyền riêng tư và thông báo > tạo thông báo "IDFA explainer" và Publish). Khi người chơi
+##   chưa trả lời ATT, UMP trả trạng thái REQUIRED => form giải thích + hộp thoại ATT hiện TRƯỚC khi
+##   khởi tạo SDK quảng cáo. Plugin đã link AppTrackingTransparency.framework; Info.plist đã có
+##   NSUserTrackingUsageDescription (export_presets.cfg). Hướng dẫn: store/privacy_declarations.md.
 
 signal rewarded_finished(tag: String, earned: bool)
 signal status_message(message: String)
@@ -174,8 +179,16 @@ func _request_consent() -> void:
 func _on_consent_updated() -> void:
 	var ump: Variant = _cls("UserMessagingPlatform")
 	var info: Variant = ump.get("consent_information") if ump != null else null
+	var form_available: bool = info != null and info.has_method("get_is_consent_form_available") \
+		and info.get_is_consent_form_available()
+	# Còn câu hỏi chưa trả lời (GDPR hoặc ATT trên iOS): hiện form trước, khởi tạo SDK sau khi đóng form,
+	# để không có request quảng cáo nào chạy trước khi người chơi chọn cho phép / không cho phép theo dõi.
+	if form_available and _consent_status_is("REQUIRED"):
+		ump.load_consent_form(_on_form_loaded, _on_consent_failed)
+		return
 	_init_sdk_if_allowed()
-	if info != null and info.has_method("get_is_consent_form_available") and info.get_is_consent_form_available():
+	if form_available:
+		# Nạp sẵn form để nút "Tùy chọn quảng cáo" mở nhanh.
 		ump.load_consent_form(_on_form_loaded, _on_consent_failed)
 
 

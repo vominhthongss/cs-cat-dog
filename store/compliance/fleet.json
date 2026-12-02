@@ -1,0 +1,20 @@
+{
+  "fleet_name": "vominhthongss",
+  "apps": [
+    {
+      "name": "Water Cat Dog",
+      "path": ".",
+      "platforms": ["ios"],
+      "regions": ["VN", "US"],
+      "features": ["personal_data"],
+      "readiness": {
+        "apple_developer_program_active": false,
+        "apple_agreements_signed": false,
+        "apple_privacy_answers_match_runtime": false,
+        "play_developer_verification_done": false,
+        "play_data_safety_matches_runtime": false,
+        "tested_on_a_physical_device": false
+      }
+    }
+  ]
+}

@@ -67,6 +67,41 @@ Team Dog and Team Cat face off with water guns in **Water Cat Dog**!
 
 ---
 
+## Đối tượng & độ tuổi (13+)
+
+Game nhắm tới **thiếu niên và người lớn (13+)**, không có tạo tài khoản, không chat, không mua hàng.
+
+**Quy tắc viết nội dung store:** mô tả, ảnh chụp, video không dùng các từ như "cho bé", "trẻ em", "bé yêu",
+"thiếu nhi", "kids", "for children", "toddler", và không nhắc tới tuổi mẫu giáo/tiểu học. Nội dung hiện tại ở
+trên đã đạt quy tắc này.
+
+### Google Play Console → App content → Target audience and content
+
+| Câu hỏi | Trả lời |
+| --- | --- |
+| Target age groups | Chỉ tick **13–15**, **16–17**, **18 and over**. KHÔNG tick nhóm dưới 13. |
+| Could your store listing unintentionally appeal to children? | **No** |
+| Ads | Yes, contains ads |
+| Content rating (IARC) | Trả lời thật: bạo lực hoạt hình (súng nước, không máu), không ngôn từ xấu, không đánh bạc, không tương tác người dùng |
+
+Nếu Google hỏi lại vì thấy hình chó mèo hoạt hình, trả lời (Policy status → Appeal / phản hồi email):
+
+> Water Cat Dog is designed for teens and adults (13+). It is a tactical team shooter with water guns,
+> AI bots that flank and take cover, 7 weapon types, throwable water balloons and objective-based
+> modes. The store listing makes no reference to children, the target audience in Play Console
+> excludes every age group under 13, the app has no accounts or chat, and the ad content rating is
+> capped at T (Teen). The cartoon animal theme is a stylistic choice for a competitive shooter, not
+> an indication that the app is intended for children.
+
+### App Store Connect → Age Rating
+
+Trả lời bảng câu hỏi mới (2026) đúng thực tế: Cartoon or Fantasy Violence = **Infrequent/Mild**
+(hoặc Frequent/Intense nếu thấy bắn súng là liên tục), còn lại **None**; không có User-Generated Content,
+không chat, không Shared Location, không Dating. Nếu kết quả tự tính thấp hơn 13+, dùng **Age Rating Override**
+nâng lên **13+** để khớp Google Play. Không chọn "Made for Kids".
+
+---
+
 ## Thông tin liên hệ / URL (Google Play & App Store)
 
 | Mục | Giá trị |
