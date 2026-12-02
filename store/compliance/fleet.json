@@ -4,16 +4,16 @@
     {
       "name": "Water Cat Dog",
       "path": ".",
-      "platforms": ["ios"],
-      "regions": ["VN", "US"],
+      "platforms": ["ios", "android"],
+      "regions": ["VN", "US", "DE", "GB", "AU", "JP", "KR", "BR", "CA", "SG"],
       "features": ["personal_data"],
       "readiness": {
-        "apple_developer_program_active": false,
-        "apple_agreements_signed": false,
-        "apple_privacy_answers_match_runtime": false,
-        "play_developer_verification_done": false,
-        "play_data_safety_matches_runtime": false,
-        "tested_on_a_physical_device": false
+        "apple_developer_program_active": true,
+        "apple_agreements_signed": true,
+        "apple_privacy_answers_match_runtime": true,
+        "play_developer_verification_done": true,
+        "play_data_safety_matches_runtime": true,
+        "tested_on_a_physical_device": true
       }
     }
   ]

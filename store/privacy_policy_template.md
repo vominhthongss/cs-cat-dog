@@ -24,6 +24,11 @@ Bạn có thể thay đổi lựa chọn đồng ý bất cứ lúc nào trong *
 ## Trẻ em
 Trò chơi dành cho người từ 13 tuổi trở lên, không hướng tới trẻ em dưới 13 tuổi và không cố ý thu thập dữ liệu của trẻ em dưới 13 tuổi. Nếu bạn tin rằng chúng tôi đã vô tình nhận dữ liệu của trẻ dưới 13 tuổi, hãy liên hệ email bên dưới để được xóa.
 
+## Quyền riêng tư theo khu vực (EU/EEA, Vương quốc Anh, Úc và Hoa Kỳ)
+- **EU/EEA & Vương quốc Anh (GDPR / UK GDPR):** Trước khi hiển thị quảng cáo cá nhân hóa, ứng dụng hiển thị biểu mẫu xin đồng ý (Google UMP). Bạn có quyền rút lại sự đồng ý bất cứ lúc nào trong **Menu chính / Tạm dừng → Tùy chọn quảng cáo**. Mọi yêu cầu hoặc khiếu nại liên quan đến quyền riêng tư gửi về email hỗ trợ sẽ được phản hồi trong vòng **30 ngày**.
+- **Úc (Privacy Act / APP):** Ứng dụng **không** sử dụng hệ thống ra quyết định tự động (automated decision-making) gây ảnh hưởng đến quyền hoặc lợi ích pháp lý của bạn.
+- **Hoa Kỳ:** Bạn có thể tắt cá nhân hóa quảng cáo bất cứ lúc nào thông qua cài đặt quyền riêng tư trên thiết bị (iOS Tracking / Android Ads Settings) hoặc trong mục tùy chọn quảng cáo của ứng dụng.
+
 ## Liên hệ
 Email hỗ trợ: `contact@vominhthongss.github.io`  
 Website: `https://vominhthongss.github.io`
