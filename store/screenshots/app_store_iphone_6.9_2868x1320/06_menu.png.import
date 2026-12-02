@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://1ur2crq0oaex"
-path="res://.godot/imported/02_dust_sector.png-a25289a31ebe1dd1c2cebc2c63a33588.ctex"
+uid="uid://b13teivrqeh1q"
+path="res://.godot/imported/06_menu.png-cc043aa460ff4cb80060c54fb0b1829e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/app_store_ipad_13_2752x2064/02_dust_sector.png"
-dest_files=["res://.godot/imported/02_dust_sector.png-a25289a31ebe1dd1c2cebc2c63a33588.ctex"]
+source_file="res://store/screenshots/app_store_iphone_6.9_2868x1320/06_menu.png"
+dest_files=["res://.godot/imported/06_menu.png-cc043aa460ff4cb80060c54fb0b1829e.ctex"]
 
 [params]
 

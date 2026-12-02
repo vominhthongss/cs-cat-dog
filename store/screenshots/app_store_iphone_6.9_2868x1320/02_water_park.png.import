@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7ut3crsrokyq"
-path="res://.godot/imported/01_menu.png-7e805391c87a697ca9227e50985b3c90.ctex"
+uid="uid://nxv7k8gwlrw2"
+path="res://.godot/imported/02_water_park.png-5933d66205abb332a9e59b095b77bdb8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/google_play_phone_1920x1080/01_menu.png"
-dest_files=["res://.godot/imported/01_menu.png-7e805391c87a697ca9227e50985b3c90.ctex"]
+source_file="res://store/screenshots/app_store_iphone_6.9_2868x1320/02_water_park.png"
+dest_files=["res://.godot/imported/02_water_park.png-5933d66205abb332a9e59b095b77bdb8.ctex"]
 
 [params]
 

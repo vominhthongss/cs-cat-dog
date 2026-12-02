@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hd03ojlj8vsg"
-path="res://.godot/imported/01_menu.png-22412685faa575acbaf4eaaf4d5e3836.ctex"
+uid="uid://b7ut3crsrokyq"
+path="res://.godot/imported/06_menu.png-aa44a976221b210d83cab0abda137fc5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/app_store_ipad_13_2752x2064/01_menu.png"
-dest_files=["res://.godot/imported/01_menu.png-22412685faa575acbaf4eaaf4d5e3836.ctex"]
+source_file="res://store/screenshots/google_play_phone_1920x1080/06_menu.png"
+dest_files=["res://.godot/imported/06_menu.png-aa44a976221b210d83cab0abda137fc5.ctex"]
 
 [params]
 

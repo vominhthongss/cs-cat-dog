@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cyhl6ih3p36dy"
-path="res://.godot/imported/02_dust_sector.png-2389ee95571421ed57a96581aed23230.ctex"
+uid="uid://moob3lo1xth0"
+path="res://.godot/imported/05_night_garage.png-a8c19c7ecd541c57c1ab943e165791ce.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/google_play_phone_1920x1080/02_dust_sector.png"
-dest_files=["res://.godot/imported/02_dust_sector.png-2389ee95571421ed57a96581aed23230.ctex"]
+source_file="res://store/screenshots/app_store_ipad_13_2752x2064/05_night_garage.png"
+dest_files=["res://.godot/imported/05_night_garage.png-a8c19c7ecd541c57c1ab943e165791ce.ctex"]
 
 [params]
 

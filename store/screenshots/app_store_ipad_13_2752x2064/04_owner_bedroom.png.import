@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://nxv7k8gwlrw2"
-path="res://.godot/imported/03_cargo_dock.png-a253946fc77a57f469a8449f50ea52f0.ctex"
+uid="uid://baw5ovauuro7m"
+path="res://.godot/imported/04_owner_bedroom.png-345a2fa52b87c9149b1ad568d0076867.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/app_store_iphone_6.9_2868x1320/03_cargo_dock.png"
-dest_files=["res://.godot/imported/03_cargo_dock.png-a253946fc77a57f469a8449f50ea52f0.ctex"]
+source_file="res://store/screenshots/app_store_ipad_13_2752x2064/04_owner_bedroom.png"
+dest_files=["res://.godot/imported/04_owner_bedroom.png-345a2fa52b87c9149b1ad568d0076867.ctex"]
 
 [params]
 
