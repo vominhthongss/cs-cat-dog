@@ -8,7 +8,7 @@
 Trò chơi **không có tạo tài khoản hay đăng nhập** và không yêu cầu tên, email hay số điện thoại.
 
 ## Dữ liệu chúng tôi lưu
-- Cài đặt cá nhân (ngôn ngữ hiển thị, tùy chọn âm thanh, trạng thái gỡ quảng cáo) được lưu cục bộ **trên thiết bị của bạn** (`user://settings.cfg`). Chúng tôi không truyền dữ liệu cá nhân lên máy chủ riêng.
+- Cài đặt cá nhân (ngôn ngữ hiển thị, tâm ngắm và cài đặt điều khiển như độ nhạy, vị trí nút cảm ứng) được lưu cục bộ **trên thiết bị của bạn** (`user://settings.cfg`). Chúng tôi không truyền dữ liệu cá nhân lên máy chủ riêng.
 
 ## Quảng cáo (Google AdMob)
 Ứng dụng sử dụng **Google AdMob** trên Android và iOS để hiển thị quảng cáo. AdMob có thể thu thập và sử dụng:

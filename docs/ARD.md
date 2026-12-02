@@ -166,7 +166,6 @@ flowchart TD
 
 - `[ui] language`: `"vi"` hoặc `"en"`
 - `[input] touch_mode`: `"auto"`, `"on"`, hoặc `"off"`
-- `[ads] removed`: `bool` (cờ gỡ quảng cáo cho IAP trong tương lai)
 
 ---
 

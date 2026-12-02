@@ -328,7 +328,6 @@ func _test_scene_lighting_models_and_match() -> void:
 	var ad_mgr := AdManagerNode.new()
 	ad_mgr.name = "AdManager"
 	root.add_child(ad_mgr)
-	_assert(ad_mgr.ads_enabled_for_user() == true, "AdManager active by default")
 	_assert(ad_mgr.maybe_show_interstitial("test") == false, "Interstitial safely skipped on headless/desktop")
 
 	var packed: PackedScene = load("res://scenes/Main.tscn")

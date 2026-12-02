@@ -365,18 +365,5 @@ static func create_weapon_instance(weapon_id: String) -> Dictionary:
 		"reserve_ammo": int(spec["reserve_max"]),
 	}
 
-static func difficulty_to_string(diff: BotDifficulty) -> String:
-	match diff:
-		BotDifficulty.RECRUIT:
-			return "RECRUIT"
-		BotDifficulty.TACTICAL:
-			return "TACTICAL"
-		BotDifficulty.ELITE:
-			return "ELITE"
-	return "TACTICAL"
-
 static func opposite_team(team: Team) -> Team:
 	return Team.T if team == Team.CT else Team.CT
-
-static func team_to_short(team: Team) -> String:
-	return "CT" if team == Team.CT else "T"
