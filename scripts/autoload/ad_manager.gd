@@ -27,7 +27,7 @@ signal status_message(message: String)
 ##     bấm nhầm không sao; AdMob có thể khóa tài khoản nếu bấm quảng cáo thật của chính mình).
 ##   - Bản export release (bỏ tick "Export With Debug", bản nộp store) -> quảng cáo THẬT trong PROD_IDS.
 ## Muốn bản release vẫn chạy quảng cáo test (vd gửi bạn bè thử qua TestFlight / thử nghiệm kín) thì đổi thành true.
-const FORCE_TEST_IDS: bool = true
+const FORCE_TEST_IDS: bool = false
 ## Mức nội dung quảng cáo cao nhất được phép: "G", "PG", "T" (thiếu niên — hợp FPS chiến thuật), "MA".
 const MAX_AD_CONTENT_RATING: String = "T"
 const INTERSTITIAL_MIN_INTERVAL: float = 180.0 # giây giữa 2 lần interstitial (3 phút)
