@@ -764,6 +764,11 @@ func _release_finger(finger_id: int) -> bool:
 		consumed = true
 	return consumed
 
+func _trigger_touch_haptic(duration_ms: int = 12, amplitude: float = 0.28) -> void:
+	if not _is_mobile_os or DisplayServer.get_name() == "headless":
+		return
+	Input.vibrate_handheld(duration_ms, amplitude)
+
 func _handle_pointer_touch(finger_id: int, pos: Vector2, pressed: bool, widgets_only: bool) -> bool:
 	if pressed:
 		# Clear any stale state if the browser/OS reused a finger index without delivering an end event.
@@ -781,25 +786,35 @@ func _handle_pointer_touch(finger_id: int, pos: Vector2, pressed: bool, widgets_
 			_pressed_buttons[btn_id] = true
 			if btn_id == "fire":
 				_fire_finger = finger_id
+				_trigger_touch_haptic(18, 0.45)
 				emit_signal("fire_changed", true)
 			elif btn_id == "jump":
+				_trigger_touch_haptic()
 				emit_signal("jump_pressed")
 			elif btn_id == "crouch":
 				_crouch_active = not _crouch_active
+				_trigger_touch_haptic()
 				emit_signal("crouch_toggled", _crouch_active)
 			elif btn_id == "reload":
+				_trigger_touch_haptic()
 				emit_signal("reload_pressed")
 			elif btn_id == "scope":
+				_trigger_touch_haptic()
 				emit_signal("scope_pressed")
 			elif btn_id == "pickup":
+				_trigger_touch_haptic()
 				emit_signal("pickup_pressed")
 			elif btn_id == "bomb":
+				_trigger_touch_haptic(16, 0.38)
 				emit_signal("bomb_hold_changed", true)
 			elif btn_id == "he":
+				_trigger_touch_haptic()
 				emit_signal("grenade_charge_started", "he_grenade")
 			elif btn_id == "flash":
+				_trigger_touch_haptic()
 				emit_signal("grenade_charge_started", "flashbang")
 			elif btn_id == "smoke":
+				_trigger_touch_haptic()
 				emit_signal("grenade_charge_started", "smoke_grenade")
 			queue_redraw()
 			return true

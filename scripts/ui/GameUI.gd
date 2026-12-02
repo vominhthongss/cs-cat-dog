@@ -410,6 +410,12 @@ func _style_box(bg: Color, border: Color, _radius: int = 0, border_w: int = 1, p
 	sb.content_margin_bottom = pad_v
 	return sb
 
+func _trigger_ui_haptic(duration_ms: int = 12, amplitude: float = 0.25) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if OS.has_feature("mobile") or OS.has_feature("ios") or OS.has_feature("android"):
+		Input.vibrate_handheld(duration_ms, amplitude)
+
 func _style_button(btn: Button, bg: Color, hover_bg: Color, border: Color, text_col: Color, bold: bool = true) -> void:
 	_apply_font(btn, bold)
 	var style_key: String = "%s_%s_%s" % [bg.to_html(true), hover_bg.to_html(true), border.to_html(true)]
@@ -434,6 +440,8 @@ func _style_button(btn: Button, bg: Color, hover_bg: Color, border: Color, text_
 	btn.add_theme_color_override("font_pressed_color", text_col)
 	btn.add_theme_color_override("font_disabled_color", UiPalette.TEXT_DIM)
 	btn.focus_mode = Control.FOCUS_NONE
+	if not btn.pressed.is_connected(_trigger_ui_haptic):
+		btn.pressed.connect(_trigger_ui_haptic)
 
 func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = Color(0.029, 0.092, 0.144, 0.92), border_col: Color = Color(0.084, 0.269, 0.420, 0.75)) -> void:
 	var bg_sb := _style_box(bg_col, border_col, 0, 1, 0, 0)
