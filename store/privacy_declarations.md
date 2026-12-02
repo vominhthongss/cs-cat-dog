@@ -22,8 +22,7 @@ Game không gọi ATT bằng code riêng; UMP SDK tự hiện màn giải thích
    > The App Tracking Transparency prompt is shown on first launch, before any ad is requested,
    > via Google's User Messaging Platform. It appears again only after reinstalling the app.
 
-Phía code đã sẵn: `export_presets.cfg` có `NSUserTrackingUsageDescription`, `privacy/tracking_enabled=true`;
-`scripts/autoload/ad_manager.gd` chờ người chơi trả lời xong mới khởi tạo SDK quảng cáo.
+Phía code đã sẵn: `export_presets.cfg` có `NSUserTrackingUsageDescription`; `scripts/autoload/ad_manager.gd` chờ người chơi trả lời xong mới khởi tạo SDK quảng cáo. Manifest cấp app (`PrivacyInfo.xcprivacy`) đặt `privacy/tracking_enabled=false` và `NSPrivacyCollectedDataTypes` rỗng vì mã nguồn game không tự thu thập hay theo dõi dữ liệu (Google Mobile Ads 13.9.0 và UMP 3.1.0 tự đóng gói `PrivacyInfo.xcprivacy` riêng qua SPM và Xcode sẽ tự gộp khi tạo Privacy Report; đặt `NSPrivacyTracking=true` mà để trống `NSPrivacyTrackingDomains` sẽ bị Apple chặn với lỗi `ITMS-91064`).
 
 ---
 
