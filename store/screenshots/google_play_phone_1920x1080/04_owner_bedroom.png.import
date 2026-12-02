@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtp2glmx3mxqp"
-path="res://.godot/imported/04_old_citadel.png-0d14aeff9be4ebd37d9a592222e255ac.ctex"
+uid="uid://b8jps1sow5cf5"
+path="res://.godot/imported/04_owner_bedroom.png-c683d1a2dd35f18d986b03347ba4a125.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/app_store_ipad_13_2752x2064/04_old_citadel.png"
-dest_files=["res://.godot/imported/04_old_citadel.png-0d14aeff9be4ebd37d9a592222e255ac.ctex"]
+source_file="res://store/screenshots/google_play_phone_1920x1080/04_owner_bedroom.png"
+dest_files=["res://.godot/imported/04_owner_bedroom.png-c683d1a2dd35f18d986b03347ba4a125.ctex"]
 
 [params]
 

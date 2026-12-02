@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b8jps1sow5cf5"
-path="res://.godot/imported/05_snow_outpost.png-25da124d9ceca74c412a09cef94621f6.ctex"
+uid="uid://hd03ojlj8vsg"
+path="res://.godot/imported/06_menu.png-bee1087f20071f428bc8fe4a43bfa3be.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/google_play_phone_1920x1080/05_snow_outpost.png"
-dest_files=["res://.godot/imported/05_snow_outpost.png-25da124d9ceca74c412a09cef94621f6.ctex"]
+source_file="res://store/screenshots/app_store_ipad_13_2752x2064/06_menu.png"
+dest_files=["res://.godot/imported/06_menu.png-bee1087f20071f428bc8fe4a43bfa3be.ctex"]
 
 [params]
 

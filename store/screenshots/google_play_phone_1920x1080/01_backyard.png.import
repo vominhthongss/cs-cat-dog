@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://moob3lo1xth0"
-path="res://.godot/imported/06_night_refinery.png-911f1053f76990347d2636fd474c09ef.ctex"
+uid="uid://cyhl6ih3p36dy"
+path="res://.godot/imported/01_backyard.png-7990d5f5a1dc19f173ca280ca46634e8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/app_store_ipad_13_2752x2064/06_night_refinery.png"
-dest_files=["res://.godot/imported/06_night_refinery.png-911f1053f76990347d2636fd474c09ef.ctex"]
+source_file="res://store/screenshots/google_play_phone_1920x1080/01_backyard.png"
+dest_files=["res://.godot/imported/01_backyard.png-7990d5f5a1dc19f173ca280ca46634e8.ctex"]
 
 [params]
 

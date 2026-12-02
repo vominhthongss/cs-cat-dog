@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://verbncc1pq2g"
-path="res://.godot/imported/03_cargo_dock.png-fa9c7ed979d678ec70beacf627a70aca.ctex"
+uid="uid://dtp2glmx3mxqp"
+path="res://.godot/imported/03_kitchen.png-2bdd0b7b4c82f1f98fc82349d26763c4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/google_play_phone_1920x1080/03_cargo_dock.png"
-dest_files=["res://.godot/imported/03_cargo_dock.png-fa9c7ed979d678ec70beacf627a70aca.ctex"]
+source_file="res://store/screenshots/app_store_ipad_13_2752x2064/03_kitchen.png"
+dest_files=["res://.godot/imported/03_kitchen.png-2bdd0b7b4c82f1f98fc82349d26763c4.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ds5kkevcu12rg"
-path="res://.godot/imported/06_night_refinery.png-684c6ab30c8e9070cc712f036abdc555.ctex"
+uid="uid://c4mbujd5kjywv"
+path="res://.godot/imported/02_water_park.png-89d8eb687eab86d0fa05a46caf839912.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/app_store_iphone_6.9_2868x1320/06_night_refinery.png"
-dest_files=["res://.godot/imported/06_night_refinery.png-684c6ab30c8e9070cc712f036abdc555.ctex"]
+source_file="res://store/screenshots/app_store_ipad_13_2752x2064/02_water_park.png"
+dest_files=["res://.godot/imported/02_water_park.png-89d8eb687eab86d0fa05a46caf839912.ctex"]
 
 [params]
 

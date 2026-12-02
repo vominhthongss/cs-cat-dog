@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbeprmugyaknw"
-path="res://.godot/imported/04_old_citadel.png-a318f1840b6b53a562d52e6f7c4f368f.ctex"
+uid="uid://ds5kkevcu12rg"
+path="res://.godot/imported/05_night_garage.png-d79b95b96010628f7f99d3ac591744eb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://store/screenshots/google_play_phone_1920x1080/04_old_citadel.png"
-dest_files=["res://.godot/imported/04_old_citadel.png-a318f1840b6b53a562d52e6f7c4f368f.ctex"]
+source_file="res://store/screenshots/app_store_iphone_6.9_2868x1320/05_night_garage.png"
+dest_files=["res://.godot/imported/05_night_garage.png-d79b95b96010628f7f99d3ac591744eb.ctex"]
 
 [params]
 
