@@ -693,9 +693,6 @@ static func get_map_colliders_for(map_id: String = DEFAULT_MAP_ID) -> Array[Dict
 	result.append({"id": "bound_e", "min_x": inner, "max_x": half + 1.0, "min_y": 0.0, "max_y": 6.0, "min_z": -outer, "max_z": outer, "material_type": "cliff", "penetrable": false})
 	return result
 
-static func get_map_colliders() -> Array[Dictionary]:
-	return get_map_colliders_for(DEFAULT_MAP_ID)
-
 static func get_team_spawns(map_id: String, team: GameTypes.Team) -> Array[Vector3]:
 	var m: Dictionary = get_map(map_id)
 	var raw: Array = m["ct_spawns"] if team == GameTypes.Team.CT else m["t_spawns"]
@@ -748,61 +745,3 @@ static func build_patrol_route(map_id: String, team: GameTypes.Team, slot_idx: i
 	else:
 		route = [Vector3(-8.0, 0.0, 0.0), Vector3(8.0, 0.0, 0.0)]
 	return route
-
-static func get_bot_spawns() -> Array[Dictionary]:
-	return [
-		{
-			"id": "bot_mid_entry",
-			"pos": Vector3(0.0, 0.0, -17.0),
-			"archetype": GameTypes.BotArchetype.ENTRY,
-			"patrol_route": [
-				Vector3(0.0, 0.0, -14.0),
-				Vector3(2.5, 0.0, -4.0),
-				Vector3(-2.2, 0.0, -1.0),
-				Vector3(0.0, 0.0, 9.0),
-			],
-		},
-		{
-			"id": "bot_a_anchor",
-			"pos": Vector3(-21.0, 0.0, -18.0),
-			"archetype": GameTypes.BotArchetype.ANCHOR,
-			"patrol_route": [
-				Vector3(-17.0, 0.0, -10.0),
-				Vector3(-17.0, 0.0, 0.0),
-				Vector3(-22.0, 0.0, 6.0),
-				Vector3(-16.0, 0.0, -12.0),
-			],
-		},
-		{
-			"id": "bot_b_anchor",
-			"pos": Vector3(21.0, 0.0, -18.0),
-			"archetype": GameTypes.BotArchetype.ANCHOR,
-			"patrol_route": [
-				Vector3(17.0, 0.0, -10.0),
-				Vector3(22.0, 1.2, -4.0),
-				Vector3(17.0, 0.0, 5.0),
-				Vector3(19.0, 0.0, -14.0),
-			],
-		},
-		{
-			"id": "bot_overwatch",
-			"pos": Vector3(-4.0, 0.0, -26.0),
-			"archetype": GameTypes.BotArchetype.SNIPER,
-			"patrol_route": [
-				Vector3(-2.0, 0.0, -21.0),
-				Vector3(3.5, 0.0, -20.0),
-				Vector3(0.0, 0.0, -15.0),
-			],
-		},
-		{
-			"id": "bot_flanker",
-			"pos": Vector3(15.0, 0.0, -24.0),
-			"archetype": GameTypes.BotArchetype.ENTRY,
-			"patrol_route": [
-				Vector3(18.0, 0.0, -6.0),
-				Vector3(18.0, 0.0, 8.0),
-				Vector3(8.0, 0.0, 14.0),
-				Vector3(16.0, 0.0, -4.0),
-			],
-		},
-	]

@@ -34,7 +34,6 @@ const INTERSTITIAL_MIN_INTERVAL: float = 180.0 # giây giữa 2 lần interstiti
 const INTERSTITIAL_SESSION_GRACE: float = 120.0 # 2 phút đầu phiên không hiện interstitial
 const INTERSTITIAL_MAX_PER_SESSION: int = 6
 
-const SETTINGS_PATH: String = "user://settings.cfg"
 
 const TEST_IDS: Dictionary = {
 	"Android": {
@@ -66,7 +65,6 @@ static func use_test_ids() -> bool:
 	return FORCE_TEST_IDS or OS.is_debug_build()
 
 
-var ads_removed: bool = false
 var _classes: Dictionary = {}
 var _plugin_ok: bool = false
 var _initialized: bool = false
@@ -95,7 +93,6 @@ var _interstitial_fs_cb: Variant = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_load_saved_flags()
 	_session_start = _t()
 	_plugin_ok = _detect_plugin()
 	if _plugin_ok:
@@ -103,12 +100,6 @@ func _ready() -> void:
 	else:
 		if DisplayServer.get_name() != "headless":
 			print("[AdManager] Chưa có plugin AdMob hoặc không chạy trên mobile -> chế độ giả lập.")
-
-
-func _load_saved_flags() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
-		ads_removed = bool(cfg.get_value("ads", "removed", false))
 
 
 func _t() -> float:
@@ -145,10 +136,6 @@ func _unit_id(kind: String) -> String:
 	if not table.has(os_name):
 		return ""
 	return String(table[os_name].get(kind, ""))
-
-
-func ads_enabled_for_user() -> bool:
-	return not ads_removed
 
 
 func _script_has(cls: Variant, fn_name: String) -> bool:
@@ -321,8 +308,7 @@ func _on_sdk_ready(_status: Variant = null) -> void:
 		return
 	_sdk_ready = true
 	_load_rewarded()
-	if ads_enabled_for_user():
-		_load_interstitial()
+	_load_interstitial()
 
 
 func _apply_request_configuration(mobile_ads: Variant) -> void:
@@ -338,12 +324,6 @@ func _apply_request_configuration(mobile_ads: Variant) -> void:
 
 
 # ================================================================ Rewarded
-func is_rewarded_ready() -> bool:
-	if not _plugin_ok:
-		return OS.is_debug_build() and not OS.has_feature("web")
-	return _rewarded != null
-
-
 func _load_rewarded() -> void:
 	if not _plugin_ok or not _sdk_ready or _loading_rewarded or _rewarded != null:
 		return
@@ -446,7 +426,7 @@ func _simulate_rewarded() -> void:
 
 # ================================================================ Interstitial
 func _load_interstitial() -> void:
-	if not _plugin_ok or not _sdk_ready or _loading_interstitial or _interstitial != null or not ads_enabled_for_user():
+	if not _plugin_ok or not _sdk_ready or _loading_interstitial or _interstitial != null:
 		return
 	var loader_cls: Variant = _cls("InterstitialAdLoader")
 	var cb_cls: Variant = _cls("InterstitialAdLoadCallback")
@@ -481,7 +461,7 @@ func _on_interstitial_loaded(ad: Variant) -> void:
 
 
 func maybe_show_interstitial(_placement: String = "") -> bool:
-	if not ads_enabled_for_user() or not _plugin_ok or _interstitial == null:
+	if not _plugin_ok or _interstitial == null:
 		return false
 	var t: float = _t()
 	if t - _session_start < INTERSTITIAL_SESSION_GRACE:
@@ -531,16 +511,3 @@ func _on_fullscreen_closed(is_reward: bool) -> void:
 		_interstitial = null
 		_interstitial_fs_cb = null
 		_load_interstitial()
-
-
-## Gọi khi người chơi mua gói "Gỡ quảng cáo" (IAP).
-func set_ads_removed(removed: bool) -> void:
-	ads_removed = removed
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
-	cfg.set_value("ads", "removed", removed)
-	cfg.save(SETTINGS_PATH)
-	if removed and _interstitial != null:
-		_interstitial.destroy()
-		_interstitial = null
-		_interstitial_fs_cb = null

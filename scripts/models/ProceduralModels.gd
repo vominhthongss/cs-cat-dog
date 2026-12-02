@@ -354,31 +354,6 @@ static func _add_torus(
 	parent.add_child(mi)
 	return mi
 
-static func _add_limb_between(
-	parent: Node3D,
-	p0: Vector3,
-	p1: Vector3,
-	radius: float,
-	mat: Material,
-	radial_seg: int = 14
-) -> MeshInstance3D:
-	var delta: Vector3 = p1 - p0
-	var length: float = delta.length()
-	var mi := MeshInstance3D.new()
-	mi.mesh = _get_capsule_mesh(radius, maxf(length + radius * 1.1, radius * 2.02), radial_seg, 5)
-	mi.material_override = mat
-	mi.position = (p0 + p1) * 0.5
-	if length > 0.0001:
-		var dir: Vector3 = delta / length
-		var up := Vector3.UP
-		if absf(dir.dot(up)) > 0.995:
-			up = Vector3.RIGHT
-		var x_axis: Vector3 = up.cross(dir).normalized()
-		var z_axis: Vector3 = x_axis.cross(dir).normalized()
-		mi.basis = Basis(x_axis, dir, z_axis)
-	parent.add_child(mi)
-	return mi
-
 static func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
 	var t2: float = t * t
 	var t3: float = t2 * t
