@@ -1719,7 +1719,7 @@ func _build_hud() -> void:
 	var w_info := VBoxContainer.new()
 	w_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	ammo_h.add_child(w_info)
-	_weapon_name_label = _make_label("M4A1-S", 13, UiPalette.ACCENT_SOFT, true)
+	_weapon_name_label = _make_label(Localization.weapon_display_name("m4a1s"), 13, UiPalette.ACCENT_SOFT, true)
 	w_info.add_child(_weapon_name_label)
 	_reload_bar = ProgressBar.new()
 	_reload_bar.min_value = 0.0
