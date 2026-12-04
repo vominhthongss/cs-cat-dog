@@ -235,7 +235,7 @@ func _test_weapon_icons() -> void:
 		_assert(tex != null and tex.get_width() >= 100 and tex.get_height() >= 40, "Weapon icon rendered for " + item_id)
 
 func _test_admob_and_release_config() -> void:
-	_assert(AppInfo.developer() == "vominhthongss", "AppInfo reads developer from project.godot")
+	_assert(AppInfo.developer() == "donutbitestudio", "AppInfo reads developer from project.godot")
 	_assert(AppInfo.website() == "https://donutbitestudio.github.io", "AppInfo reads website from project.godot")
 	_assert(AppInfo.privacy_url() == "https://donutbitestudio.github.io/water-cat-dog/policy.html?lang=" + Localization.get_language(), "AppInfo builds privacy URL with ?lang=")
 	_assert(AppInfo.support_url() == "https://donutbitestudio.github.io/water-cat-dog/?lang=" + Localization.get_language(), "AppInfo builds support URL with ?lang=")

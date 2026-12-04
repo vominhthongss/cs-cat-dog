@@ -2,7 +2,7 @@
 
 *Cập nhật lần cuối: 2026-11-28*
 
-**vominhthongss** ("chúng tôi") phát triển trò chơi **Water Cat Dog**. Trang này giải thích dữ liệu nào được lưu hoặc thu thập khi bạn sử dụng ứng dụng.
+**donutbitestudio** ("chúng tôi") phát triển trò chơi **Water Cat Dog**. Trang này giải thích dữ liệu nào được lưu hoặc thu thập khi bạn sử dụng ứng dụng.
 
 ## Tài khoản
 Trò chơi **không có tạo tài khoản hay đăng nhập** và không yêu cầu tên, email hay số điện thoại.
