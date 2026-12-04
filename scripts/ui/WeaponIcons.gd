@@ -5,8 +5,21 @@ extends RefCounted
 
 static var _cache: Dictionary = {}
 
-static func get_icon(item_id: String) -> Texture2D:
+const MODEL_ICON_DIR := "res://assets/icons/weapons/"
+
+## Icon chụp từ model 3D (tools/render_weapon_icons.gd): súng theo màu phe, bong bóng dùng chung. Thiếu ảnh thì vẽ SVG.
+static func get_icon(item_id: String, team: GameTypes.Team = GameTypes.Team.CT) -> Texture2D:
+	var side: String = "dog" if team == GameTypes.Team.CT else "cat"
+	var key: String = item_id + "|" + side
+	if _cache.has(key):
+		return _cache[key]
+	for path in [MODEL_ICON_DIR + "%s_%s.png" % [item_id, side], MODEL_ICON_DIR + item_id + ".png"]:
+		if ResourceLoader.exists(path):
+			var model_tex: Texture2D = load(path)
+			_cache[key] = model_tex
+			return model_tex
 	if _cache.has(item_id):
+		_cache[key] = _cache[item_id]
 		return _cache[item_id]
 	var svg: String = _svg_for_item(item_id)
 	var img := Image.new()

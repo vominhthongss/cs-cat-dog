@@ -1106,8 +1106,18 @@ func _test_scene_lighting_models_and_match() -> void:
 		_assert(test_rig.has("skeleton") and test_rig.has("skinned_mesh"), "Bot rig uses the pre-merged skinned GLB model")
 		_assert(t_root.find_children("*", "MeshInstance3D", true, false).size() == 2, "Bot rig renders only skinned body + contact shadow")
 		var sk_mi: MeshInstance3D = test_rig["skinned_mesh"]
-		_assert(sk_mi.mesh.get_surface_count() == 3 and sk_mi.get_surface_override_material(0) == ProceduralModels.get_bot_base_material(), "Skinned bot body has 3 surfaces with shared base material")
-		_assert(sk_mi.get_surface_override_material(1) == test_rig["armor_mat"] and sk_mi.get_surface_override_material(2) == test_rig["visor_mat"], "Skinned bot body keeps per-bot armor/visor materials for hit flash and AI visor cues")
+		var sk_names: Array[String] = []
+		var base_vc := false
+		for si in range(sk_mi.mesh.get_surface_count()):
+			var s_mat: Material = sk_mi.mesh.surface_get_material(si)
+			sk_names.append(s_mat.resource_name)
+			if s_mat.resource_name == ProceduralModels.BOT_SURFACE_BASE:
+				base_vc = (s_mat as StandardMaterial3D).vertex_color_use_as_albedo
+		_assert(sk_names.size() == 3 and base_vc, "Skinned bot body has 3 surfaces; base color baked as GLB vertex colors")
+		var armor_si := sk_names.find(ProceduralModels.BOT_SURFACE_ARMOR)
+		var visor_si := sk_names.find(ProceduralModels.BOT_SURFACE_VISOR)
+		_assert(sk_mi.get_surface_override_material(armor_si) == test_rig["armor_mat"] and sk_mi.get_surface_override_material(visor_si) == test_rig["visor_mat"], "Skinned bot body keeps per-bot armor/visor materials for hit flash and AI visor cues")
+		_assert((test_rig["armor_mat"] as StandardMaterial3D).albedo_color != Color.WHITE, "Armor color comes from the GLB material")
 		_assert(t_root.find_children("*", "Area3D", true, false).size() == 5, "Bot rig keeps all 5 hitboxes on animated pivots")
 		test_rig["knee_l"].rotation.x = 0.6
 		test_rig["head_group"].rotation.y = -0.4

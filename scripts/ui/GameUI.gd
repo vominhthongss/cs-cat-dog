@@ -619,8 +619,9 @@ func _update_touch_controls_state() -> void:
 	_apply_touch_button_sizing()
 	_apply_hud_layout()
 
-const TOUCH_BTN_FONT_SCALE: float = 1.2
-const TOUCH_BTN_MIN_HEIGHT: float = 52.0
+const TOUCH_BTN_FONT_SCALE: float = 1.35
+const TOUCH_BTN_MIN_HEIGHT: float = 64.0
+const TOUCH_BTN_MIN_WIDTH: float = 72.0
 
 ## Mobile: phóng to chữ và chiều cao mọi nút UI cho dễ bấm; PC trả lại kích thước gốc.
 func _apply_touch_button_sizing(root: Node = self) -> void:
@@ -632,14 +633,18 @@ func _apply_touch_button_sizing(root: Node = self) -> void:
 			if not btn.has_meta("base_fs"):
 				btn.set_meta("base_fs", btn.get_theme_font_size("font_size"))
 				btn.set_meta("base_min_h", btn.custom_minimum_size.y)
+				btn.set_meta("base_min_w", btn.custom_minimum_size.x)
 			var base_fs: int = int(btn.get_meta("base_fs"))
 			var base_h: float = float(btn.get_meta("base_min_h"))
+			var base_w: float = float(btn.get_meta("base_min_w"))
 			if _touch_active:
 				btn.add_theme_font_size_override("font_size", int(round(base_fs * TOUCH_BTN_FONT_SCALE)))
 				btn.custom_minimum_size.y = maxf(base_h, TOUCH_BTN_MIN_HEIGHT)
+				btn.custom_minimum_size.x = maxf(base_w, TOUCH_BTN_MIN_WIDTH)
 			else:
 				btn.add_theme_font_size_override("font_size", base_fs)
 				btn.custom_minimum_size.y = base_h
+				btn.custom_minimum_size.x = base_w
 		_apply_touch_button_sizing(child)
 
 func _apply_hud_layout() -> void:
@@ -660,8 +665,10 @@ func _apply_hud_layout() -> void:
 	if _title_margin != null:
 		_title_margin.add_theme_constant_override("margin_left", int(round(maxf(52.0, safe_l + 32.0))))
 		_title_margin.add_theme_constant_override("margin_right", int(round(maxf(52.0, safe_r + 32.0))))
-		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0, safe_t + 20.0))))
-		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(28.0, safe_b + 20.0))))
+		# Mobile: nút to hơn nên bớt lề trên/dưới cho màn hình chính vừa chiều cao
+		var title_tb: float = 14.0 if _touch_active else 0.0
+		_title_margin.add_theme_constant_override("margin_top", int(round(maxf(32.0 - title_tb, safe_t + 20.0 - title_tb))))
+		_title_margin.add_theme_constant_override("margin_bottom", int(round(maxf(28.0 - title_tb, safe_b + 20.0 - title_tb))))
 
 	# Safe Area for modal overlays (Settings, Buy Menu, Pause, Game Over)
 	var modal_l: int = int(round(maxf(24.0, safe_l + 20.0)))
@@ -2788,11 +2795,11 @@ func _on_hud_updated(hud: Dictionary) -> void:
 	_weapon_name_label.text = active_wname
 	if _active_weapon_panel != null:
 		_active_weapon_panel.visible = (not is_spec and hp_val > 0)
-		var icon_sig: String = "%s|%s" % [active_wid, cur_lang]
+		var icon_sig: String = "%s|%s|%s" % [active_wid, cur_lang, hud.get("player_team", selected_team)]
 		if _last_active_weapon_icon_id != icon_sig:
 			_last_active_weapon_icon_id = icon_sig
 			if _active_weapon_icon != null:
-				_active_weapon_icon.texture = WeaponIcons.get_icon(active_wid)
+				_active_weapon_icon.texture = WeaponIcons.get_icon(active_wid, hud.get("player_team", selected_team))
 	_reload_bar.visible = bool(hud["is_reloading"])
 	_reload_bar.value = float(hud["reload_progress"]) * 100.0
 
@@ -2891,6 +2898,7 @@ func _refresh_buy_menu(hud: Dictionary) -> void:
 		btn.disabled = owned or not can_afford
 
 		name_lbl.text = Localization.weapon_display_name(wid).to_upper()
+		icon_rect.texture = WeaponIcons.get_icon(wid, hud.get("player_team", selected_team))
 		price_lbl.text = Localization.tr_key("equipped") if owned else Localization.money(price)
 		hint_lbl.text = Localization.tr_key("hint_awp_touch") if (_touch_active and wid == "awp") else Localization.weapon_role_hint(wid)
 		if spec["category"] == GameTypes.WeaponCategory.GRENADE:
