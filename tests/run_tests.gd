@@ -1104,7 +1104,10 @@ func _test_scene_lighting_models_and_match() -> void:
 		# Pre-merged skinned GLB body: 1 skinned mesh + contact shadow instead of ~80 mesh pieces
 		var t_root: Node3D = test_rig["root"]
 		_assert(test_rig.has("skeleton") and test_rig.has("skinned_mesh"), "Bot rig uses the pre-merged skinned GLB model")
-		_assert(t_root.find_children("*", "MeshInstance3D", true, false).size() == 2, "Bot rig renders only skinned body + contact shadow")
+		var t_head: Node3D = test_rig["head_group"]
+		var face_meshes: Array = t_head.find_children("*", "MeshInstance3D", true, false)
+		_assert(t_root.find_children("*", "MeshInstance3D", true, false).size() - face_meshes.size() == 2, "Bot rig renders only skinned body + contact shadow (+ face pieces)")
+		_assert(face_meshes.size() == 6, "Bot eyes/cheeks/glints are anchored to the head pivot so they follow crouch & head turns")
 		var sk_mi: MeshInstance3D = test_rig["skinned_mesh"]
 		var sk_names: Array[String] = []
 		var base_vc := false
