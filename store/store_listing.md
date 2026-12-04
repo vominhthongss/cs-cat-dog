@@ -111,4 +111,4 @@ nâng lên **13+** để khớp Google Play. Không chọn "Made for Kids".
 | Website / Marketing URL | `https://vominhthongss.github.io` |
 | Support URL | `https://vominhthongss.github.io/water-cat-dog/` |
 | Privacy Policy URL | `https://vominhthongss.github.io/water-cat-dog/policy.html` |
-| `app-ads.txt` | `https://vominhthongss.github.io/app-ads.txt` |
+| app-ads.txt URL | `https://vominhthongss.github.io/app-ads.txt` |
