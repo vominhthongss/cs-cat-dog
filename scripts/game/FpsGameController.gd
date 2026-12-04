@@ -154,9 +154,9 @@ var _c4_rig: Dictionary = {}
 const BOSS_TOTAL: int = 3
 ## Chủ trâu máu, chạy nhanh hơn người chơi (6.4 m/s). "poise": sau mỗi lần khựng sẽ lì đòn bấy nhiêu giây.
 const BOSS_LEVELS: Array[Dictionary] = [
-	{"hp": 18000.0, "speed": 6.8, "lunge_cd": 4.0, "dmg": 20, "attack_cd": 1.1, "stagger": 0.30, "poise": 1.6},
-	{"hp": 27000.0, "speed": 7.8, "lunge_cd": 3.0, "dmg": 28, "attack_cd": 0.9, "stagger": 0.24, "poise": 1.3},
-	{"hp": 39000.0, "speed": 8.8, "lunge_cd": 2.2, "dmg": 36, "attack_cd": 0.75, "stagger": 0.18, "poise": 1.0},
+	{"hp": 9000.0, "speed": 6.8, "lunge_cd": 4.0, "dmg": 20, "attack_cd": 1.1, "stagger": 0.30, "poise": 1.6},
+	{"hp": 13500.0, "speed": 7.8, "lunge_cd": 3.0, "dmg": 28, "attack_cd": 0.9, "stagger": 0.24, "poise": 1.3},
+	{"hp": 19500.0, "speed": 8.8, "lunge_cd": 2.2, "dmg": 36, "attack_cd": 0.75, "stagger": 0.18, "poise": 1.0},
 ]
 const BOSS_RADIUS: float = 0.8
 const BOSS_HIT_CASH: int = 1
@@ -1155,6 +1155,9 @@ func skip_spectator_round() -> void:
 	else:
 		player_side_wins = allies_alive > enemies_alive
 	var winner: GameTypes.Team = player_team if player_side_wins else enemy_team
+	if map_mode == GameTypes.MapMode.BOSS:
+		_finish_round(winner, "banner_boss_won" if player_side_wins else "banner_boss_lost")
+		return
 	_finish_round(winner, "banner_ct_won" if winner == GameTypes.Team.CT else "banner_t_won")
 
 func set_virtual_fire(pressed: bool) -> void:
