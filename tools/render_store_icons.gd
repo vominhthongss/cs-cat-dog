@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Chụp model 3D "Súng Nước Trường" (bộ màu phe chó) trong game rồi ghép thành icon app, icon Android,
+## Chụp mặt chính diện của model 3D bot mèo trong game rồi ghép thành icon app, icon Android,
 ## icon iOS, logo màn hình khởi động và ảnh bìa Play Store.
 ## Cần có màn hình để render 3D (máy có desktop, hoặc xvfb-run trên Linux):
 ##   godot --path . --rendering-driver opengl3 -s tools/render_store_icons.gd
@@ -9,6 +9,10 @@ extends SceneTree
 const BG_TOP := Color("#4fc3f7")
 const BG_BOTTOM := Color("#01579b")
 const FONT_PATH := "res://assets/fonts/ui_font_bold.ttf"
+const CAT_MODEL_PATH := "res://assets/models/bot_cat_rifle.glb"
+const HEAD_CENTER := Vector3(0.0, 1.72, 0.0)
+## Phần ảnh dưới tỉ lệ này (dưới cổ áo) bị cắt bỏ để chỉ còn cái đầu
+const NECK_CUT := 0.805
 
 var _step: int = 0
 var _frames: int = 0
@@ -36,26 +40,21 @@ func _initialize() -> void:
 	_gun_vp.add_child(env)
 	var key := DirectionalLight3D.new()
 	key.light_energy = 1.25
-	key.rotation = Vector3(-0.75, 0.55, 0.0)
+	key.rotation = Vector3(-0.55, 0.35, 0.0)
 	_gun_vp.add_child(key)
 	var fill := DirectionalLight3D.new()
 	fill.light_energy = 0.45
 	fill.light_color = Color("#9fdcff")
-	fill.rotation = Vector3(-0.2, 2.6, 0.0)
+	fill.rotation = Vector3(-0.2, -0.6, 0.0)
 	_gun_vp.add_child(fill)
 
-	var gun := Node3D.new()
-	ProceduralModels._build_water_gun(gun, "ak47", ProceduralModels.water_gun_mats("dog"))
-	var pivot := Node3D.new()
-	pivot.add_child(gun)
-	gun.position = Vector3(0.0, -0.03, 0.17)
-	pivot.rotation = Vector3(0.36, -0.82, 0.0)
-	_gun_vp.add_child(pivot)
+	var cat: Node3D = load(CAT_MODEL_PATH).instantiate()
+	_gun_vp.add_child(cat)
+	# Model mèo nhìn theo hướng +Z: đặt camera trên trục Z ngang tầm mặt để chụp thẳng, không nghiêng
 	var cam := Camera3D.new()
-	cam.fov = 26.0
-	cam.position = Vector3(2.4, 0.35, 0.0)
+	cam.fov = 12.0
 	_gun_vp.add_child(cam)
-	cam.look_at_from_position(cam.position, Vector3.ZERO, Vector3.UP)
+	cam.look_at_from_position(HEAD_CENTER + Vector3(0.0, 0.0, 3.0), HEAD_CENTER, Vector3.UP)
 	cam.current = true
 
 func _process(_delta: float) -> bool:
@@ -64,6 +63,7 @@ func _process(_delta: float) -> bool:
 		if _frames < 8:
 			return false
 		_gun_img = _gun_vp.get_texture().get_image()
+		_gun_img = _cut_below_neck(_gun_img)
 		_gun_img = _trim_alpha(_gun_img)
 		_build_jobs()
 		_step = 1
@@ -90,14 +90,14 @@ func _process(_delta: float) -> bool:
 
 func _build_jobs() -> void:
 	_jobs = [
-		{"path": "res://assets/icons/icon_1024.png", "size": Vector2i(1024, 1024), "bg": true, "gun": 0.92, "alpha": true},
-		{"path": "res://assets/icons/ios_appstore_1024.png", "size": Vector2i(1024, 1024), "bg": true, "gun": 0.92, "alpha": false},
-		{"path": "res://assets/icons/icon_192.png", "size": Vector2i(192, 192), "bg": true, "gun": 0.92, "alpha": true},
-		{"path": "res://store/play_store_icon_512.png", "size": Vector2i(512, 512), "bg": true, "gun": 0.92, "alpha": false},
-		{"path": "res://assets/icons/adaptive_foreground_432.png", "size": Vector2i(432, 432), "bg": false, "gun": 0.62, "alpha": true},
+		{"path": "res://assets/icons/icon_1024.png", "size": Vector2i(1024, 1024), "bg": true, "gun": 0.80, "alpha": true},
+		{"path": "res://assets/icons/ios_appstore_1024.png", "size": Vector2i(1024, 1024), "bg": true, "gun": 0.80, "alpha": false},
+		{"path": "res://assets/icons/icon_192.png", "size": Vector2i(192, 192), "bg": true, "gun": 0.80, "alpha": true},
+		{"path": "res://store/play_store_icon_512.png", "size": Vector2i(512, 512), "bg": true, "gun": 0.80, "alpha": false},
+		{"path": "res://assets/icons/adaptive_foreground_432.png", "size": Vector2i(432, 432), "bg": false, "gun": 0.56, "alpha": true},
 		{"path": "res://assets/icons/adaptive_background_432.png", "size": Vector2i(432, 432), "bg": true, "gun": 0.0, "alpha": false},
-		{"path": "res://assets/icons/adaptive_monochrome_432.png", "size": Vector2i(432, 432), "bg": false, "gun": 0.62, "alpha": true, "mono": true},
-		{"path": "res://assets/icons/logo_splash.png", "size": Vector2i(512, 512), "bg": false, "gun": 0.80, "alpha": true, "title": true},
+		{"path": "res://assets/icons/adaptive_monochrome_432.png", "size": Vector2i(432, 432), "bg": false, "gun": 0.56, "alpha": true, "mono": true},
+		{"path": "res://assets/icons/logo_splash.png", "size": Vector2i(512, 512), "bg": false, "gun": 0.58, "alpha": true, "title": true},
 		{"path": "res://store/feature_graphic_1024x500.png", "size": Vector2i(1024, 500), "bg": true, "gun": 0.0, "alpha": false, "feature": true},
 	]
 
@@ -120,8 +120,9 @@ func _start_job() -> void:
 	var gun_tex := ImageTexture.create_from_image(_gun_img)
 	var gun_aspect: float = float(_gun_img.get_height()) / float(_gun_img.get_width())
 	if job.get("feature", false):
-		var gw: float = sz.x * 0.50
-		_add_gun(canvas, gun_tex, Vector2(sz.x * 0.04, (sz.y - gw * gun_aspect) * 0.5 + 10.0), gw)
+		var gh: float = sz.y * 0.86
+		var gw: float = gh / gun_aspect
+		_add_gun(canvas, gun_tex, Vector2(sz.x * 0.26 - gw * 0.5, (sz.y - gh) * 0.5), gw)
 		var font: Font = load(FONT_PATH)
 		_add_label(canvas, "WATER", font, 104, Color.WHITE, Rect2(sz.x * 0.52, sz.y * 0.20, sz.x * 0.46, 120))
 		var row := HBoxContainer.new()
@@ -137,7 +138,7 @@ func _start_job() -> void:
 		var gw2: float = sz.x * float(job["gun"])
 		var gy: float = (sz.y - gw2 * gun_aspect) * 0.5
 		if job.get("title", false):
-			gy = sz.y * 0.10
+			gy = sz.y * 0.06
 		_add_gun(canvas, gun_tex, Vector2((sz.x - gw2) * 0.5, gy), gw2)
 		if job.get("title", false):
 			var font2: Font = load(FONT_PATH)
@@ -190,6 +191,12 @@ func _trim_alpha(img: Image) -> Image:
 	var pad: int = 8
 	used = used.grow(pad).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
 	return img.get_region(used)
+
+func _cut_below_neck(img: Image) -> Image:
+	img.convert(Image.FORMAT_RGBA8)
+	var y0: int = int(img.get_height() * NECK_CUT)
+	img.fill_rect(Rect2i(0, y0, img.get_width(), img.get_height() - y0), Color(0, 0, 0, 0))
+	return img
 
 func _to_white_silhouette(img: Image) -> Image:
 	img.convert(Image.FORMAT_RGBA8)
