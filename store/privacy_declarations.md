@@ -14,7 +14,7 @@ Nếu sau này bật thêm mạng mediation, Firebase, analytics… thì phải 
 Game không gọi ATT bằng code riêng; UMP SDK tự hiện màn giải thích rồi hộp thoại ATT của Apple.
 
 1. AdMob → **Quyền riêng tư và thông báo** (Privacy & messaging) → **IDFA explainer** (Thông báo giải thích IDFA).
-2. Tạo thông báo cho app iOS `com.vominhthongss.watercatdog`, ngôn ngữ Tiếng Việt + English.
+2. Tạo thông báo cho app iOS `com.donutbitestudio.watercatdog`, ngôn ngữ Tiếng Việt + English.
 3. Bấm **Publish**. Chưa publish thì hộp thoại ATT sẽ KHÔNG hiện → Apple từ chối (2.1 / 5.1.2).
 4. Kiểm tra trên máy thật (iOS 14.5+): xóa app, cài lại → mở game → thấy màn giải thích → hộp thoại
    "Cho phép Water Cat Dog theo dõi…?". Nếu đã từng trả lời: Cài đặt → Quyền riêng tư → Theo dõi để reset.

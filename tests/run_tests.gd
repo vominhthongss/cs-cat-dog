@@ -274,8 +274,8 @@ func _test_admob_and_release_config() -> void:
 	_assert(ios_icon != null and ios_icon.get_width() == 1024 and ios_icon.get_height() == 1024 and ios_icon.get_format() == Image.FORMAT_RGB8, "iOS App Store icon is 1024x1024 RGB8 (no alpha)")
 
 	var presets_txt: String = FileAccess.get_file_as_string("res://export_presets.cfg")
-	_assert(presets_txt.find('platform="Android"') >= 0 and presets_txt.find('package/unique_name="com.vominhthongss.watercatdog"') >= 0, "Android Google Play preset configured")
-	_assert(presets_txt.find('platform="iOS"') >= 0 and presets_txt.find('application/bundle_identifier="com.vominhthongss.watercatdog"') >= 0, "iOS App Store preset configured")
+	_assert(presets_txt.find('platform="Android"') >= 0 and presets_txt.find('package/unique_name="com.donutbitestudio.watercatdog"') >= 0, "Android Google Play preset configured")
+	_assert(presets_txt.find('platform="iOS"') >= 0 and presets_txt.find('application/bundle_identifier="com.donutbitestudio.watercatdog"') >= 0, "iOS App Store preset configured")
 	_assert(presets_txt.find('platform="Web"') >= 0 and presets_txt.find('export_path="build/web/index.html"') >= 0, "Web export preset configured")
 	_assert(presets_txt.find("touch-action: none") >= 0, "Web export preset disables browser touch scrolling/zooming")
 

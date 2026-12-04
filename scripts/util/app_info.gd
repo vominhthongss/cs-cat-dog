@@ -31,7 +31,7 @@ static func website() -> String:
 
 
 static func support_email() -> String:
-	return String(ProjectSettings.get_setting("app_info/support_email", "vominhthongss@gmail.com"))
+	return String(ProjectSettings.get_setting("app_info/support_email", "donutbitestudio@gmail.com"))
 
 
 ## Link chính sách = website + đường dẫn + ?lang=xx (ngôn ngữ đang chọn, vd: zh_CN).

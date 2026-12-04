@@ -107,7 +107,7 @@ nâng lên **13+** để khớp Google Play. Không chọn "Made for Kids".
 | Mục | Giá trị |
 | --- | --- |
 | Developer | `vominhthongss` |
-| Package / Bundle ID | `com.vominhthongss.watercatdog` |
+| Package / Bundle ID | `com.donutbitestudio.watercatdog` |
 | Website / Marketing URL | `https://vominhthongss.github.io` |
 | Support URL | `https://vominhthongss.github.io/water-cat-dog/` |
 | Privacy Policy URL | `https://vominhthongss.github.io/water-cat-dog/policy.html` |
