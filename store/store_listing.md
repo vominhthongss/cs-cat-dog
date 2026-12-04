@@ -32,7 +32,7 @@ Phe Chó và phe Mèo đại chiến bằng súng nước trong **Water Cat Dog*
 • Chế độ Bình Tưới Khổng Lồ: phe mèo đặt bình tưới, phe chó phải khóa lại kịp giờ
 • 6 bản đồ: Sân Sau Nhà, Công Viên Nước, Nhà Bếp, Phòng Chủ, Phòng Tắm, Gara Ban Đêm
 • Bot AI 3 cấp độ biết đi tuần, bọc sườn, ẩn nấp và bị choáng khi dính bong bóng
-• Đầy đủ Tiếng Việt & Tiếng Anh, chuyển đổi tức thì
+• Hỗ trợ 9 ngôn ngữ: Tiếng Việt, English, 日本語, 繁體中文, 简体中文, 한국어, ไทย, Français, Deutsch, chuyển đổi tức thì
 
 **Từ khóa (Google Play):** súng nước, chó mèo, bắn súng, đấu bot, offline, 3d, water gun, cat, dog
 
@@ -57,7 +57,7 @@ Team Dog and Team Cat face off with water guns in **Water Cat Dog**!
 • Giant Watering Can mode: cats place it, dogs must shut it off in time
 • 6 maps: Backyard, Water Park, Kitchen, Owner's Bedroom, Bathroom, Night Garage
 • Smart bots across 3 tiers that patrol, flank, take cover and get stunned by bubbles
-• Instant bilingual support (English & Vietnamese)
+• Available in 9 languages: English, Vietnamese, Japanese, Traditional Chinese, Simplified Chinese, Korean, Thai, French, German
 
 **Keywords (Google Play):** water gun, cats vs dogs, shooter, bot match, offline, 3d, splash
 

@@ -46,6 +46,7 @@ var _title_settings_btn: Button
 var _title_edit_joycon_btn: Button
 var _title_info_lbl: Label
 var _title_privacy_btn: Button
+var _title_support_btn: Button
 var _title_ad_privacy_btn: Button
 var _title_meta_lbl: Label
 var _title_hint_lbl: Label
@@ -216,6 +217,7 @@ var _pause_resume_btn: Button
 var _pause_restart_btn: Button
 var _pause_menu_btn: Button
 var _pause_privacy_btn: Button
+var _pause_support_btn: Button
 var _pause_ad_privacy_btn: Button
 
 var _go_subtitle: Label
@@ -306,6 +308,9 @@ func _show_toast(msg: String) -> void:
 
 func _open_privacy_policy() -> void:
 	OS.shell_open(AppInfo.privacy_url())
+
+func _open_support() -> void:
+	OS.shell_open(AppInfo.support_url())
 
 func _open_ad_privacy_options() -> void:
 	var ad := _ad_manager()
@@ -1146,6 +1151,12 @@ func _build_title_screen() -> void:
 	_style_button(_title_privacy_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY, false)
 	_title_privacy_btn.pressed.connect(_open_privacy_policy)
 	legal_row.add_child(_title_privacy_btn)
+
+	_title_support_btn = Button.new()
+	_title_support_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_title_support_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY, false)
+	_title_support_btn.pressed.connect(_open_support)
+	legal_row.add_child(_title_support_btn)
 
 	_title_ad_privacy_btn = Button.new()
 	_title_ad_privacy_btn.add_theme_font_size_override("font_size", 11)
@@ -2272,6 +2283,13 @@ func _build_pause_modal() -> void:
 	_pause_privacy_btn.pressed.connect(_open_privacy_policy)
 	pause_legal.add_child(_pause_privacy_btn)
 
+	_pause_support_btn = Button.new()
+	_pause_support_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_support_btn.add_theme_font_size_override("font_size", 11)
+	_style_button(_pause_support_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY, false)
+	_pause_support_btn.pressed.connect(_open_support)
+	pause_legal.add_child(_pause_support_btn)
+
 	_pause_ad_privacy_btn = Button.new()
 	_pause_ad_privacy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pause_ad_privacy_btn.add_theme_font_size_override("font_size", 11)
@@ -2390,6 +2408,7 @@ func _apply_localization() -> void:
 		_title_edit_joycon_btn.text = Localization.tr_key("edit_joycon_btn")
 	_title_info_lbl.text = Localization.tr_key("title_features")
 	_title_privacy_btn.text = Localization.tr_key("privacy_policy_btn")
+	_title_support_btn.text = Localization.tr_key("support_btn")
 	_title_ad_privacy_btn.text = Localization.tr_key("ad_privacy_btn")
 	_title_hint_lbl.text = Localization.tr_key("controls_hint_touch") if _touch_active else Localization.tr_key("controls_hint")
 
@@ -2456,6 +2475,7 @@ func _apply_localization() -> void:
 	_pause_restart_btn.text = Localization.tr_key("restart_match")
 	_pause_menu_btn.text = Localization.tr_key("main_menu")
 	_pause_privacy_btn.text = Localization.tr_key("privacy_policy_btn")
+	_pause_support_btn.text = Localization.tr_key("support_btn")
 	_pause_ad_privacy_btn.text = Localization.tr_key("ad_privacy_btn")
 
 	_go_kills_title.text = Localization.tr_key("eliminations")
