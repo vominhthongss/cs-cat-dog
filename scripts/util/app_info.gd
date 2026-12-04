@@ -7,6 +7,7 @@ extends RefCounted
 
 const _DEFAULT_WEBSITE: String = "https://vominhthongss.github.io"
 const _DEFAULT_PRIVACY_PATH: String = "/water-cat-dog/policy.html"
+const _DEFAULT_SUPPORT_PATH: String = "/water-cat-dog/"
 
 
 static func game_name() -> String:
@@ -30,11 +31,21 @@ static func website() -> String:
 
 
 static func support_email() -> String:
-	return String(ProjectSettings.get_setting("app_info/support_email", "contact@vominhthongss.github.io"))
+	return String(ProjectSettings.get_setting("app_info/support_email", "vominhthongss@gmail.com"))
 
 
+## Link chính sách = website + đường dẫn + ?lang=xx (ngôn ngữ đang chọn, vd: zh_CN).
 static func privacy_url() -> String:
-	var path: String = String(ProjectSettings.get_setting("app_info/privacy_policy_path", _DEFAULT_PRIVACY_PATH))
+	return _page_url("app_info/privacy_policy_path", _DEFAULT_PRIVACY_PATH)
+
+
+## Link trang hỗ trợ = website + đường dẫn + ?lang=xx.
+static func support_url() -> String:
+	return _page_url("app_info/support_path", _DEFAULT_SUPPORT_PATH)
+
+
+static func _page_url(setting: String, default_path: String) -> String:
+	var path: String = String(ProjectSettings.get_setting(setting, default_path))
 	if not path.begins_with("/"):
 		path = "/" + path
-	return website() + path
+	return website() + path + "?lang=" + Localization.get_language().uri_encode()

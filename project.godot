@@ -41,7 +41,8 @@ short_name="Water Cat Dog"
 developer="vominhthongss"
 website="https://vominhthongss.github.io"
 privacy_policy_path="/water-cat-dog/policy.html"
-support_email="contact@vominhthongss.github.io"
+support_path="/water-cat-dog/"
+support_email="vominhthongss@gmail.com"
 
 [application]
 
