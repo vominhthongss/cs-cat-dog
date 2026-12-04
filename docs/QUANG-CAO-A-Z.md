@@ -53,8 +53,8 @@ Tài liệu thiết lập theo đúng chuẩn của dự án mẫu `lofi-garden`
 
 ## C. Chính sách bảo mật, GDPR & `app-ads.txt`
 
-1. Đặt `store/app-ads.txt` lên gốc domain: `https://vominhthongss.github.io/app-ads.txt`.
-2. Đăng trang chính sách bảo mật từ mẫu `store/privacy_policy_template.md` lên `https://vominhthongss.github.io/water-cat-dog/policy.html`.
+1. Đặt `store/app-ads.txt` lên gốc domain: `https://donutbitestudio.github.io/app-ads.txt`.
+2. Đăng trang chính sách bảo mật từ mẫu `store/privacy_policy_template.md` lên `https://donutbitestudio.github.io/water-cat-dog/policy.html`.
 3. Trên **AdMob → Privacy & messaging**:
    - Tạo và **Publish** thông điệp **GDPR** cho app Android & iOS.
    - Tạo và **Publish** thông điệp **IDFA explainer** cho iOS (preset iOS đã khai sẵn `NSUserTrackingUsageDescription` song ngữ Việt–Anh).
