@@ -209,6 +209,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "SAVE",
 		"joycon_saved_toast": "JOYCON LAYOUT SAVED",
 		"joycon_reset_toast": "JOYCON LAYOUT RESET TO DEFAULT",
+		"settings_reset_btn": "RESET TO DEFAULTS",
+		"settings_reset_confirm": "Reset all settings to default?",
+		"settings_reset_yes": "RESET",
+		"settings_reset_no": "CANCEL",
+		"settings_reset_toast": "SETTINGS RESET TO DEFAULT",
 		"joycon_item_joystick": "JOYSTICK",
 		"joycon_item_fire": "FIRE",
 		"joycon_item_jump": "JUMP",
@@ -416,6 +421,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "LƯU",
 		"joycon_saved_toast": "ĐÃ LƯU BỐ CỤC JOYCON",
 		"joycon_reset_toast": "ĐÃ ĐẶT LẠI JOYCON MẶC ĐỊNH",
+		"settings_reset_btn": "KHÔI PHỤC MẶC ĐỊNH",
+		"settings_reset_confirm": "Khôi phục toàn bộ cài đặt về mặc định?",
+		"settings_reset_yes": "KHÔI PHỤC",
+		"settings_reset_no": "HỦY",
+		"settings_reset_toast": "ĐÃ KHÔI PHỤC CÀI ĐẶT MẶC ĐỊNH",
 		"joycon_item_joystick": "JOYSTICK",
 		"joycon_item_fire": "BẮN",
 		"joycon_item_jump": "NHẢY",
@@ -623,6 +633,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "保存",
 		"joycon_saved_toast": "配置を保存しました",
 		"joycon_reset_toast": "配置を初期状態に戻しました",
+		"settings_reset_btn": "初期設定に戻す",
+		"settings_reset_confirm": "すべての設定を初期状態に戻しますか？",
+		"settings_reset_yes": "戻す",
+		"settings_reset_no": "キャンセル",
+		"settings_reset_toast": "設定を初期状態に戻しました",
 		"joycon_item_joystick": "ジョイスティック",
 		"joycon_item_fire": "射撃",
 		"joycon_item_jump": "ジャンプ",
@@ -830,6 +845,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "儲存",
 		"joycon_saved_toast": "已儲存搖桿配置",
 		"joycon_reset_toast": "搖桿配置已恢復預設",
+		"settings_reset_btn": "恢復預設設定",
+		"settings_reset_confirm": "確定恢復預設設定？",
+		"settings_reset_yes": "恢復",
+		"settings_reset_no": "取消",
+		"settings_reset_toast": "設定已恢復預設",
 		"joycon_item_joystick": "搖桿",
 		"joycon_item_fire": "射擊",
 		"joycon_item_jump": "跳躍",
@@ -1037,6 +1057,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "保存",
 		"joycon_saved_toast": "已保存摇杆布局",
 		"joycon_reset_toast": "摇杆布局已恢复默认",
+		"settings_reset_btn": "恢复默认设置",
+		"settings_reset_confirm": "恢复默认设置？",
+		"settings_reset_yes": "恢复",
+		"settings_reset_no": "取消",
+		"settings_reset_toast": "设置已恢复默认",
 		"joycon_item_joystick": "摇杆",
 		"joycon_item_fire": "射击",
 		"joycon_item_jump": "跳跃",
@@ -1244,6 +1269,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "저장",
 		"joycon_saved_toast": "조이스틱 배치 저장됨",
 		"joycon_reset_toast": "조이스틱 배치를 기본값으로 초기화함",
+		"settings_reset_btn": "기본값으로 복원",
+		"settings_reset_confirm": "설정을 기본값으로 복원할까요?",
+		"settings_reset_yes": "복원",
+		"settings_reset_no": "취소",
+		"settings_reset_toast": "설정을 기본값으로 복원함",
 		"joycon_item_joystick": "조이스틱",
 		"joycon_item_fire": "발사",
 		"joycon_item_jump": "점프",
@@ -1451,6 +1481,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "บันทึก",
 		"joycon_saved_toast": "บันทึกตำแหน่งจอยแล้ว",
 		"joycon_reset_toast": "รีเซ็ตตำแหน่งจอยเป็นค่าเริ่มต้นแล้ว",
+		"settings_reset_btn": "คืนค่าเริ่มต้น",
+		"settings_reset_confirm": "คืนค่าการตั้งค่าทั้งหมดเป็นค่าเริ่มต้นหรือไม่?",
+		"settings_reset_yes": "คืนค่า",
+		"settings_reset_no": "ยกเลิก",
+		"settings_reset_toast": "คืนค่าการตั้งค่าเริ่มต้นแล้ว",
 		"joycon_item_joystick": "จอยสติ๊ก",
 		"joycon_item_fire": "ยิง",
 		"joycon_item_jump": "กระโดด",
@@ -1658,6 +1693,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "ENREGISTRER",
 		"joycon_saved_toast": "DISPOSITION ENREGISTRÉE",
 		"joycon_reset_toast": "DISPOSITION PAR DÉFAUT RÉTABLIE",
+		"settings_reset_btn": "RÉTABLIR LES PARAMÈTRES",
+		"settings_reset_confirm": "Rétablir tous les paramètres par défaut ?",
+		"settings_reset_yes": "RÉTABLIR",
+		"settings_reset_no": "ANNULER",
+		"settings_reset_toast": "PARAMÈTRES PAR DÉFAUT RÉTABLIS",
 		"joycon_item_joystick": "JOYSTICK",
 		"joycon_item_fire": "TIRER",
 		"joycon_item_jump": "SAUTER",
@@ -1865,6 +1905,11 @@ const STRINGS: Dictionary = {
 		"joycon_save_btn": "SPEICHERN",
 		"joycon_saved_toast": "LAYOUT GESPEICHERT",
 		"joycon_reset_toast": "LAYOUT AUF STANDARD ZURÜCKGESETZT",
+		"settings_reset_btn": "STANDARD WIEDERHERSTELLEN",
+		"settings_reset_confirm": "Alle Einstellungen auf Standard zurücksetzen?",
+		"settings_reset_yes": "ZURÜCKSETZEN",
+		"settings_reset_no": "ABBRECHEN",
+		"settings_reset_toast": "EINSTELLUNGEN ZURÜCKGESETZT",
 		"joycon_item_joystick": "JOYSTICK",
 		"joycon_item_fire": "FEUER",
 		"joycon_item_jump": "SPRINGEN",
@@ -2078,6 +2123,18 @@ static func set_touch_layout(layout: Dictionary) -> void:
 		if cid in TOUCH_CONTROL_IDS and layout[cid] is Dictionary:
 			clean[cid] = _sanitize_touch_entry(layout[cid])
 	touch_layout = clean
+	_save_settings()
+
+## Khôi phục cài đặt điều khiển/hiển thị về mặc định (giữ nguyên ngôn ngữ và chế độ cảm ứng)
+static func reset_settings() -> void:
+	ensure_loaded()
+	camera_sensitivity = 1.0
+	invert_mouse_y = false
+	invert_mouse_x = false
+	show_tracers = true
+	crosshair_color = "green"
+	crosshair_style = "cross"
+	touch_layout.clear()
 	_save_settings()
 
 static func reset_touch_layout() -> void:

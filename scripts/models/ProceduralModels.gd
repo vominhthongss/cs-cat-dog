@@ -1569,6 +1569,22 @@ static func _apply_skinned_bot_model(rig: Dictionary, model: Node3D) -> void:
 			rig["armor_mat" if sname == BOT_SURFACE_ARMOR else "visor_mat"] = own_mat
 	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+	# Mắt/má/đốm sáng trong GLB là mesh rời (không skin) nằm dưới Body: chuyển sang làm con của pivot đầu
+	# để bám theo đầu khi ngồi, quay, ngước. Đổi transform từ không gian model sang không gian xương đầu lúc nghỉ.
+	var head_pivot: Node3D = rig["head_group"]
+	var head_bone: int = skel.find_bone("head_group")
+	var head_rest_inv: Transform3D = (_rel_to(skel, model) * skel.get_bone_global_rest(head_bone)).affine_inverse()
+	for m in mis:
+		var face_mi: MeshInstance3D = m
+		if face_mi == body_mi:
+			continue
+		var local_xf: Transform3D = head_rest_inv * _rel_to(face_mi, model)
+		face_mi.get_parent().remove_child(face_mi)
+		face_mi.owner = null
+		face_mi.transform = local_xf
+		face_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head_pivot.add_child(face_mi)
+
 	var root: Node3D = rig["root"]
 	model.name = "SkinnedModel"
 	root.add_child(model)
@@ -1579,6 +1595,16 @@ static func _apply_skinned_bot_model(rig: Dictionary, model: Node3D) -> void:
 	rig["skeleton"] = skel
 	rig["skinned_mesh"] = body_mi
 	rig["visor_mesh"] = body_mi
+
+## Transform của node so với ancestor (tính theo cây node, không cần nằm trong SceneTree).
+static func _rel_to(node: Node3D, ancestor: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n: Node = node
+	while n != null and n != ancestor:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
 
 ## Original procedural bot builder (~80 mesh pieces). Used as the source for tools/export_bot_models.gd and as fallback.
 static func build_bot_rig_procedural(bot_id: String, archetype: GameTypes.BotArchetype, team: GameTypes.Team = GameTypes.Team.T) -> Dictionary:

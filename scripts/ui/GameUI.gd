@@ -82,6 +82,11 @@ var _settings_tracer_lbl: Label
 var _settings_tracer_btn: Button
 var _settings_edit_joycon_btn: Button
 var _settings_close_btn: Button
+var _settings_reset_btn: Button
+var _settings_reset_confirm_row: Control
+var _settings_reset_confirm_lbl: Label
+var _settings_reset_yes_btn: Button
+var _settings_reset_no_btn: Button
 
 # Pre-match Mobile Joycon Layout Editor controls
 var _joycon_editor_root: Control
@@ -801,6 +806,7 @@ func _apply_hud_layout() -> void:
 
 func _set_settings_open(open_state: bool) -> void:
 	settings_open = open_state
+	_set_reset_confirm_visible(false)
 	if _settings_root != null:
 		_settings_root.visible = open_state
 
@@ -874,6 +880,21 @@ func _toggle_invert_mouse_x() -> void:
 func _toggle_tracers() -> void:
 	Localization.set_show_tracers(not Localization.get_show_tracers())
 	_sync_settings_controls()
+
+func _set_reset_confirm_visible(want: bool) -> void:
+	if _settings_reset_confirm_row != null:
+		_settings_reset_confirm_row.visible = want
+	if _settings_reset_btn != null:
+		_settings_reset_btn.visible = not want
+
+func _confirm_reset_settings() -> void:
+	Localization.reset_settings()
+	if _touch_controls != null:
+		_touch_controls.reset_custom_layout()
+	_set_reset_confirm_visible(false)
+	_sync_settings_controls()
+	_refresh_title_buttons()
+	_show_toast(Localization.tr_key("settings_reset_toast"))
 
 func _sync_settings_controls() -> void:
 	var sens: float = Localization.get_camera_sensitivity()
@@ -1305,6 +1326,37 @@ func _build_settings_modal() -> void:
 	_settings_edit_joycon_btn.pressed.connect(func(): open_joycon_editor(true))
 	_settings_edit_joycon_btn.visible = false
 	v.add_child(_settings_edit_joycon_btn)
+
+	_settings_reset_btn = Button.new()
+	_settings_reset_btn.custom_minimum_size.y = 38
+	_style_button(_settings_reset_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER_HI, UiPalette.LABEL)
+	_settings_reset_btn.pressed.connect(func(): _set_reset_confirm_visible(true))
+	v.add_child(_settings_reset_btn)
+
+	var confirm_box := VBoxContainer.new()
+	confirm_box.add_theme_constant_override("separation", 6)
+	confirm_box.visible = false
+	v.add_child(confirm_box)
+	_settings_reset_confirm_row = confirm_box
+	_settings_reset_confirm_lbl = _make_label("", 13, UiPalette.TEXT, true)
+	_settings_reset_confirm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_settings_reset_confirm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	confirm_box.add_child(_settings_reset_confirm_lbl)
+	var confirm_btns := HBoxContainer.new()
+	confirm_btns.add_theme_constant_override("separation", 8)
+	confirm_box.add_child(confirm_btns)
+	_settings_reset_no_btn = Button.new()
+	_settings_reset_no_btn.custom_minimum_size.y = 38
+	_settings_reset_no_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(_settings_reset_no_btn, UiPalette.BTN_BG, UiPalette.BTN_HOVER, UiPalette.BORDER, UiPalette.TEXT_BODY)
+	_settings_reset_no_btn.pressed.connect(func(): _set_reset_confirm_visible(false))
+	confirm_btns.add_child(_settings_reset_no_btn)
+	_settings_reset_yes_btn = Button.new()
+	_settings_reset_yes_btn.custom_minimum_size.y = 38
+	_settings_reset_yes_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(_settings_reset_yes_btn, UiPalette.PRIMARY, UiPalette.PRIMARY_HI, UiPalette.ACCENT, UiPalette.INK)
+	_settings_reset_yes_btn.pressed.connect(_confirm_reset_settings)
+	confirm_btns.add_child(_settings_reset_yes_btn)
 
 	_settings_close_btn = Button.new()
 	_settings_close_btn.custom_minimum_size.y = 40
@@ -2427,6 +2479,10 @@ func _apply_localization() -> void:
 	if _settings_edit_joycon_btn != null:
 		_settings_edit_joycon_btn.text = Localization.tr_key("edit_joycon_btn")
 	_settings_close_btn.text = Localization.tr_key("settings_close")
+	_settings_reset_btn.text = Localization.tr_key("settings_reset_btn")
+	_settings_reset_confirm_lbl.text = Localization.tr_key("settings_reset_confirm")
+	_settings_reset_yes_btn.text = Localization.tr_key("settings_reset_yes")
+	_settings_reset_no_btn.text = Localization.tr_key("settings_reset_no")
 
 	if _joycon_editor_title_lbl != null:
 		_joycon_editor_title_lbl.text = Localization.tr_key("joycon_editor_title")

@@ -2934,7 +2934,7 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 			var target_yaw: float = atan2(to_t.x, to_t.z)
 			bot["yaw"] = lerp_angle(float(bot["yaw"]), target_yaw, 1.0 - exp(-11.0 * dt))
 			var horiz_d: float = maxf(0.5, Vector2(to_t.x, to_t.z).length())
-			target_head_pitch = clampf(-atan2(to_t.y, horiz_d), -0.34, 0.34)
+			target_head_pitch = clampf(-atan2(to_t.y, horiz_d), -BOT_MAX_AIM_PITCH, BOT_MAX_AIM_PITCH)
 
 			bot["strafe_phase"] = float(bot["strafe_phase"]) + dt * float(tuning["strafe_frequency"])
 			var byaw: float = float(bot["yaw"])
@@ -3163,23 +3163,27 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 				var shin_ang: float = rig["leg_" + leg_key].rotation.x + rig["knee_" + leg_key].rotation.x
 				rig["foot_" + leg_key].rotation.x = -shin_ang * lerpf(0.45, 1.0, crouch_amt)
 
+		# Ngắm lên/xuống: thân trên gập ở eo gánh một phần góc, đầu & tay súng bù phần còn lại (hông/chân đứng yên)
+		var torso_pitch: float = clampf(smooth_head_x * BOT_TORSO_PITCH_SHARE, -BOT_MAX_TORSO_PITCH, BOT_MAX_TORSO_PITCH)
+		var upper_pitch: float = smooth_head_x - torso_pitch
+
 		# Torso twist, forward combat lean, strafe tilt & subtle recoil torso snap
 		if rig.has("torso_pivot"):
 			var torso_pivot: Node3D = rig["torso_pivot"]
 			var combat_lean: float = (0.09 if is_engaging_now else 0.045) + speed_norm * 0.06
 			torso_pivot.rotation.y = smooth_twist
-			torso_pivot.rotation.x = combat_lean - recoil_kick * 0.08
+			torso_pivot.rotation.x = combat_lean + torso_pitch - recoil_kick * 0.08
 			torso_pivot.rotation.z = smooth_tilt
 
 		# Smooth head rotation with subtle cheek-weld tilt when engaging
 		head_group.rotation.y = smooth_head_y
-		head_group.rotation.x = smooth_head_x + sin(_elapsed * 2.5 + anim_phase) * 0.015
+		head_group.rotation.x = upper_pitch + sin(_elapsed * 2.5 + anim_phase) * 0.015
 		head_group.rotation.z = (0.06 if is_engaging_now else 0.0)
 
 		# Weapon arms fully counter-rotate bladed torso so barrel aims straight at target & kicks cleanly on shots
 		var arm_r: Node3D = rig["arm_r"]
 		arm_r.rotation.y = -bladed_offset
-		arm_r.rotation.x = clampf(smooth_head_x * 0.78, -0.34, 0.34) - recoil_kick * 0.14 + sin(wd) * 0.022 * speed_norm
+		arm_r.rotation.x = upper_pitch - recoil_kick * 0.14 + sin(wd) * 0.022 * speed_norm
 		arm_r.position.z = 0.02 - recoil_kick * 0.045
 
 		# Lively Dog/Cat tail sway
@@ -3200,6 +3204,10 @@ func _update_bots(dt: float, combat_mode: bool, freeze_locked: bool = false) -> 
 		_bot_defuse_progress = maxf(0.0, _bot_defuse_progress - dt * 0.5)
 
 const BOT_MAX_HIP_OFFSET: float = 0.55
+## Góc ngắm dọc tối đa của bot (~63°) và phần thân trên gánh khi ngắm lên/xuống
+const BOT_MAX_AIM_PITCH: float = 1.1
+const BOT_TORSO_PITCH_SHARE: float = 0.5
+const BOT_MAX_TORSO_PITCH: float = 0.55
 ## Bot ngồi: hông hạ bao nhiêu mét; chiều dài đùi/ống chân khớp với _build_articulated_leg.
 const BOT_CROUCH_DROP := 0.36
 const BOT_THIGH_LEN := 0.41
