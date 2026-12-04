@@ -31,4 +31,4 @@ Trò chơi dành cho người từ 13 tuổi trở lên, không hướng tới t
 
 ## Liên hệ
 Email hỗ trợ: `donutbitestudio@gmail.com`  
-Website: `https://vominhthongss.github.io`
+Website: `https://donutbitestudio.github.io`
