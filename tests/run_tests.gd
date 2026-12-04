@@ -236,9 +236,9 @@ func _test_weapon_icons() -> void:
 
 func _test_admob_and_release_config() -> void:
 	_assert(AppInfo.developer() == "vominhthongss", "AppInfo reads developer from project.godot")
-	_assert(AppInfo.website() == "https://donutbitestudio.github.io", "AppInfo reads website from project.godot")
-	_assert(AppInfo.privacy_url() == "https://donutbitestudio.github.io/water-cat-dog/policy.html?lang=" + Localization.get_language(), "AppInfo builds privacy URL with ?lang=")
-	_assert(AppInfo.support_url() == "https://donutbitestudio.github.io/water-cat-dog/?lang=" + Localization.get_language(), "AppInfo builds support URL with ?lang=")
+	_assert(AppInfo.website() == "https://vominhthongss.github.io", "AppInfo reads website from project.godot")
+	_assert(AppInfo.privacy_url() == "https://vominhthongss.github.io/water-cat-dog/policy.html?lang=" + Localization.get_language(), "AppInfo builds privacy URL with ?lang=")
+	_assert(AppInfo.support_url() == "https://vominhthongss.github.io/water-cat-dog/?lang=" + Localization.get_language(), "AppInfo builds support URL with ?lang=")
 	_assert(AppInfo.version() == "1.0.0", "AppInfo reads app version")
 
 	_assert(AdManagerNode.PROD_IDS.has("Android") and AdManagerNode.PROD_IDS.has("iOS"), "ad_manager defines Android & iOS PROD_IDS")

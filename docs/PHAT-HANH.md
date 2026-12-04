@@ -21,11 +21,11 @@
 
 ## 2. Website & Chính sách
 
-- [ ] Đảm bảo `https://donutbitestudio.github.io/app-ads.txt` có dòng:
+- [ ] Đảm bảo `https://vominhthongss.github.io/app-ads.txt` có dòng:
   ```
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Đăng trang chính sách bảo mật tại `https://donutbitestudio.github.io/water-cat-dog/policy.html` (mẫu trong `store/privacy_policy_template.md`).
+- [ ] Đăng trang chính sách bảo mật tại `https://vominhthongss.github.io/water-cat-dog/policy.html` (mẫu trong `store/privacy_policy_template.md`).
 - [ ] Publish thông điệp **GDPR** (+ **IDFA** cho iOS) trong **AdMob → Privacy & messaging**.
 
 ---

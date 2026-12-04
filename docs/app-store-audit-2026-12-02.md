@@ -64,7 +64,7 @@
 
 ### Trước khi upload build
 - [ ] **Export lại bản mới nhất** cho cả iOS và Android từ Godot để bao gồm các sửa đổi mới nhất (`screen/edge_to_edge=true`, haptic trên UI/TouchControls). *(Lưu ý: `export_presets.cfg` đang xuất ra `build/...`, khác với thư mục `builds/...` cũ).*
-- [ ] **Đồng bộ chính sách quyền riêng tư:** Đưa phần EU/UK/AU/US mới thêm từ `store/privacy_policy_template.md` lên trang live `https://donutbitestudio.github.io/water-cat-dog/policy.html`.
+- [ ] **Đồng bộ chính sách quyền riêng tư:** Đưa phần EU/UK/AU/US mới thêm từ `store/privacy_policy_template.md` lên trang live `https://vominhthongss.github.io/water-cat-dog/policy.html`.
 - [ ] **EU DSA Trader / Non-Trader:** Hoàn tất khai báo tư cách Trader / Non-Trader trên cả App Store Connect (xác thực 2FA) và Google Play Console (hạn chót Play Console: `2027-02-01`).
 - [ ] **AdMob GDPR/UMP:** Xác nhận đã bật thông điệp đồng ý GDPR/UMP cho khu vực EEA + UK trong AdMob Console.
 - [ ] **Kiểm tra metadata cửa hàng (khuyến nghị):** Nếu cần rà soát từ khóa/mô tả trước khi gửi duyệt, tải metadata về và chạy `metadata-audit.py`.
