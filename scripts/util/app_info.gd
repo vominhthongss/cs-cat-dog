@@ -5,7 +5,7 @@ extends RefCounted
 ##   - Tên game / phiên bản: mục [application] -> config/name, config/version
 ##   - Người làm, web, chính sách: mục [app_info]
 
-const _DEFAULT_WEBSITE: String = "https://vominhthongss.github.io"
+const _DEFAULT_WEBSITE: String = "https://donutbitestudio.github.io"
 const _DEFAULT_PRIVACY_PATH: String = "/water-cat-dog/policy.html"
 const _DEFAULT_SUPPORT_PATH: String = "/water-cat-dog/"
 
@@ -31,7 +31,7 @@ static func website() -> String:
 
 
 static func support_email() -> String:
-	return String(ProjectSettings.get_setting("app_info/support_email", "vominhthongss@gmail.com"))
+	return String(ProjectSettings.get_setting("app_info/support_email", "donutbitestudio@gmail.com"))
 
 
 ## Link chính sách = website + đường dẫn + ?lang=xx (ngôn ngữ đang chọn, vd: zh_CN).

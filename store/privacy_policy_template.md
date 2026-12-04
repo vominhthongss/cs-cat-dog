@@ -30,5 +30,5 @@ Trò chơi dành cho người từ 13 tuổi trở lên, không hướng tới t
 - **Hoa Kỳ:** Bạn có thể tắt cá nhân hóa quảng cáo bất cứ lúc nào thông qua cài đặt quyền riêng tư trên thiết bị (iOS Tracking / Android Ads Settings) hoặc trong mục tùy chọn quảng cáo của ứng dụng.
 
 ## Liên hệ
-Email hỗ trợ: `vominhthongss@gmail.com`  
-Website: `https://vominhthongss.github.io`
+Email hỗ trợ: `donutbitestudio@gmail.com`  
+Website: `https://donutbitestudio.github.io`

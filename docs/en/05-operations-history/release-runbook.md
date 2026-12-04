@@ -20,7 +20,7 @@ Before cutting any release artifact:
   - Android: `version/code` (increment integer) & `version/name`
   - iOS: `application/version` (build integer) & `application/short_version`
 - [ ] **Store Assets**: Confirm all icons and graphics in `assets/icons/` and `store/` are current (re-bake via `tools/bake_store_icons.gd` if branding changed).
-- [ ] **Package / Bundle ID Lock**: `com.vominhthongss.cscatdog` in `export_presets.cfg` (**immutable once published on Google Play / App Store**).
+- [ ] **Package / Bundle ID Lock**: `com.donutbitestudio.cscatdog` in `export_presets.cfg` (**immutable once published on Google Play / App Store**).
 
 ---
 
@@ -29,11 +29,11 @@ Before cutting any release artifact:
 - [ ] Replace sample Android & iOS **App IDs** (`~`) in `project.godot` under `[admob]`.
 - [ ] Replace sample Android & iOS **Ad Unit IDs** (`/`, `interstitial` & `rewarded`) in `PROD_IDS` inside `scripts/autoload/ad_manager.gd`.
 - [ ] Confirm `const FORCE_TEST_IDS: bool = false` in `scripts/autoload/ad_manager.gd`.
-- [ ] Verify live `https://vominhthongss.github.io/app-ads.txt` contains:
+- [ ] Verify live `https://donutbitestudio.github.io/app-ads.txt` contains:
   ```text
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Verify live Privacy Policy at `https://vominhthongss.github.io/water-cat-dog/policy.html` (template in `store/privacy_policy_template.md`).
+- [ ] Verify live Privacy Policy at `https://donutbitestudio.github.io/water-cat-dog/policy.html` (template in `store/privacy_policy_template.md`).
 - [ ] Verify **GDPR** (Android + iOS) and **IDFA explainer** (iOS) messages are **Published** in **AdMob → Privacy & messaging**.
 
 ---
@@ -62,7 +62,7 @@ Verify at `http://localhost:8000/index.html`:
 
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - ABIs: `armeabi-v7a` + `arm64-v8a`
-- Package: `com.vominhthongss.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
+- Package: `com.donutbitestudio.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
 - Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Icons: `icon_192.png` + 432×432 Adaptive Foreground / Background / Monochrome (`assets/icons/`)
 
@@ -89,7 +89,7 @@ Verify at `http://localhost:8000/index.html`:
 
 ### Pre-Configured Preset Details (`export_presets.cfg` → `preset.1`)
 
-- Architecture: `arm64`, `min_ios_version=15.0` (matches AdMob Swift Package Manager requirement), `bundle_identifier="com.vominhthongss.cscatdog"`
+- Architecture: `arm64`, `min_ios_version=15.0` (matches AdMob Swift Package Manager requirement), `bundle_identifier="com.donutbitestudio.cscatdog"`
 - Info.plist keys: `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, bilingual `NSUserTrackingUsageDescription`
 - System gesture & UX compliance: `suppress_ui_gesture=true`, full Safe Area clearance for Dynamic Island + Home Indicator across all screens, auto-pause on `NOTIFICATION_APPLICATION_PAUSED` / `FOCUS_OUT`
 - Privacy & Attribution: `PrivacyInfo.xcprivacy` data types declared for AdMob + `SKAdNetworkItems` injected by plugin

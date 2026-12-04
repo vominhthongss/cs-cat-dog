@@ -196,8 +196,8 @@ sequenceDiagram
 | Target | Preset (`export_presets.cfg`) | Artifact Path | Key Packaging Characteristics |
 | --- | --- | --- | --- |
 | **Web (HTML5/WebGL)** | `Web` | `build/web/index.html` | Excludes `addons/`, `tests/`, `tools/`, `store/`, `docs/`; `thread_support=false`; custom CSS/JS disables touch scroll/zoom & canvas right-click menu. |
-| **Android (Google Play)** | `Android` | `build/android/CSCatDog.aab` | Gradle `.aab`, `min_sdk=24`, `target_sdk=36`, `armeabi-v7a` + `arm64-v8a`, `com.vominhthongss.cscatdog`, immersive mode, AdMob Android plugin included. |
-| **iOS (App Store)** | `iOS` | `build/ios/CSCatDog.ipa` | `arm64`, `min_ios_version=15.0`, `com.vominhthongss.cscatdog`, `PrivacyInfo.xcprivacy` declarations, ATT bilingual plist string, RGB8 `1024×1024` icon, Launch Storyboard splash. |
+| **Android (Google Play)** | `Android` | `build/android/CSCatDog.aab` | Gradle `.aab`, `min_sdk=24`, `target_sdk=36`, `armeabi-v7a` + `arm64-v8a`, `com.donutbitestudio.cscatdog`, immersive mode, AdMob Android plugin included. |
+| **iOS (App Store)** | `iOS` | `build/ios/CSCatDog.ipa` | `arm64`, `min_ios_version=15.0`, `com.donutbitestudio.cscatdog`, `PrivacyInfo.xcprivacy` declarations, ATT bilingual plist string, RGB8 `1024×1024` icon, Launch Storyboard splash. |
 | **Desktop** | Editor / Native export | Local binary | Full keyboard/mouse Pointer Lock + macOS `Ctrl+Click` compatibility; AdMob runs in safe no-op / debug simulator mode. |
 
 ---

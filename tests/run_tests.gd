@@ -236,9 +236,9 @@ func _test_weapon_icons() -> void:
 
 func _test_admob_and_release_config() -> void:
 	_assert(AppInfo.developer() == "vominhthongss", "AppInfo reads developer from project.godot")
-	_assert(AppInfo.website() == "https://vominhthongss.github.io", "AppInfo reads website from project.godot")
-	_assert(AppInfo.privacy_url() == "https://vominhthongss.github.io/water-cat-dog/policy.html?lang=" + Localization.get_language(), "AppInfo builds privacy URL with ?lang=")
-	_assert(AppInfo.support_url() == "https://vominhthongss.github.io/water-cat-dog/?lang=" + Localization.get_language(), "AppInfo builds support URL with ?lang=")
+	_assert(AppInfo.website() == "https://donutbitestudio.github.io", "AppInfo reads website from project.godot")
+	_assert(AppInfo.privacy_url() == "https://donutbitestudio.github.io/water-cat-dog/policy.html?lang=" + Localization.get_language(), "AppInfo builds privacy URL with ?lang=")
+	_assert(AppInfo.support_url() == "https://donutbitestudio.github.io/water-cat-dog/?lang=" + Localization.get_language(), "AppInfo builds support URL with ?lang=")
 	_assert(AppInfo.version() == "1.0.0", "AppInfo reads app version")
 
 	_assert(AdManagerNode.PROD_IDS.has("Android") and AdManagerNode.PROD_IDS.has("iOS"), "ad_manager defines Android & iOS PROD_IDS")
@@ -274,8 +274,8 @@ func _test_admob_and_release_config() -> void:
 	_assert(ios_icon != null and ios_icon.get_width() == 1024 and ios_icon.get_height() == 1024 and ios_icon.get_format() == Image.FORMAT_RGB8, "iOS App Store icon is 1024x1024 RGB8 (no alpha)")
 
 	var presets_txt: String = FileAccess.get_file_as_string("res://export_presets.cfg")
-	_assert(presets_txt.find('platform="Android"') >= 0 and presets_txt.find('package/unique_name="com.vominhthongss.watercatdog"') >= 0, "Android Google Play preset configured")
-	_assert(presets_txt.find('platform="iOS"') >= 0 and presets_txt.find('application/bundle_identifier="com.vominhthongss.watercatdog"') >= 0, "iOS App Store preset configured")
+	_assert(presets_txt.find('platform="Android"') >= 0 and presets_txt.find('package/unique_name="com.donutbitestudio.watercatdog"') >= 0, "Android Google Play preset configured")
+	_assert(presets_txt.find('platform="iOS"') >= 0 and presets_txt.find('application/bundle_identifier="com.donutbitestudio.watercatdog"') >= 0, "iOS App Store preset configured")
 	_assert(presets_txt.find('platform="Web"') >= 0 and presets_txt.find('export_path="build/web/index.html"') >= 0, "Web export preset configured")
 	_assert(presets_txt.find("touch-action: none") >= 0, "Web export preset disables browser touch scrolling/zooming")
 

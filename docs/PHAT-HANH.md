@@ -7,7 +7,7 @@
 > - Người làm, website, đường dẫn chính sách: mục `[app_info]` (`developer`, `website`, `privacy_policy_path`, `support_email`).
 > - Code đọc qua `scripts/util/app_info.gd` (`AppInfo.game_name()`, `developer()`, `privacy_url()`).
 > - App ID AdMob: mục `[admob]`. Ad Unit ID: `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
-> - Package / Bundle ID: `export_presets.cfg` (`com.vominhthongss.watercatdog`) — **upload lên Store rồi là không đổi được nữa**.
+> - Package / Bundle ID: `export_presets.cfg` (`com.donutbitestudio.watercatdog`) — **upload lên Store rồi là không đổi được nữa**.
 
 ---
 
@@ -21,11 +21,11 @@
 
 ## 2. Website & Chính sách
 
-- [ ] Đảm bảo `https://vominhthongss.github.io/app-ads.txt` có dòng:
+- [ ] Đảm bảo `https://donutbitestudio.github.io/app-ads.txt` có dòng:
   ```
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Đăng trang chính sách bảo mật tại `https://vominhthongss.github.io/water-cat-dog/policy.html` (mẫu trong `store/privacy_policy_template.md`).
+- [ ] Đăng trang chính sách bảo mật tại `https://donutbitestudio.github.io/water-cat-dog/policy.html` (mẫu trong `store/privacy_policy_template.md`).
 - [ ] Publish thông điệp **GDPR** (+ **IDFA** cho iOS) trong **AdMob → Privacy & messaging**.
 
 ---
@@ -34,7 +34,7 @@
 
 Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
-- Kiến trúc `armeabi-v7a` + `arm64-v8a`, `package/unique_name="com.vominhthongss.watercatdog"`
+- Kiến trúc `armeabi-v7a` + `arm64-v8a`, `package/unique_name="com.donutbitestudio.watercatdog"`
 - `package/app_category=2` (Game), `screen/immersive_mode=true` (toàn màn hình FPS, không dùng Banner)
 - Quyền: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Đủ bộ Launcher Icon 192×192 và Adaptive Icon 432×432 (`assets/icons/`)
@@ -57,7 +57,7 @@ Preset `Android` trong `export_presets.cfg` đã cấu hình sẵn:
 ## 4. iOS / App Store (`build/ios/WaterCatDog.ipa`)
 
 Preset `iOS` trong `export_presets.cfg` đã cấu hình sẵn:
-- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp AdMob SPM), `bundle_identifier="com.vominhthongss.watercatdog"`
+- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp AdMob SPM), `bundle_identifier="com.donutbitestudio.watercatdog"`
 - `CFBundleDisplayName="Water Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, `NSUserTrackingUsageDescription` song ngữ trong `additional_plist_content`
 - `display/window/ios/suppress_ui_gesture=true` (tránh vuốt nhầm thanh Home khi bắn FPS) và UI tự tôn trọng Safe Area (Dynamic Island + Home Indicator) ở tất cả màn hình (Title, HUD, Buy Menu, Pause, Game Over)
 - Tự động chuyển `PAUSED` khi app bị ẩn / có cuộc gọi đến (`NOTIFICATION_APPLICATION_PAUSED` / `NOTIFICATION_APPLICATION_FOCUS_OUT`)

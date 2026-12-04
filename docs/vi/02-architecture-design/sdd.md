@@ -196,8 +196,8 @@ sequenceDiagram
 | Nền tảng | Preset (`export_presets.cfg`) | Đầu ra | Đặc điểm đóng gói chính |
 | --- | --- | --- | --- |
 | **Web (HTML5/WebGL)** | `Web` | `build/web/index.html` | Loại bỏ `addons/`, `tests/`, `tools/`, `store/`, `docs/`; tắt `thread_support`; chèn CSS/JS chặn kéo trang/zoom cảm ứng & menu chuột phải trên canvas. |
-| **Android (Google Play)** | `Android` | `build/android/CSCatDog.aab` | Gradle `.aab`, `min_sdk=24`, `target_sdk=36`, `armeabi-v7a` + `arm64-v8a`, `com.vominhthongss.cscatdog`, toàn màn hình immersive, kèm plugin AdMob Android. |
-| **iOS (App Store)** | `iOS` | `build/ios/CSCatDog.ipa` | `arm64`, `min_ios_version=15.0`, `com.vominhthongss.cscatdog`, khai báo `PrivacyInfo.xcprivacy`, chuỗi ATT song ngữ, icon `1024×1024` RGB8 không alpha, Launch Storyboard. |
+| **Android (Google Play)** | `Android` | `build/android/CSCatDog.aab` | Gradle `.aab`, `min_sdk=24`, `target_sdk=36`, `armeabi-v7a` + `arm64-v8a`, `com.donutbitestudio.cscatdog`, toàn màn hình immersive, kèm plugin AdMob Android. |
+| **iOS (App Store)** | `iOS` | `build/ios/CSCatDog.ipa` | `arm64`, `min_ios_version=15.0`, `com.donutbitestudio.cscatdog`, khai báo `PrivacyInfo.xcprivacy`, chuỗi ATT song ngữ, icon `1024×1024` RGB8 không alpha, Launch Storyboard. |
 | **Desktop** | Editor / Native | Nhị phân cục bộ | Hỗ trợ đủ Pointer Lock + macOS `Ctrl+Click`; AdMob chạy chế độ không tác động / giả lập debug an toàn. |
 
 ---

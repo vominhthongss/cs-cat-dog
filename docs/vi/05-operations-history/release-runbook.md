@@ -20,7 +20,7 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
   - Android: `version/code` (tăng số nguyên) & `version/name`
   - iOS: `application/version` (số build nguyên) & `application/short_version`
 - [ ] **Tài nguyên Store**: Kiểm tra icon và banner trong `assets/icons/` và `store/` còn mới nhất (chạy lại `tools/bake_store_icons.gd` nếu có sửa logo).
-- [ ] **Khóa Package / Bundle ID**: `com.vominhthongss.cscatdog` trong `export_presets.cfg` (**không thể thay đổi sau khi đã upload lên Store**).
+- [ ] **Khóa Package / Bundle ID**: `com.donutbitestudio.cscatdog` trong `export_presets.cfg` (**không thể thay đổi sau khi đã upload lên Store**).
 
 ---
 
@@ -29,11 +29,11 @@ Trước khi đóng gói bất kỳ bản phát hành nào:
 - [ ] Điền **App ID** Android & iOS thật (có dấu `~`) vào `project.godot` mục `[admob]`.
 - [ ] Điền **4 Ad Unit ID** thật (có dấu `/`, `interstitial` & `rewarded`) vào `PROD_IDS` trong `scripts/autoload/ad_manager.gd`.
 - [ ] Xác nhận `const FORCE_TEST_IDS: bool = false` trong `scripts/autoload/ad_manager.gd`.
-- [ ] Xác nhận `https://vominhthongss.github.io/app-ads.txt` công khai dòng:
+- [ ] Xác nhận `https://donutbitestudio.github.io/app-ads.txt` công khai dòng:
   ```text
   google.com, pub-4353954491556133, DIRECT, f08c47fec0942fa0
   ```
-- [ ] Xác nhận trang Chính sách bảo mật tại `https://vominhthongss.github.io/water-cat-dog/policy.html` truy cập được (mẫu trong `store/privacy_policy_template.md`).
+- [ ] Xác nhận trang Chính sách bảo mật tại `https://donutbitestudio.github.io/water-cat-dog/policy.html` truy cập được (mẫu trong `store/privacy_policy_template.md`).
 - [ ] Xác nhận thông điệp **GDPR** (Android + iOS) và **IDFA explainer** (iOS) đã được **Publish** trong **AdMob → Privacy & messaging**.
 
 ---
@@ -62,7 +62,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 
 - Gradle Build (`export_format=1` → `.aab`), `min_sdk=24`, `target_sdk=36`
 - Kiến trúc `armeabi-v7a` + `arm64-v8a`
-- Package: `com.vominhthongss.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
+- Package: `com.donutbitestudio.cscatdog`, `app_category=2` (Game), `screen/immersive_mode=true`
 - Quyền: `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`
 - Bộ Icon: `icon_192.png` + Adaptive 432×432 Foreground / Background / Monochrome (`assets/icons/`)
 
@@ -89,7 +89,7 @@ Kiểm tra tại `http://localhost:8000/index.html`:
 
 ### Cấu hình Preset đã chuẩn bị (`export_presets.cfg` → `preset.1`)
 
-- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp yêu cầu AdMob SPM), `bundle_identifier="com.vominhthongss.cscatdog"`
+- Kiến trúc `arm64`, `min_ios_version=15.0` (khớp yêu cầu AdMob SPM), `bundle_identifier="com.donutbitestudio.cscatdog"`
 - Info.plist: `CFBundleDisplayName="CS Cat Dog"`, `ITSAppUsesNonExemptEncryption=false`, `UIRequiresFullScreen=true`, chuỗi song ngữ `NSUserTrackingUsageDescription`
 - Tuân thủ cử chỉ & Safe Area: `suppress_ui_gesture=true`, căn lề tự động tránh Dynamic Island & Home Indicator ở mọi màn hình, tự `PAUSED` khi ẩn app / mất focus
 - Quyền riêng tư: Khai báo đủ `PrivacyInfo.xcprivacy` cho AdMob + `SKAdNetworkItems` do plugin tự chèn
