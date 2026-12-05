@@ -7,7 +7,7 @@
       "file": "addons/GMPShared/menu/gmp.json:227",
       "reason": "False positive. The match is the description text of the OAuth2 plugin in the Godot Mobile Plugins catalogue menu. The game has no account creation or sign-in.",
       "evidence": "project.godot editor_plugins enables only res://addons/admob/plugin.cfg; addons/GMPShared/menu/* is in exclude_filter of every export preset in export_presets.cfg; no login code under scripts/ or scenes/.",
-      "reviewed_by": "vominhthongss",
+      "reviewed_by": "donutbitestudio",
       "expires": "2027-05-31"
     },
     {
@@ -17,7 +17,7 @@
       "file": "addons/GMPShared/menu/gmp.json:103",
       "reason": "False positive. The match is the Firebase plugin description in the plugin catalogue menu, which is not exported. Godot 4.7 generates PrivacyInfo.xcprivacy at iOS export from the privacy/* options of the iOS preset.",
       "evidence": "export_presets.cfg preset.1 sets privacy/tracking_enabled, required-reason API codes and privacy/collected_data/*; Firebase is not installed. Confirm PrivacyInfo.xcprivacy in the exported Xcode project before each upload.",
-      "reviewed_by": "vominhthongss",
+      "reviewed_by": "donutbitestudio",
       "expires": "2027-05-31"
     },
     {
@@ -26,7 +26,7 @@
       "severity": "high",
       "reason": "False positive. The key is set through the Godot iOS preset, not a committed Info.plist.",
       "evidence": "export_presets.cfg application/additional_plist_content sets the App Store export-compliance (non-exempt encryption) plist key to false.",
-      "reviewed_by": "vominhthongss",
+      "reviewed_by": "donutbitestudio",
       "expires": "2027-05-31"
     },
     {
@@ -35,7 +35,7 @@
       "severity": "high",
       "reason": "False positive. The scanner looks for camelCase identifiers; the GDScript code uses snake_case.",
       "evidence": "scripts/util/app_info.gd privacy_url() opens https://donutbitestudio.github.io/water-cat-dog/policy.html; buttons on the title and pause screens in scripts/ui/GameUI.gd; URL listed in store/store_listing.md.",
-      "reviewed_by": "vominhthongss",
+      "reviewed_by": "donutbitestudio",
       "expires": "2027-05-31"
     },
     {
@@ -45,7 +45,7 @@
       "file": "addons/admob/csharp/sample/SafeArea.cs:135",
       "reason": "False positive. The flagged file is the C# binding of the AdMob plugin, excluded from export. Collected data types are declared in the Godot iOS preset and written to the privacy manifest's collected-data list at export.",
       "evidence": "export_presets.cfg privacy/collected_data/* (coarse_location, device_id, product_interaction, advertising_data, crash_data, performance_data); App Store Connect answers in store/privacy_declarations.md section 2.",
-      "reviewed_by": "vominhthongss",
+      "reviewed_by": "donutbitestudio",
       "expires": "2027-05-31"
     },
     {
@@ -55,7 +55,7 @@
       "file": "addons/admob/csharp/sample/tabs/Ump.cs:33",
       "reason": "False positive. The flagged file is a mock in the AdMob plugin's C# sample code, excluded from export (addons/admob/csharp/*).",
       "evidence": "exclude_filter in export_presets.cfg contains addons/admob/csharp/*.",
-      "reviewed_by": "vominhthongss",
+      "reviewed_by": "donutbitestudio",
       "expires": "2027-05-31"
     }
   ]

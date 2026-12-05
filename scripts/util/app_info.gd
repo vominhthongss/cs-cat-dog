@@ -23,7 +23,7 @@ static func version() -> String:
 
 
 static func developer() -> String:
-	return String(ProjectSettings.get_setting("app_info/developer", "vominhthongss"))
+	return String(ProjectSettings.get_setting("app_info/developer", "donutbitestudio"))
 
 
 static func website() -> String:
